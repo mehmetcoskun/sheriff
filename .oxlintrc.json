@@ -1,0 +1,1 @@
+{ "extends": ["./oxlint.node.json"] }

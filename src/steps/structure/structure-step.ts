@@ -1,0 +1,23 @@
+import { parseSource, type ParsedSource } from '#src/source/parse-source';
+import { sourceFiles } from '#src/source/source-files';
+import type { App, Finding, Step } from '#src/types';
+import { commentFindings } from './comments';
+import { componentFindings } from './components';
+import { importFindings } from './imports';
+import { namingFindings } from './naming';
+import { queryHookFindings } from './query-hooks';
+
+function sourceFindings(app: App, source: ParsedSource): Finding[] {
+  return [...(app.hasReact ? componentFindings(source) : []), ...queryHookFindings(source), ...importFindings(source, app.aliases), ...commentFindings(source)];
+}
+
+export const structureStep: Step = {
+  key: 'structure',
+  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import ve yorum düzeni',
+  appliesTo: (app) => app.sourceDirs.length > 0,
+  run: async (app) => {
+    const files = await sourceFiles(app);
+    const perFile = await Promise.all(files.map(async (path) => [...namingFindings(path), ...sourceFindings(app, await parseSource(app.dir, path))]));
+    return perFile.flat();
+  },
+};

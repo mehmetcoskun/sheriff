@@ -1,0 +1,25 @@
+import type { Report, StepResult } from '#src/types';
+
+const MAX_SHOWN = 15;
+const MARKS = { pass: '✓', fail: '✗', na: '·' };
+
+function isShown(result: StepResult, isQuiet: boolean): boolean {
+  return isQuiet ? result.status === 'fail' : result.status !== 'na';
+}
+
+function stepLines(key: string, result: StepResult): string[] {
+  const lines = [`  ${MARKS[result.status]} ${key}${result.count > 0 ? ` (${result.count})` : ''}`];
+  for (const item of result.items.slice(0, MAX_SHOWN)) lines.push(`      ${item.file}${item.line ? `:${item.line}` : ''} ${item.text}`);
+  if (result.count > MAX_SHOWN) lines.push(`      … ${result.count - MAX_SHOWN} tane daha`);
+  return lines;
+}
+
+// Quiet mode is for the pre-commit hook: a green run prints nothing at all.
+export function formatReport(report: Report, isQuiet: boolean): string {
+  const lines = Object.entries(report.results).flatMap(([project, steps]) => {
+    const shown = Object.entries(steps).filter(([, result]) => isShown(result, isQuiet));
+    if (shown.length === 0) return [];
+    return [`\n${project}`, ...shown.flatMap(([key, result]) => stepLines(key, result))];
+  });
+  return lines.length > 0 ? `${lines.join('\n')}\n` : '';
+}
