@@ -1,5 +1,5 @@
-import { namingFindings } from '#src/steps/structure/naming';
 import { describe, expect, it } from 'vitest';
+import { namingFindings } from '#src/steps/structure/naming';
 
 describe('namingFindings', () => {
   it('passes kebab-case files with known dotted suffixes', () => {

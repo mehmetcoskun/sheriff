@@ -1,6 +1,6 @@
+import type { Comment } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
-import type { Comment } from 'oxc-parser';
 
 // Function words carry a sentence; names and quoted screen text may be Turkish, the sentence around them must not.
 const TURKISH_WORDS = new Set([

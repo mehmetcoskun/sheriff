@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
+import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
 import { formatStep, lintStep, packagesStep, testsStep, typesStep } from '#src/steps/tool-steps';
-import { describe, expect, it } from 'vitest';
 import { makeApp, makeProject } from './fixture';
 
 const LOCAL_PACKAGE = (name: string): string => JSON.stringify({ name, version: '1.0.0' });

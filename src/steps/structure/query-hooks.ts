@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
+import { Visitor, type Expression } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
-import { Visitor, type Expression } from 'oxc-parser';
 
 const QUERY_HOOKS = new Set(['useQuery', 'useMutation', 'useInfiniteQuery', 'useSuspenseQuery', 'useQueries']);
 const HOOK_FILE = /^use-[a-z0-9-]+\.tsx?$/;

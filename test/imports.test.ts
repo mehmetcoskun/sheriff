@@ -1,5 +1,5 @@
-import { importFindings } from '#src/steps/structure/imports';
 import { describe, expect, it } from 'vitest';
+import { importFindings } from '#src/steps/structure/imports';
 import { parse } from './fixture';
 
 const ALIASES = [

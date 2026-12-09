@@ -1,6 +1,6 @@
 import { rm } from 'node:fs/promises';
-import { unusedStep } from '#src/steps/unused-step';
 import { describe, expect, it } from 'vitest';
+import { unusedStep } from '#src/steps/unused-step';
 import { makeApp, makeProject } from './fixture';
 
 describe('unusedStep', () => {

@@ -1,5 +1,5 @@
-import { duplicatesStep } from '#src/steps/duplicates-step';
 import { describe, expect, it } from 'vitest';
+import { duplicatesStep } from '#src/steps/duplicates-step';
 import { makeApp, makeProject } from './fixture';
 
 const IMPORTS = Array.from({ length: 8 }, (_unused, index) => `import { helperNumber${index}, otherHelper${index} } from './helpers-${index}';`);

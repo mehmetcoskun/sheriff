@@ -1,7 +1,7 @@
 import { basename } from 'node:path';
+import type { Declaration, Expression, Statement } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
-import type { Declaration, Expression, Statement } from 'oxc-parser';
 import { isRouteFile } from './naming';
 
 const COMPONENT_WRAPPERS = new Set(['memo', 'forwardRef']);

@@ -1,5 +1,5 @@
-import { structureStep } from '#src/steps/structure/structure-step';
 import { describe, expect, it } from 'vitest';
+import { structureStep } from '#src/steps/structure/structure-step';
 import { makeApp, makeProject } from './fixture';
 
 describe('structureStep', () => {

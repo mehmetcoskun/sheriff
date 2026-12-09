@@ -1,6 +1,6 @@
+import { describe, expect, it } from 'vitest';
 import { formatReport } from '#src/report/print-report';
 import type { Report } from '#src/types';
-import { describe, expect, it } from 'vitest';
 
 const REPORT: Report = {
   root: '/x',

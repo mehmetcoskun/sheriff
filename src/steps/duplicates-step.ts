@@ -1,9 +1,9 @@
 import { mkdtemp, readFile, realpath, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { runJscpd } from 'jscpd';
 import { parseText } from '#src/source/parse-source';
 import type { App, Finding, Step } from '#src/types';
-import { runJscpd } from 'jscpd';
 
 // Six lines is where a copy stops being a coincidence and starts being a missing shared piece.
 const MIN_CLONE_LINES = 6;

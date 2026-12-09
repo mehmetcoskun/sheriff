@@ -1,6 +1,6 @@
 import { join } from 'node:path';
-import { runCommand } from '#src/source/run-command';
 import { describe, expect, it } from 'vitest';
+import { runCommand } from '#src/source/run-command';
 import { makeProject } from './fixture';
 
 const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');

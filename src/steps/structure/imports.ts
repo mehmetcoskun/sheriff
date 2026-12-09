@@ -1,6 +1,6 @@
+import { Visitor } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Alias, Finding } from '#src/types';
-import { Visitor } from 'oxc-parser';
 
 type ImportSite = { request: string; start: number };
 

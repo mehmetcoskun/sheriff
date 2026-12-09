@@ -1,5 +1,5 @@
-import { commentFindings } from '#src/steps/structure/comments';
 import { describe, expect, it } from 'vitest';
+import { commentFindings } from '#src/steps/structure/comments';
 import { parse } from './fixture';
 
 describe('commentFindings', () => {

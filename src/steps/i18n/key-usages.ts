@@ -1,5 +1,5 @@
-import type { ParsedSource } from '#src/source/parse-source';
 import { Visitor, type Argument, type Expression, type TemplateLiteral } from 'oxc-parser';
+import type { ParsedSource } from '#src/source/parse-source';
 
 export type KeyUsages = { used: Set<string>; dynamic: Set<string>; literals: Set<string> };
 

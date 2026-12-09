@@ -1,5 +1,5 @@
-import { queryHookFindings } from '#src/steps/structure/query-hooks';
 import { describe, expect, it } from 'vitest';
+import { queryHookFindings } from '#src/steps/structure/query-hooks';
 import { parse } from './fixture';
 
 const QUERY_CALL = ['export function UserList() {', '  const { data } = useQuery(USERS);', '  return data;', '}'];

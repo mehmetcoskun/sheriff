@@ -1,5 +1,5 @@
-import { componentFindings } from '#src/steps/structure/components';
 import { describe, expect, it } from 'vitest';
+import { componentFindings } from '#src/steps/structure/components';
 import { parse } from './fixture';
 
 describe('componentFindings', () => {

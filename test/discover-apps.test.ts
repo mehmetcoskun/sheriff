@@ -1,5 +1,5 @@
-import { discoverApps } from '#src/apps/discover-apps';
 import { describe, expect, it } from 'vitest';
+import { discoverApps } from '#src/apps/discover-apps';
 import { makeProject } from './fixture';
 
 const TSCONFIG_WITH_COMMENTS = ['{', '  // Bundler mode', '  "compilerOptions": { "paths": { "@/*": ["./src/renderer/src/*"], }, },', '}'].join('\n');

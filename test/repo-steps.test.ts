@@ -1,6 +1,6 @@
+import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
 import { commitFindings, commitsStep, privateNotesStep } from '#src/steps/repo-steps';
-import { describe, expect, it } from 'vitest';
 import { makeApp, makeProject } from './fixture';
 
 async function git(dir: string, ...args: string[]): Promise<void> {

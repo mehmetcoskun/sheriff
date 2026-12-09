@@ -1,5 +1,5 @@
-import { i18nStep } from '#src/steps/i18n/i18n-step';
 import { describe, expect, it } from 'vitest';
+import { i18nStep } from '#src/steps/i18n/i18n-step';
 import { makeApp, makeProject } from './fixture';
 
 const SCREEN_SOURCE = [
