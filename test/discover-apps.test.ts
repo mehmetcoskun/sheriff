@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { discoverApps } from '#src/apps/discover-apps';
+import { runCommand } from '#src/source/run-command';
 import { makeProject } from './fixture';
 
 const TSCONFIG_WITH_COMMENTS = ['{', '  // Bundler mode', '  "compilerOptions": { "paths": { "@/*": ["./src/renderer/src/*"], }, },', '}'].join('\n');
@@ -33,5 +34,17 @@ describe('discoverApps', () => {
     const apps = await discoverApps(root);
     expect(apps.map((app) => app.name)).toEqual(['tool']);
     expect(apps[0]?.ignore).toContain('**/legacy/**');
+  });
+
+  it('skips folders that git ignores', async () => {
+    const root = await makeProject({
+      'package.json': JSON.stringify({ name: 'root' }),
+      '.gitignore': 'web-old/\n',
+      'web/package.json': '{}',
+      'web-old/package.json': '{}',
+    });
+    await runCommand(['git', 'init', '-q'], root);
+    const apps = await discoverApps(root);
+    expect(apps.map((app) => app.name)).toEqual(['web']);
   });
 });

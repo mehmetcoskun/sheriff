@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { basename, join, relative } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { runCommand } from '#src/source/run-command';
 import type { App } from '#src/types';
 import { detectAliases } from './aliases';
 import { readProjectConfig } from './project-config';
@@ -46,12 +47,22 @@ async function loadApp(root: string, folder: string, ignore: string[]): Promise<
   };
 }
 
+// Folders kept out of git (old copies, local tools) are not part of the project.
+async function gitIgnored(root: string, folders: string[]): Promise<Set<string>> {
+  if (folders.length === 0) return new Set();
+  const result = await runCommand(['git', 'check-ignore', ...folders], root);
+  return new Set(result.stdout.split('\n').filter(Boolean));
+}
+
 // Every immediate subfolder with a package.json is an app; the root is one too when it has its own src/.
 async function discoverFolders(root: string): Promise<string[]> {
   const entries = await readdir(root, { withFileTypes: true });
-  const folders = entries.filter((entry) => entry.isDirectory() && !isSkipped(entry.name) && existsSync(join(root, entry.name, 'package.json')));
+  const candidates = entries
+    .filter((entry) => entry.isDirectory() && !isSkipped(entry.name) && existsSync(join(root, entry.name, 'package.json')))
+    .map((entry) => entry.name);
+  const ignored = await gitIgnored(root, candidates);
   const isRootApp = existsSync(join(root, 'package.json')) && existsSync(join(root, 'src'));
-  return [...(isRootApp ? [ROOT_APP] : []), ...folders.map((entry) => entry.name).sort()];
+  return [...(isRootApp ? [ROOT_APP] : []), ...candidates.filter((folder) => !ignored.has(folder)).sort()];
 }
 
 export async function discoverApps(root: string): Promise<App[]> {
