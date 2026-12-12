@@ -18,4 +18,11 @@ describe('namingFindings', () => {
     expect([...namingFindings('src/routes/__root.tsx'), ...namingFindings('src/routes/_auth/users.$id.tsx')]).toEqual([]);
     expect(namingFindings('src/pages/$id.tsx')).toHaveLength(1);
   });
+
+  it('allows Expo Router names only under src/app', () => {
+    const routes = ['src/app/_layout.tsx', 'src/app/(app)/(home,sales)/sale/[id].tsx', 'src/app/+not-found.tsx', 'src/app/(app)/[...rest].tsx'];
+    expect(routes.flatMap((path) => namingFindings(path))).toEqual([]);
+    expect(namingFindings('src/features/(group)/list.tsx')).toHaveLength(1);
+    expect(namingFindings('src/app/(App)/index.tsx')).toHaveLength(1);
+  });
 });

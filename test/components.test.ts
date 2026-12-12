@@ -23,6 +23,11 @@ describe('componentFindings', () => {
     expect(componentFindings(source)).toEqual([]);
   });
 
+  it('exempts Expo Router layouts, whose default export keeps its own name', () => {
+    const source = parse('src/app/(app)/_layout.tsx', ['export default function AppLayout() { return <div />; }']);
+    expect(componentFindings(source)).toEqual([]);
+  });
+
   it('ignores PascalCase values that are not components', () => {
     const source = parse('src/schema.tsx', ['export const Schema = z.object({});', 'export const Limits = { max: 3 };']);
     expect(componentFindings(source)).toEqual([]);
