@@ -35,6 +35,32 @@ describe('typesStep', () => {
     ]);
   });
 
+  it('fails every TypeScript file when the tsconfig graph checks nothing: empty, or only referencing itself', async () => {
+    const outside = 'hiçbir tsconfig projesi bu dosyayı kapsamıyor; tip kontrolü dışında kalıyor';
+    const empty = await makeProject({ 'tsconfig.json': JSON.stringify({ files: [], references: [] }), 'src/a.ts': "export const a: number = 'x';\n" });
+    await linkTools(empty);
+    expect(await typesStep.run(makeApp(empty), empty)).toEqual([{ file: 'src/a.ts', text: outside }]);
+    const looped = await makeProject({ 'tsconfig.json': JSON.stringify({ files: [], references: [{ path: '.' }] }), 'src/a.ts': 'export const a = 1;\n' });
+    await linkTools(looped);
+    expect(await typesStep.run(makeApp(looped), looped)).toEqual([{ file: 'src/a.ts', text: outside }]);
+  });
+
+  it('fails a TypeScript file that no project includes, and passes once one does', async () => {
+    const files = {
+      'tsconfig.json': JSON.stringify({ ...STRICT, include: ['src'] }),
+      'src/a.ts': 'export const a = 1;\n',
+      'codegen.ts': 'export const b = 2;\n',
+    };
+    const dir = await makeProject(files);
+    await linkTools(dir);
+    expect(await typesStep.run(makeApp(dir), dir)).toEqual([
+      { file: 'codegen.ts', text: 'hiçbir tsconfig projesi bu dosyayı kapsamıyor; tip kontrolü dışında kalıyor' },
+    ]);
+    const covered = await makeProject({ ...files, 'tsconfig.json': JSON.stringify({ ...STRICT, include: ['src', 'codegen.ts'] }) });
+    await linkTools(covered);
+    expect(await typesStep.run(makeApp(covered), covered)).toEqual([]);
+  });
+
   it('fails a reference that points nowhere instead of skipping it', async () => {
     const dir = await makeProject({ 'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }) });
     await linkTools(dir);

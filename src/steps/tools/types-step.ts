@@ -6,14 +6,14 @@ import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-proje
 import { appBin } from '#src/source/app-bin';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand, type CommandOutput } from '#src/source/run-command';
-import type { App, Finding, Step } from '#src/types';
+import type { App, Step } from '#src/types';
 import { located, matches, tail, unique } from './tool-output';
+import { splitListedFiles, TYPESCRIPT_FILE, uncoveredFindings, type ProjectRun } from './types-coverage';
 
-const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
 const TSC_ERROR = /^(\S+?)\((\d+),\d+\): error (.*)$/;
 
 // Incremental builds are turned off so the check writes no .tsbuildinfo into the app.
-const TSC_FLAGS = ['--noEmit', '--pretty', 'false', '--incremental', 'false', '--composite', 'false'];
+const TSC_FLAGS = ['--noEmit', '--pretty', 'false', '--incremental', 'false', '--composite', 'false', '--listFiles'];
 
 // A project with references would read its neighbours' build output; an overlay without references reads their source, whose folders lie outside the project's own rootDir.
 async function checkedConfig(app: App, project: TsconfigProject, check: (config: string) => Promise<CommandOutput>): Promise<CommandOutput> {
@@ -28,11 +28,12 @@ async function checkedConfig(app: App, project: TsconfigProject, check: (config:
   }
 }
 
-async function checkProject(tsc: string, app: App, project: TsconfigProject): Promise<Finding[]> {
+async function checkProject(tsc: string, app: App, project: TsconfigProject): Promise<ProjectRun> {
   const { code, output } = await checkedConfig(app, project, (config) => runCommand([tsc, ...TSC_FLAGS, '-p', config], app.dir));
-  if (code === 0) return [];
-  const errors = matches(output, TSC_ERROR, located);
-  return errors.length > 0 ? errors.map((error) => ({ ...error, file: appRelative(app.dir, error.file) })) : tail(output);
+  const { files, rest } = splitListedFiles(output);
+  if (code === 0) return { findings: [], files };
+  const errors = matches(rest, TSC_ERROR, located);
+  return { findings: errors.length > 0 ? errors.map((error) => ({ ...error, file: appRelative(app.dir, error.file) })) : tail(rest), files };
 }
 
 // tsc may print a path through a linked parent folder, so both sides are compared as real paths.
@@ -41,24 +42,21 @@ function appRelative(appDir: string, file: string): string {
   return relative(realpathSync(appDir), existsSync(absolute) ? realpathSync(absolute) : absolute);
 }
 
-// Only a TypeScript app needs a tsconfig; a plain JavaScript tool has nothing to type-check.
-async function hasTypeScript(app: App): Promise<boolean> {
-  return (await projectFiles(app)).some((path) => TYPESCRIPT_FILE.test(path));
-}
-
 // The app's own TypeScript checks every project of its tsconfig, so a missing or no-op typecheck script cannot hide errors.
 export const typesStep: Step = {
   key: 'types',
   title: 'TypeScript tip kontrolü',
   run: async (app, root) => {
     const graph = await tsconfigProjects(app.dir);
-    if (!graph && !(await hasTypeScript(app))) return { reason: 'TypeScript dosyası yok' };
+    const appFiles = await projectFiles(app);
+    // Only a TypeScript app needs a tsconfig; a plain JavaScript tool has nothing to type-check.
+    if (!graph && !appFiles.some((path) => TYPESCRIPT_FILE.test(path))) return { reason: 'TypeScript dosyası yok' };
     if (!graph) return [{ file: 'tsconfig.json', text: 'tsconfig.json yok; tip kontrolü yapılamıyor' }];
     const missing = graph.missing.map((file) => ({ file, text: 'tsconfig referansı bulunamadı; bu proje denetlenemiyor' }));
     const tsc = appBin(app.dir, root, 'tsc');
     if (!tsc) return [...missing, { file: 'package.json', text: 'typescript kurulu değil; tip kontrolü yapılamıyor' }];
-    const perProject = (await Promise.all(graph.projects.map((project) => checkProject(tsc, app, project)))).flat();
+    const runs = await Promise.all(graph.projects.map((project) => checkProject(tsc, app, project)));
     // A file shared by two projects reports the same error twice.
-    return [...missing, ...unique(perProject)];
+    return [...missing, ...unique(runs.flatMap((run) => run.findings)), ...uncoveredFindings(app.dir, appFiles, runs)];
   },
 };
