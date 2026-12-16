@@ -7,21 +7,41 @@ export type Copy = { at: Place; of: Place; length: number };
 // One copy is reported against at most this many earlier places with the same lines; a block found in hundreds of files is still reported in each.
 const MAX_PARTNERS = 64;
 
-function textAt(place: Place, offset: number): string | undefined {
-  return place.file.lines[place.index + offset]?.text;
+function shapeAt(place: Place, offset: number): string | undefined {
+  return place.file.lines[place.index + offset]?.shape;
+}
+
+// Local names may differ between the two places only by one consistent renaming: `prev` for `previous` all along, never two names for one.
+function isConsistent(pairs: Map<string, string>, back: Map<string, string>, left: string[], right: string[]): boolean {
+  return left.every((name, position) => {
+    const other = right[position] ?? '';
+    const isFree = !pairs.has(name) && !back.has(other);
+    if (isFree) {
+      pairs.set(name, other);
+      back.set(other, name);
+    }
+    return pairs.get(name) === other && back.get(other) === name;
+  });
 }
 
 // A pair already matching on the line before belongs to a copy reported there.
 function isContinuation(at: Place, of: Place): boolean {
   if (at.index === 0 || of.index === 0) return false;
-  return textAt(at, -1) === textAt(of, -1);
+  return shapeAt(at, -1) === shapeAt(of, -1);
 }
 
 // How far the two places run on together; within one file the earlier copy must end before the later begins.
 function runLength(at: Place, of: Place): number {
   const limit = at.file === of.file ? at.index - of.index : Number.POSITIVE_INFINITY;
+  const pairs = new Map<string, string>();
+  const back = new Map<string, string>();
   let length = 0;
-  while (length < limit && textAt(at, length) !== undefined && textAt(at, length) === textAt(of, length)) length += 1;
+  while (length < limit && shapeAt(at, length) !== undefined && shapeAt(at, length) === shapeAt(of, length)) {
+    const left = at.file.lines[at.index + length]?.locals ?? [];
+    const right = of.file.lines[of.index + length]?.locals ?? [];
+    if (!isConsistent(pairs, back, left, right)) break;
+    length += 1;
+  }
   return length;
 }
 
@@ -38,7 +58,7 @@ function longestCopy(at: Place, partners: Place[], minLines: number): Copy | und
 function windowKey(file: CodeFile, index: number, minLines: number): string {
   return file.lines
     .slice(index, index + minLines)
-    .map((line) => line.text)
+    .map((line) => line.shape)
     .join('\n');
 }
 

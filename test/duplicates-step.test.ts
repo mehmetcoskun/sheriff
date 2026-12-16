@@ -62,7 +62,7 @@ describe('duplicatesStep meaningful lines', () => {
     ]);
   });
 
-  it('does not count a line that differs by one name: five same lines and a sixth that differs is no copy', async () => {
+  it('does not count a line that differs by a literal: five same lines and a sixth that differs is no copy', async () => {
     const other = [...SIX.slice(0, 5), '  const v6 = rows[6] ?? 0;'];
     expect(await texts({ 'src/first.ts': fn('first', SIX), 'src/second.ts': fn('second', other) })).toEqual([]);
   });
@@ -85,10 +85,13 @@ describe('duplicatesStep meaningful lines', () => {
   });
 
   it('compares across file types: .ts with .tsx and .js', async () => {
-    expect(await texts({ 'src/first.ts': fn('first', SIX), 'src/second.tsx': fn('second', SIX), 'src/third.js': fn('third', SIX) })).toEqual([
-      'src/second.tsx:2 6 satır src/first.ts:2 ile aynı',
-      'src/third.js:2 6 satır src/first.ts:2 ile aynı',
-    ]);
+    expect(
+      await texts({
+        'src/first.ts': fn('first', SIX),
+        'src/second.tsx': fn('second', SIX),
+        'src/third.js': fn('third', SIX).replace('rows: number[]', 'rows'),
+      }),
+    ).toEqual(['src/second.tsx:2 6 satır src/first.ts:2 ile aynı', 'src/third.js:2 6 satır src/first.ts:2 ile aynı']);
   });
 
   it('still finds a copy two files share when a third shares only its start', async () => {
@@ -115,5 +118,59 @@ describe('duplicatesStep meaningful lines', () => {
   it('compares only code files, not translation or data JSON', async () => {
     const json = JSON.stringify(Object.fromEntries(SIX.map((line, index) => [`key${String(index)}`, line])), null, 2);
     expect(await texts({ 'src/locales/tr/first.json': json, 'src/locales/tr/second.json': json })).toEqual([]);
+  });
+});
+
+const total = (local: string, sum: string): string =>
+  [
+    'export function total(rows: number[]) {',
+    '',
+    '  const v0 = rows[0] ?? 0;',
+    `  const ${local} = rows[1] ?? 0;`,
+    '',
+    '  const v2 = rows[2] ?? 0;',
+    `  const sum = v0 + ${sum} + v2;`,
+    '  const w0 = rows[0] ?? 1;',
+    '',
+    '  const w1 = rows[1] ?? 1;',
+    '  const w2 = rows[2] ?? 1;',
+    '  return sum + w0 + w1 + w2;',
+    '}',
+  ].join('\n');
+const walker = (previous: string, key: string): string =>
+  [
+    'export function link(items: Item[]) {',
+    `  let ${previous}: Item | null = null;`,
+    '  for (const item of items) {',
+    `    if (${previous}) ${previous}.${key} = item;`,
+    `    item.before = ${previous};`,
+    `    ${previous} = item;`,
+    '  }',
+    `  return ${previous};`,
+    '}',
+  ].join('\n');
+
+describe('duplicatesStep tokens and local renaming (R8.1)', () => {
+  it('joins one copy across a line where only a local is renamed, consistently all through', async () => {
+    expect(await texts({ 'src/first.ts': total('v1', 'v1'), 'src/second.ts': total('u1', 'u1') })).toEqual(['src/second.ts:1 9 satır src/first.ts:1 ile aynı']);
+  });
+
+  it('does not join across a renaming that is not one to one', async () => {
+    expect(await texts({ 'src/first.ts': total('v1', 'v1'), 'src/second.ts': total('v1', 'v2') })).toEqual([]);
+  });
+
+  it('takes prev for previous as the same code, but not a different property name', async () => {
+    expect(await texts({ 'src/first.ts': walker('previous', 'after'), 'src/second.ts': walker('prev', 'after') })).toEqual([
+      'src/second.ts:1 7 satır src/first.ts:1 ile aynı',
+    ]);
+    expect(await texts({ 'src/first.ts': walker('previous', 'after'), 'src/second.ts': walker('previous', 'next') })).toEqual([]);
+  });
+
+  it('reads spacing between tokens alike but keeps the content of a string', async () => {
+    const calls = (argument: string): string[] => ['x', 'y', 'z', 'p', 'q', 'r'].map((name) => `  ${name}(${argument});`);
+    expect(await texts({ 'src/first.ts': fn('first', calls('i+1')), 'src/second.ts': fn('second', calls('i + 1')) })).toEqual([
+      'src/second.ts:2 6 satır src/first.ts:2 ile aynı',
+    ]);
+    expect(await texts({ 'src/first.ts': fn('first', calls("'a b'")), 'src/second.ts': fn('second', calls("'a  b'")) })).toEqual([]);
   });
 });
