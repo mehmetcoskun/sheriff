@@ -8,9 +8,9 @@ describe('magicNumberFindings', () => {
   it('fails numbers in object values and JSX attributes, negative ones included', () => {
     const lines = ['const options = { timeout: 5000, retries: -3 };', 'export const view = <Box padding={16} />;', 'export const used = options;'];
     expect(magicNumberFindings(parse('src/view.tsx', lines))).toEqual([
-      { file: 'src/view.tsx', line: 1, text: 'sihirli sayı 5000; adı olan bir sabite (UPPER_SNAKE) taşınmalı' },
-      { file: 'src/view.tsx', line: 1, text: 'sihirli sayı -3; adı olan bir sabite (UPPER_SNAKE) taşınmalı' },
-      { file: 'src/view.tsx', line: 2, text: 'sihirli sayı 16; adı olan bir sabite (UPPER_SNAKE) taşınmalı' },
+      { file: 'src/view.tsx', line: 1, column: 28, text: 'sihirli sayı 5000; adı olan bir sabite (UPPER_SNAKE) taşınmalı' },
+      { file: 'src/view.tsx', line: 1, column: 43, text: 'sihirli sayı -3; adı olan bir sabite (UPPER_SNAKE) taşınmalı' },
+      { file: 'src/view.tsx', line: 2, column: 35, text: 'sihirli sayı 16; adı olan bir sabite (UPPER_SNAKE) taşınmalı' },
     ]);
   });
 

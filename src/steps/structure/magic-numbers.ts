@@ -77,7 +77,7 @@ export function magicNumberFindings(source: ParsedSource): Finding[] {
       return;
     findings.push({
       file: source.path,
-      line: source.lineOf(node.start),
+      ...source.at(number < 0 ? (ancestors.at(-1)?.start ?? node.start) : node.start),
       text: `sihirli sayı ${sourceText(source, node, number)}; adı olan bir sabite (UPPER_SNAKE) taşınmalı`,
     });
   });

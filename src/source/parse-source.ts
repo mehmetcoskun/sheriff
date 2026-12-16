@@ -9,7 +9,10 @@ export type ParsedSource = {
   comments: Comment[];
   module: EcmaScriptModule;
   lineOf: (offset: number) => number;
+  at: (offset: number) => Position;
 };
+
+export type Position = { line: number; column: number };
 
 function lineStarts(text: string): number[] {
   const starts = [0];
@@ -31,9 +34,19 @@ function lineLookup(text: string): (offset: number) => number {
   };
 }
 
+// Columns count from 1 in UTF-16 units, as editors and tsc report them, so two findings on one line stay apart.
+function positionLookup(text: string, lineOf: (offset: number) => number): (offset: number) => Position {
+  const starts = lineStarts(text);
+  return (offset) => {
+    const line = lineOf(offset);
+    return { line, column: offset - (starts[line - 1] ?? 0) + 1 };
+  };
+}
+
 export function parseText(path: string, text: string): ParsedSource {
   const result = parseSync(path, text);
-  return { path, text, program: result.program, comments: result.comments, module: result.module, lineOf: lineLookup(text) };
+  const lineOf = lineLookup(text);
+  return { path, text, program: result.program, comments: result.comments, module: result.module, lineOf, at: positionLookup(text, lineOf) };
 }
 
 export async function parseSource(dir: string, path: string): Promise<ParsedSource> {

@@ -31,7 +31,7 @@ describe('typesStep', () => {
       missing: [],
     });
     expect(await typesStep.run(makeApp(dir), dir)).toEqual([
-      { file: 'tools/b.ts', line: 1, text: "TS2322: Type 'string' is not assignable to type 'number'." },
+      { file: 'tools/b.ts', line: 1, column: 14, text: "TS2322: Type 'string' is not assignable to type 'number'." },
     ]);
   });
 
@@ -87,7 +87,7 @@ describe('typesStep references and missing setup', () => {
     });
     await linkTools(dir);
     expect(await typesStep.run(makeApp(dir), dir)).toEqual([
-      { file: 'web/src/main.ts', line: 3, text: "TS2322: Type 'number' is not assignable to type 'string'." },
+      { file: 'web/src/main.ts', line: 3, column: 14, text: "TS2322: Type 'number' is not assignable to type 'string'." },
     ]);
     expect([existsSync(join(dir, 'shared', 'dist')), existsSync(join(dir, 'tools', 'cache'))]).toEqual([false, false]);
   });

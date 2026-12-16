@@ -37,7 +37,7 @@ export function paramFindings(source: ParsedSource): Finding[] {
     if (count <= MAX_PARAMS || exempt.has(node.start)) return;
     findings.push({
       file: source.path,
-      line: source.lineOf(node.start),
+      ...source.at(node.start),
       text: `fonksiyon ${count} parametre alıyor (en çok ${MAX_PARAMS}); parametreleri bir nesnede topla`,
     });
   };

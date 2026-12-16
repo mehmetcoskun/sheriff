@@ -39,5 +39,5 @@ function suggestion(path: string, aliases: Alias[]): string {
 export function importFindings(source: ParsedSource, aliases: Alias[]): Finding[] {
   const parentSites = importSites(source).filter((site) => isParentRequest(site.request));
   const unique = parentSites.filter((site, index) => parentSites.findIndex((other) => other.start === site.start) === index);
-  return unique.map((site) => ({ file: source.path, line: source.lineOf(site.start), text: `${suggestion(source.path, aliases)}: ${site.request}` }));
+  return unique.map((site) => ({ file: source.path, ...source.at(site.start), text: `${suggestion(source.path, aliases)}: ${site.request}` }));
 }

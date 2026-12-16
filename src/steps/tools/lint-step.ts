@@ -15,10 +15,11 @@ function textOf(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : '';
 }
 
-function lineOf(diagnostic: Record<string, JsonValue>): number | undefined {
+function positionOf(diagnostic: Record<string, JsonValue>): { line?: number; column?: number } {
   const [label] = Array.isArray(diagnostic['labels']) ? diagnostic['labels'] : [];
   const span = isRecord(label) ? label['span'] : undefined;
-  return isRecord(span) && typeof span['line'] === 'number' ? span['line'] : undefined;
+  if (!isRecord(span) || typeof span['line'] !== 'number') return {};
+  return typeof span['column'] === 'number' ? { line: span['line'], column: span['column'] } : { line: span['line'] };
 }
 
 // The type-aware engine embeds TypeScript 7 and rejects some older tsconfig options; its help line names the option to change.
@@ -34,7 +35,7 @@ function diagnosticFindings(stdout: string): Finding[] | null {
   if (error !== null || !isRecord(value) || !Array.isArray(value['diagnostics'])) return null;
   return value['diagnostics']
     .filter(isRecord)
-    .map((diagnostic) => ({ file: textOf(diagnostic['filename']), line: lineOf(diagnostic), text: diagnosticText(diagnostic) }));
+    .map((diagnostic) => ({ file: textOf(diagnostic['filename']), ...positionOf(diagnostic), text: diagnosticText(diagnostic) }));
 }
 
 async function lintChunk(app: App, files: string[]): Promise<Finding[]> {

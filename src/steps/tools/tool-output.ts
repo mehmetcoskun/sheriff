@@ -30,8 +30,3 @@ export function matches(output: string, pattern: RegExp, toFinding: (match: RegE
     return match ? [toFinding(match)] : [];
   });
 }
-
-export function located(match: RegExpMatchArray): Finding {
-  const [, file = '', line = '', text = ''] = match;
-  return { file, line: Number(line), text };
-}

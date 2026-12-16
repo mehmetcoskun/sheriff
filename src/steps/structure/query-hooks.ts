@@ -38,7 +38,7 @@ export function queryHookFindings(source: ParsedSource): Finding[] {
   new Visitor({
     CallExpression(node) {
       if (!isQueryCall(node.callee, imports)) return;
-      findings.push({ file: source.path, line: source.lineOf(node.start), text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' });
+      findings.push({ file: source.path, ...source.at(node.start), text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' });
     },
   }).visit(source.program);
   return findings;

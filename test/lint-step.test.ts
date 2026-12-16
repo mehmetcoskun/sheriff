@@ -26,8 +26,8 @@ describe('lintStep', () => {
     const dir = await makeProject({ ...PROJECT, 'tsconfig.json': JSON.stringify(tsconfig, null, 2), 'src/a.ts': 'export const total = 1;\n' });
     const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
     expect(findings).toEqual([
-      { file: 'tsconfig.json', line: 4, text: expect.stringContaining("Option 'baseUrl' has been removed") },
-      { file: 'tsconfig.json', line: 7, text: expect.stringContaining('Non-relative paths are not allowed') },
+      { file: 'tsconfig.json', line: 4, column: 5, text: expect.stringContaining("Option 'baseUrl' has been removed") },
+      { file: 'tsconfig.json', line: 7, column: 9, text: expect.stringContaining('Non-relative paths are not allowed') },
     ]);
   });
 

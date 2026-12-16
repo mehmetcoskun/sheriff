@@ -29,4 +29,13 @@ describe('formatReport', () => {
     expect(formatReport(REPORT, true)).toBe('\nweb\n  ✗ lint (1)\n      src/a.ts:3 bad\n');
     expect(formatReport({ ...REPORT, results: { repo: REPORT.results['repo'] ?? {} } }, true)).toBe('');
   });
+
+  it('prints the column after the line, so two findings on one line stay apart', () => {
+    const items = [
+      { file: 'src/a.tsx', line: 20, column: 61, text: 'sihirli sayı 3' },
+      { file: 'src/a.tsx', line: 20, column: 123, text: 'sihirli sayı 3' },
+    ];
+    const report: Report = { ...REPORT, results: { web: { structure: { status: 'fail', count: 2, items, seconds: 0 } } } };
+    expect(formatReport(report, true)).toBe('\nweb\n  ✗ structure (2)\n      src/a.tsx:20:61 sihirli sayı 3\n      src/a.tsx:20:123 sihirli sayı 3\n');
+  });
 });

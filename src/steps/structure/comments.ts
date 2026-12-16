@@ -26,12 +26,13 @@ function isMultiLine(group: Comment[]): boolean {
 }
 
 function groupFindings(source: ParsedSource, group: Comment[]): Finding[] {
-  const line = source.lineOf(group[0]?.start ?? 0);
+  const position = source.at(group[0]?.start ?? 0);
   const text = group.map((comment) => comment.value).join('\n');
   const findings: Finding[] = [];
-  if (group.some((comment) => SUPPRESSION.test(comment.value))) findings.push({ file: source.path, line, text: 'bastırma yorumu yasak; kodu kurala uydur' });
-  if (isMultiLine(group)) findings.push({ file: source.path, line, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' });
-  if (isTurkishProse(text)) findings.push({ file: source.path, line, text: 'yorum İngilizce olmalı' });
+  if (group.some((comment) => SUPPRESSION.test(comment.value)))
+    findings.push({ file: source.path, ...position, text: 'bastırma yorumu yasak; kodu kurala uydur' });
+  if (isMultiLine(group)) findings.push({ file: source.path, ...position, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' });
+  if (isTurkishProse(text)) findings.push({ file: source.path, ...position, text: 'yorum İngilizce olmalı' });
   return findings;
 }
 

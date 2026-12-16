@@ -10,17 +10,17 @@ describe('commentFindings', () => {
 
   it('fails a multi-line block comment', () => {
     const source = parse('src/a.ts', ['/*', ' * Explains things.', ' */', 'export const a = 1;']);
-    expect(commentFindings(source)).toEqual([{ file: 'src/a.ts', line: 1, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
+    expect(commentFindings(source)).toEqual([{ file: 'src/a.ts', line: 1, column: 1, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
   });
 
   it('fails a multi-line JSX comment', () => {
     const source = parse('src/view.tsx', ['export const View = () => (', '  <div>', '    {/* first line', '        second line */}', '  </div>', ');']);
-    expect(commentFindings(source)).toEqual([{ file: 'src/view.tsx', line: 3, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
+    expect(commentFindings(source)).toEqual([{ file: 'src/view.tsx', line: 3, column: 6, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
   });
 
   it('fails a Turkish sentence comment', () => {
     const source = parse('src/a.ts', ['// Bu değer sepet için hesaplanır', 'export const a = 1;']);
-    expect(commentFindings(source)).toEqual([{ file: 'src/a.ts', line: 1, text: 'yorum İngilizce olmalı' }]);
+    expect(commentFindings(source)).toEqual([{ file: 'src/a.ts', line: 1, column: 1, text: 'yorum İngilizce olmalı' }]);
   });
 
   it('passes an English comment that quotes Turkish screen text', () => {
@@ -35,7 +35,7 @@ describe('commentFindings', () => {
 
   it('reads consecutive line comments as one multi-line comment, but not ones split by code', () => {
     const grouped = parse('src/a.ts', ['// Keeps the cache warm', '', '// so the first request is fast.', 'export const a = 1;']);
-    expect(commentFindings(grouped)).toEqual([{ file: 'src/a.ts', line: 1, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
+    expect(commentFindings(grouped)).toEqual([{ file: 'src/a.ts', line: 1, column: 1, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
     const split = parse('src/a.ts', ['// Keeps the cache warm.', 'export const a = 1;', '// Fast first request.', 'export const b = 2;']);
     expect(commentFindings(split)).toEqual([]);
   });

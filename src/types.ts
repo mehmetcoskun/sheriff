@@ -1,4 +1,4 @@
-export type Finding = { file: string; line?: number; text: string };
+export type Finding = { file: string; line?: number; column?: number; text: string };
 
 type StepStatus = 'pass' | 'fail' | 'na';
 

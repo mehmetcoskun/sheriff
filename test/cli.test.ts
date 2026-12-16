@@ -65,7 +65,7 @@ describe('sheriff CLI', () => {
     await linkTools(root);
     await linkSheriff(root);
     const results = JSON.parse((await runCommand(['bun', CLI, '--json', 'web'], root)).stdout).results.web;
-    expect(results.types.items).toEqual([{ file: 'src/total.ts', line: 1, text: "TS2322: Type 'string' is not assignable to type 'number'." }]);
+    expect(results.types.items).toEqual([{ file: 'src/total.ts', line: 1, column: 14, text: "TS2322: Type 'string' is not assignable to type 'number'." }]);
     expect(results.lint.items).toContainEqual(expect.objectContaining({ file: 'src/run.ts', line: 2, text: expect.stringContaining('no-floating-promises') }));
     expect(results.format.items).toContainEqual({ file: 'src/total.ts', text: 'prettier biçiminde değil' });
     expect(results.format.items).not.toContainEqual(expect.objectContaining({ file: 'src/sum.test.ts' }));

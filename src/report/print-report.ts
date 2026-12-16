@@ -8,7 +8,8 @@ function isShown(result: StepResult, isQuiet: boolean): boolean {
 }
 
 function findingLine(item: Finding): string {
-  return `      ${item.file}${item.line ? `:${item.line}` : ''} ${item.text}`;
+  const column = item.line && item.column ? `:${item.column}` : '';
+  return `      ${item.file}${item.line ? `:${item.line}` : ''}${column} ${item.text}`;
 }
 
 function stepLines(key: string, result: StepResult, isQuiet: boolean): string[] {

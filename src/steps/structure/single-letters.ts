@@ -142,5 +142,5 @@ export function singleLetterFindings(source: ParsedSource, translators: Translat
   return scan.bindings
     .toSorted((first, second) => first.start - second.start)
     .filter((binding) => (SINGLE_LETTER.test(binding.name) && !scan.allowed.has(binding.start)) || readUnderscores.has(binding.start))
-    .map((binding) => ({ file: source.path, line: source.lineOf(binding.start), text: `tek harfli ad: ${binding.name}; ne olduğunu söyleyen bir ad ver` }));
+    .map((binding) => ({ file: source.path, ...source.at(binding.start), text: `tek harfli ad: ${binding.name}; ne olduğunu söyleyen bir ad ver` }));
 }

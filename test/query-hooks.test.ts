@@ -13,7 +13,7 @@ const QUERY_CALL = [
 describe('queryHookFindings', () => {
   it('fails a bare useQuery call outside a hook file', () => {
     expect(queryHookFindings(parse('src/user-list.tsx', QUERY_CALL))).toEqual([
-      { file: 'src/user-list.tsx', line: 3, text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' },
+      { file: 'src/user-list.tsx', line: 3, column: 20, text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' },
     ]);
   });
 

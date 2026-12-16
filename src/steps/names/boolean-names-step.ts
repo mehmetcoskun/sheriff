@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
 import { appPackage } from '#src/source/app-bin';
-import { parseSource, type ParsedSource } from '#src/source/parse-source';
+import { parseSource, type ParsedSource, type Position } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
 import type { Finding, Step } from '#src/types';
@@ -33,10 +33,10 @@ function fileQueries(appDir: string, source: ParsedSource): TypeQuery[] {
   return [...candidates.map(query(TYPE_QUERY)), ...sites.map(query(TARGET_QUERY)), ...keys.map(query(ORIGIN_QUERY)), ...members.map(query(MEMBER_QUERY))];
 }
 
-function toFinding(appDir: string, lines: Map<string, (offset: number) => number>, answer: Answer): Finding {
-  const line = lines.get(answer.file)?.(answer.start);
+function toFinding(appDir: string, positions: Map<string, (offset: number) => Position>, answer: Answer): Finding {
+  const position = positions.get(answer.file)?.(answer.start);
   const text = `evet/hayır değeri (${answer.type ?? ''}) taşıyan ad: ${answer.name}; is, has ya da can ile başlamalı`;
-  return { file: relative(appDir, answer.file), ...(line === undefined ? {} : { line }), text };
+  return { file: relative(appDir, answer.file), ...position, text };
 }
 
 export const booleanNamesStep: Step = {
@@ -59,8 +59,8 @@ export const booleanNamesStep: Step = {
     const ofKind = (kind: QueryKind): Answer[] => answers.filter((answer) => answer.kind === kind);
     const mirrored = mirroredNames(named, ofKind(TARGET_QUERY), [...ofKind(ORIGIN_QUERY), ...ofKind(MEMBER_QUERY)]);
     const booleans = named.filter((answer) => typeof answer.type === 'string' && isBooleanType(answer.type));
-    const lines = new Map(sources.map((source) => [join(appDir, source.path), source.lineOf]));
-    const findings = booleans.filter((answer) => !mirrored.has(answer)).map((answer) => toFinding(appDir, lines, answer));
+    const positions = new Map(sources.map((source) => [join(appDir, source.path), source.at]));
+    const findings = booleans.filter((answer) => !mirrored.has(answer)).map((answer) => toFinding(appDir, positions, answer));
     return problem === null ? findings : [...findings, { file: 'tsconfig.json', text: `tip denetleyicisi çalışmadı: ${problem}` }];
   },
 };

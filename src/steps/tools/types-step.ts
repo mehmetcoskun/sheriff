@@ -6,11 +6,11 @@ import { appBin } from '#src/source/app-bin';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
-import type { App, Step } from '#src/types';
-import { located, matches, tail, unique } from './tool-output';
+import type { App, Finding, Step } from '#src/types';
+import { matches, tail, unique } from './tool-output';
 import { splitListedFiles, uncoveredFindings, type ProjectRun } from './types-coverage';
 
-const TSC_ERROR = /^(\S+?)\((\d+),\d+\): error (.*)$/;
+const TSC_ERROR = /^(\S+?)\((\d+),(\d+)\): error (.*)$/;
 
 // Incremental builds are turned off so the check writes no .tsbuildinfo into the app.
 const TSC_FLAGS = ['--noEmit', '--pretty', 'false', '--incremental', 'false', '--composite', 'false', '--listFiles'];
@@ -19,8 +19,13 @@ async function checkProject(tsc: string, app: App, project: TsconfigProject): Pr
   const { code, output } = await checkedConfig(app, project, (config) => runCommand([tsc, ...TSC_FLAGS, '-p', config], app.dir));
   const { files, rest } = splitListedFiles(output);
   if (code === 0) return { findings: [], files };
-  const errors = matches(rest, TSC_ERROR, located);
+  const errors = matches(rest, TSC_ERROR, tscError);
   return { findings: errors.length > 0 ? errors.map((error) => ({ ...error, file: appRelative(app.dir, error.file) })) : tail(rest), files };
+}
+
+function tscError(match: RegExpMatchArray): Finding {
+  const [, file = '', line = '', column = '', text = ''] = match;
+  return { file, line: Number(line), column: Number(column), text };
 }
 
 // tsc may print a path through a linked parent folder, so both sides are compared as real paths.

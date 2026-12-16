@@ -11,7 +11,7 @@ describe('importFindings', () => {
   it('fails an import that climbs to a parent folder and names the alias for that folder', () => {
     const source = parse('src/renderer/src/pages/home.ts', ["import { api } from '../api';", 'export const home = api;']);
     expect(importFindings(source, ALIASES)).toEqual([
-      { file: 'src/renderer/src/pages/home.ts', line: 1, text: 'üst klasöre çıkan import yerine @/ yolu kullanılmalı: ../api' },
+      { file: 'src/renderer/src/pages/home.ts', line: 1, column: 1, text: 'üst klasöre çıkan import yerine @/ yolu kullanılmalı: ../api' },
     ]);
   });
 

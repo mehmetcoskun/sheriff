@@ -12,7 +12,11 @@ describe('paramFindings', () => {
       'export const arrow = (a1: number, a2: number, a3: number, a4: number, a5: number) => a1 + a5;',
       'export class Cart { add(a1: number, a2: number, a3: number, a4: number, a5: number) { return a1 + a5; } }',
     ]);
-    expect(paramFindings(source)).toEqual([2, 3, 4].map((line) => ({ file: 'src/a.ts', line, text: TOO_MANY })));
+    expect(paramFindings(source)).toEqual([
+      { file: 'src/a.ts', line: 2, column: 8, text: TOO_MANY },
+      { file: 'src/a.ts', line: 3, column: 22, text: TOO_MANY },
+      { file: 'src/a.ts', line: 4, column: 24, text: TOO_MANY },
+    ]);
   });
 
   it('does not count a TypeScript this parameter', () => {
@@ -29,7 +33,7 @@ describe('paramFindings', () => {
       '  place(a1: string, a2: string, a3: string, a4: string, a5: string) { return a1 + a5; }',
       '}',
     ]);
-    expect(paramFindings(source)).toEqual([{ file: 'src/orders.service.ts', line: 5, text: TOO_MANY }]);
+    expect(paramFindings(source)).toEqual([{ file: 'src/orders.service.ts', line: 5, column: 8, text: TOO_MANY }]);
   });
 
   it('does not exempt constructors of plain classes or of classes with a same-named decorator from elsewhere', () => {
