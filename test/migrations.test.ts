@@ -184,4 +184,21 @@ describe('migration files and scripts (R3.11, R9.2)', () => {
       ['a', 'b', 'c', 'd', 'e', 'f', 'j'].map((name) => `migration yok: ${name} betiği`),
     );
   });
+
+  it('reads a tool fetched at a version and one started by an environment wrapper (review 13)', () => {
+    const scripts = {
+      a: 'npx prisma@latest migrate deploy',
+      b: 'bunx @mikro-orm/cli@6 migration:up',
+      c: 'cross-env NODE_ENV=test prisma migrate deploy',
+      d: 'dotenv -e .env.test -- prisma migrate deploy',
+      e: 'dotenv-cli -c dev -v KEY=1 -- knex migrate:latest',
+      f: 'env-cmd -f .env.prod typeorm migration:run',
+      g: 'with-env typeorm migration:run',
+      h: 'npx prisma@latest generate',
+      i: 'cross-env NODE_ENV=test vitest',
+    };
+    expect(migrationAppFindings(makeApp('/app', { ...database, name: 'api', scripts }), []).map((finding) => finding.text)).toEqual(
+      ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map((name) => `migration yok: ${name} betiği`),
+    );
+  });
 });

@@ -8,10 +8,34 @@ const MIGRATIONS_FOLDER = 'migrations';
 const SQL_FILE = /\.sql$/i;
 const MIGRATION_SCRIPT = /^migrations?(:|$)/;
 const ASSIGNMENT = /^\w+=/;
-// Words that only start a tool (R10.2): `bunx typeorm`, `npx prisma`, `npm exec -- knex`, `bun x`, `pnpm dlx`, `yarn dlx`, `node ./node_modules/typeorm/cli.js`.
-const RUNNERS = new Set(['bun', 'bunx', 'npx', 'npm', 'pnpm', 'yarn', 'node', 'run', 'exec', 'dlx', 'x', 'ts-node', 'tsx', 'env', '--']);
-// Runner options that take the next word as their value: `npx -p typeorm typeorm …`.
-const VALUE_OPTIONS = new Set(['-p', '--package', '-r', '--require']);
+// Words that only start a tool (R10.2), environment wrappers included: `bunx typeorm`, `npm exec -- knex`, `pnpm dlx`, `node ./node_modules/typeorm/cli.js`, `cross-env A=1 prisma`, `dotenv -e .env -- prisma`.
+const RUNNERS = new Set([
+  'bun',
+  'bunx',
+  'npx',
+  'npm',
+  'pnpm',
+  'yarn',
+  'node',
+  'run',
+  'exec',
+  'dlx',
+  'x',
+  'ts-node',
+  'tsx',
+  'env',
+  '--',
+  'cross-env',
+  'cross-env-shell',
+  'dotenv',
+  'dotenv-cli',
+  'env-cmd',
+  'with-env',
+]);
+// Runner and wrapper options that take the next word as their value: `npx -p typeorm typeorm …`, `dotenv -e .env -c dev`, `env-cmd -f .env`.
+const VALUE_OPTIONS = new Set(['-p', '--package', '-r', '--require', '-e', '-f', '--file', '-c', '-v']);
+// A version a runner fetches the tool at: `prisma@latest`, `@mikro-orm/cli@6`.
+const VERSION_SUFFIX = /(?<=.)@[^/@]*$/;
 // A shell started on a script of its own: `sh -c 'typeorm migration:run'`.
 const SHELLS = new Set(['sh', 'bash', 'zsh']);
 const SHELL_SCRIPT = '-c';
@@ -23,7 +47,7 @@ const MIGRATION_COMMANDS: { tool: RegExp; command: RegExp }[] = [
   { tool: /^drizzle-kit$/, command: /^(migrate|generate)$/ },
   { tool: /^knex$/, command: /^migrate:/ },
   { tool: /^sequelize(-cli)?$/, command: /^db:migrate/ },
-  { tool: /^mikro-orm$/, command: /^migration:/ },
+  { tool: /^(mikro-orm|@mikro-orm\/cli)$/, command: /^migration:/ },
 ];
 
 // Where the tool starts: past environment settings, package runners and their options.
@@ -41,7 +65,7 @@ function toolStart(words: string[]): number {
 function runsMigrations(script: string, depth = 0): boolean {
   return shellCommands(script).some((words) => {
     const start = toolStart(words);
-    const tool = words[start];
+    const tool = words[start]?.replace(VERSION_SUFFIX, '');
     const argument = words[start + 1] ?? '';
     if (tool === undefined) return false;
     if (SHELLS.has(tool) && argument === SHELL_SCRIPT) return depth === 0 && runsMigrations(words[start + 2] ?? '', depth + 1);
