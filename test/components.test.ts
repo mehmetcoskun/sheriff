@@ -97,3 +97,21 @@ describe('componentFindings evidence and React aliases (review 5)', () => {
     ]);
   });
 });
+
+describe('componentFindings: createElement evidence (review 6)', () => {
+  const textsOf = (path: string, lines: string[]): string[] => findings(parse(path, lines)).map((finding) => finding.text);
+
+  it('takes only React’s createElement, aliased or through the namespace, as rendering', () => {
+    const aliased = ["import { createElement as h } from 'react';", "export const Made = () => h('div');"];
+    expect(textsOf('src/built.tsx', aliased)).toEqual(['Made bileşeni made.tsx dosyasında durmalı']);
+    const spaced = ["import * as React from 'react';", "export function Card() { return React.createElement('div'); }"];
+    expect(textsOf('src/built.tsx', spaced)).toEqual(['Card bileşeni card.tsx dosyasında durmalı']);
+  });
+
+  it('does not take the DOM’s createElement or a parameter of that name as rendering', () => {
+    const dom = ["export function Frame() { return document.createElement('iframe'); }"];
+    expect(textsOf('src/built.tsx', dom)).toEqual([]);
+    const shadowed = ["import { createElement } from 'react';", 'export function Price(createElement: (n: number) => number) { return createElement(2); }'];
+    expect(textsOf('src/built.tsx', shadowed)).toEqual([]);
+  });
+});

@@ -155,3 +155,25 @@ describe('booleanNamesStep exemptions (review 4)', () => {
     expect(outcome).toEqual({ findings: [expect.objectContaining({ file: 'src/a.ts', line: 3, column: 36 })], notes: [] });
   });
 });
+
+describe('booleanNamesStep: props by identity', () => {
+  it('frees a prop only in the type a component really takes, through import aliases and createElement', async () => {
+    const files = {
+      'src/foo.ts': 'export type Props = { disabled: boolean };',
+      'src/data.ts': 'export type Props = { open: boolean; hidden: boolean };',
+      'src/button.tsx': ['type Props = { title: string };', 'export function Button(props: Props) { return <div>{props.title}</div>; }'].join('\n'),
+      'src/dialog.tsx': ["import type { Props as Data } from './data';", 'export function Dialog({ open }: Data) { return <dialog open={open} />; }'].join(
+        '\n',
+      ),
+      'src/made.ts': [
+        "import { createElement as h } from 'react';",
+        'type MadeProps = { selected: boolean; muted: boolean };',
+        "export function Made({ selected }: MadeProps) { return h('option', { selected }); }",
+        "export function Plain({ muted }: { muted: boolean }) { return document.createElement('audio').muted === muted; }",
+      ].join('\n'),
+      'node_modules/react/package.json': '{"name":"react","types":"index.d.ts"}',
+      'node_modules/react/index.d.ts': 'export declare function createElement(type: string, props?: object): unknown;',
+    };
+    expect(await namesIn(files)).toEqual(['src/foo.ts:1 disabled', 'src/made.ts:4 muted']);
+  });
+});

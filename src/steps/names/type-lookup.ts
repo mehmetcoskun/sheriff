@@ -7,10 +7,11 @@ import type { App } from '#src/types';
 export const TYPE_QUERY = 'type';
 export const TARGET_QUERY = 'target';
 export const ORIGIN_QUERY = 'origin';
-export type QueryKind = typeof TYPE_QUERY | typeof TARGET_QUERY | typeof ORIGIN_QUERY;
-export type TypeQuery = { kind: QueryKind; file: string; name: string; start: number; end: number };
+export const PROPS_QUERY = 'props';
+export type QueryKind = typeof TYPE_QUERY | typeof TARGET_QUERY | typeof ORIGIN_QUERY | typeof PROPS_QUERY;
+export type TypeQuery = { kind: QueryKind; file: string; name: string; start: number; end: number; isPlatformMember?: boolean };
 export type Target = { file: string; end: number };
-// targets: where a forwarded or destructured name lands; sources: what a forwarded value was declared as; inherited: the member a declaration restates.
+// targets: where a forwarded or destructured name lands, or a component's props are declared; sources: what a forwarded value was declared as; inherited: the member a declaration restates.
 export type Answer = TypeQuery & { type?: string | null; targets?: Target[]; sources?: Target[]; inherited?: Target[] };
 // Files no tsconfig project holds cannot be judged; they are named instead of silently dropped.
 export type Lookup = { answers: Answer[]; problem: string | null; unchecked: string[]; unmatched: TypeQuery[] };

@@ -2,9 +2,9 @@ import { Visitor, type ArrowFunctionExpression, type BindingPattern, type Functi
 import type { ParsedSource } from '#src/source/parse-source';
 import { nameOf, walk, type AstNode } from '#src/source/walk';
 import { isPropertyName } from '#src/steps/structure/underscore-reads';
-import { propsMembers, type PropsTypes } from './props-types';
 
-export type Candidate = { name: string; start: number; end: number };
+// `isPlatformMember`: a type member named like an HTML boolean attribute, free when the checker finds it in a component's props.
+export type Candidate = { name: string; start: number; end: number; isPlatformMember?: boolean };
 
 // A leading underscore marks a private or unused name, not a yes/no question, so `_isOpen` passes and `_active` does not.
 const BOOLEAN_NAME = /^_*(is|has|can)[A-Z]|^_*(IS|HAS|CAN)_|^_$/;
@@ -78,9 +78,8 @@ function isUnusedParam(candidate: Candidate, fn: AstNode): boolean {
 }
 
 // Every name the code chooses that the type checker may find boolean; names already shaped like a yes/no, or kept from elsewhere, are left out.
-export function booleanCandidates(source: ParsedSource, externalNames: Set<string>, props: PropsTypes): Candidate[] {
+export function booleanCandidates(source: ParsedSource, externalNames: Set<string>): Candidate[] {
   const candidates: Candidate[] = [];
-  const members = propsMembers(source, props);
   const params = (fn: Function | ArrowFunctionExpression): number =>
     candidates.push(...fn.params.flatMap((param) => chosenBindings(param, source.text)).filter((param) => !isUnusedParam(param, fn)));
   new Visitor({
@@ -91,8 +90,7 @@ export function booleanCandidates(source: ParsedSource, externalNames: Set<strin
     PropertyDefinition: (node) => candidates.push(...keyCandidate(node.key, node.computed)),
     TSPropertySignature(node) {
       const keys = keyCandidate(node.key, node.computed);
-      // HTML's own boolean attributes keep their names on a component's props, wherever the props type is written.
-      candidates.push(...(members.has(node.start) ? keys.filter((key) => !PLATFORM_PROPS.has(key.name)) : keys));
+      candidates.push(...keys.map((key) => (PLATFORM_PROPS.has(key.name) ? { ...key, isPlatformMember: true } : key)));
     },
   }).visit(source.program);
   return candidates.filter((candidate) => !BOOLEAN_NAME.test(candidate.name) && !externalNames.has(candidate.name));

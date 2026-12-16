@@ -2,20 +2,19 @@ import { basename, extname } from 'node:path';
 import type { CallExpression, Class, Declaration, ExportDefaultDeclarationKind, Expression, Statement } from 'oxc-parser';
 import { kebab } from '#src/source/kebab';
 import type { ParsedSource } from '#src/source/parse-source';
+import { reactElementNames, rendersElement, type ReactElementNames } from '#src/source/react-elements';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const COMPONENT_WRAPPERS = ['memo', 'forwardRef'];
 const COMPONENT_BASES = ['Component', 'PureComponent'];
-const JSX_NODES = new Set(['JSXElement', 'JSXFragment']);
-const CREATE_ELEMENT = 'createElement';
 const REACT_PACKAGE = /^(react|preact\/compat)$/;
 // Return types that promise a rendered element.
 const ELEMENT_TYPES = new Set(['Element', 'ReactElement', 'ReactNode', 'JSX.Element', 'React.ReactElement', 'React.ReactNode']);
 const FUNCTION_TYPES = ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'];
 
 // React's names as this file calls them: `import { memo as cache }` makes `cache(…)` a wrapper.
-type ReactNames = { wrappers: Set<string>; bases: Set<string> };
+type ReactNames = { wrappers: Set<string>; bases: Set<string>; elements: ReactElementNames };
 const PASCAL_CASE = /^[A-Z][A-Za-z0-9]*$/;
 const COMPONENT_FILE = /\.[jt]sx$/;
 const ANONYMOUS_COMPONENT = 'adsız default bileşen';
@@ -34,7 +33,8 @@ function wrapperName(callee: Expression): string {
 function reactNames(source: ParsedSource): ReactNames {
   const entries = source.module.staticImports.filter((entry) => REACT_PACKAGE.test(entry.moduleRequest.value)).flatMap((entry) => entry.entries);
   const aliasesOf = (names: string[]): string[] => entries.filter((entry) => names.includes(entry.importName.name ?? '')).map((entry) => entry.localName.value);
-  return { wrappers: new Set([...COMPONENT_WRAPPERS, ...aliasesOf(COMPONENT_WRAPPERS)]), bases: new Set([...COMPONENT_BASES, ...aliasesOf(COMPONENT_BASES)]) };
+  const wrappers = new Set([...COMPONENT_WRAPPERS, ...aliasesOf(COMPONENT_WRAPPERS)]);
+  return { wrappers, bases: new Set([...COMPONENT_BASES, ...aliasesOf(COMPONENT_BASES)]), elements: reactElementNames(source) };
 }
 
 // `(() => <div />)` and `Panel as FC` are the value inside.
@@ -76,24 +76,24 @@ function contains(node: AstNode, isWanted: (child: AstNode) => boolean): boolean
   return isFound;
 }
 
-// Evidence that a function renders: JSX, a createElement call or a declared element return type. A PascalCase name alone is not.
-function rendersElement(node: AstNode): boolean {
+// Evidence that a function renders: JSX, React's createElement or a declared element return type. A PascalCase name alone is not.
+function isRendering(node: AstNode, react: ReactNames): boolean {
   const returnType = field(node, 'returnType');
   if (isNode(returnType) && contains(returnType, (child) => child.type === 'TSTypeReference' && ELEMENT_TYPES.has(typeText(child)))) return true;
-  return contains(node, (child) => JSX_NODES.has(child.type) || (child.type === 'Identifier' && nameOf(child) === CREATE_ELEMENT));
+  return rendersElement(node, react.elements);
 }
 
 function isComponentValue(init: Expression | null, react: ReactNames): boolean {
   if (!init) return false;
   const value = unwrapped(init);
-  if (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression') return rendersElement(value);
+  if (value.type === 'ArrowFunctionExpression' || value.type === 'FunctionExpression') return isRendering(value, react);
   return isWrapperCall(value, react) || (value.type === 'ClassExpression' && isComponentClass(value, react));
 }
 
 function declaredComponents(declaration: Declaration | null, react: ReactNames): string[] {
   if (!declaration) return [];
   if (declaration.type === 'FunctionDeclaration')
-    return declaration.id && PASCAL_CASE.test(declaration.id.name) && rendersElement(declaration) ? [declaration.id.name] : [];
+    return declaration.id && PASCAL_CASE.test(declaration.id.name) && isRendering(declaration, react) ? [declaration.id.name] : [];
   if (declaration.type === 'ClassDeclaration') return declaration.id && isComponentClass(declaration, react) ? [declaration.id.name] : [];
   if (declaration.type !== 'VariableDeclaration') return [];
   return declaration.declarations.flatMap((declarator) =>
@@ -126,7 +126,7 @@ function defaultComponent(kind: ExportDefaultDeclarationKind, file: FileComponen
   if (declaration.type === 'ClassDeclaration' || declaration.type === 'ClassExpression')
     return isComponentClass(declaration, file.react) ? [declaration.id?.name ?? ANONYMOUS_COMPONENT] : [];
   if (declaration.type === 'CallExpression') return isWrapperCall(declaration, file.react) ? [wrappedName(declaration, file.react) ?? ANONYMOUS_COMPONENT] : [];
-  return FUNCTION_TYPES.includes(declaration.type) && rendersElement(declaration) ? [ANONYMOUS_COMPONENT] : [];
+  return FUNCTION_TYPES.includes(declaration.type) && isRendering(declaration, file.react) ? [ANONYMOUS_COMPONENT] : [];
 }
 
 function exportedNames(statement: Statement, file: FileComponents): string[] {

@@ -5,8 +5,11 @@ import { join } from 'node:path';
 
 const FIRST_NATIVE_MAJOR = 7;
 const TYPE = 'type';
-const real = (file) => (existsSync(file) ? realpathSync(file) : file);
+// The native checker hands out case-folded paths; the system's own realpath restores the case the file has on disk.
+const real = (file) => (existsSync(file) ? realpathSync.native(file) : file);
 const ORIGIN = 'origin';
+const PROPS = 'props';
+const CALL_SIGNATURE = 0;
 
 // The node a query names: same text, ending where the name ends (TypeScript counts leading trivia into pos).
 function findIdentifier(root, query) {
@@ -64,7 +67,36 @@ function inheritedDeclarations(checker, node) {
   );
 }
 
+// The parameter a name sits in, however deep in its destructuring; native nodes are fresh views, so they compare by span.
+function parameterOf(node) {
+  for (let current = node; current.parent; current = current.parent) {
+    const list = current.parent.parameters;
+    if (list && Array.from(list).some((parameter) => parameter.pos === current.pos && parameter.end === current.end)) return current;
+  }
+  return null;
+}
+
+// Every declaration of a component's props, union and intersection members included, so a prop is matched by identity and not by its name.
+function propsType(checker, node) {
+  const parameter = parameterOf(node);
+  if (parameter) return checker.getTypeAtLocation(parameter.name);
+  // A component without parameters still names its props through its own type, such as `FC<Props>`.
+  const own = checker.getTypeAtLocation(node);
+  const [signature] = own ? checker.getSignaturesOfType(own, CALL_SIGNATURE) : [];
+  // The native API's raw `parameters` holds unresolved handles; its getter resolves them.
+  const [first] = signature?.getParameters?.() ?? signature?.parameters ?? [];
+  return first ? checker.getTypeOfSymbolAtLocation(first, node) : undefined;
+}
+
+function propsTargets(checker, node, declarationTarget) {
+  const type = propsType(checker, node);
+  if (!type) return [];
+  const parts = type.types ?? [type];
+  return parts.flatMap((part) => checker.getPropertiesOfType(part).flatMap((property) => (property.declarations ?? []).map(declarationTarget)));
+}
+
 function answer(checker, node, query, declarationTarget) {
+  if (query.kind === PROPS) return { targets: propsTargets(checker, node, declarationTarget) };
   if (query.kind === TYPE) {
     const type = checker.getTypeAtLocation(node);
     return { type: type ? checker.typeToString(type) : null, inherited: inheritedDeclarations(checker, node).map(declarationTarget) };
