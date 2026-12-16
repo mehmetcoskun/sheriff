@@ -57,6 +57,20 @@ describe('commentFindings', () => {
     expect(findingsOf(['// Cart is empty', '// Admin panel', '// See getSepetToplamı', '// Turkish İstanbul for the café'])).toEqual([0, 0, 0, 0]);
   });
 
+  it('fails directives at the start of a comment, but not a sentence that mentions one', () => {
+    const countOf = (line: string) => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length;
+    const directives = [
+      '// eslint-disable-next-line no-console',
+      '/* oxlint-disable */',
+      '// @ts-expect-error',
+      '/** @ts-ignore */',
+      '// prettier-ignore',
+      '/* jscpd:ignore-start */',
+    ];
+    expect(directives.map(countOf)).toEqual([1, 1, 1, 1, 1, 1]);
+    expect(countOf('// We reject prettier-ignore to keep formatting consistent.')).toBe(0);
+  });
+
   it('ignores code-like words when weighing the language', () => {
     const source = parse('src/a.ts', ['// Calls user.yoksa and sepet_toplam via getSepetToplamı', 'export const a = 1;']);
     expect(commentFindings(source)).toEqual([]);

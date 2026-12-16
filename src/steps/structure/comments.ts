@@ -3,8 +3,8 @@ import { isTurkishProse } from '#src/source/language';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
 
-// A switched-off rule or formatter hides exactly what the check exists to see.
-const SUPPRESSION = /\b(oxlint-disable|eslint-disable|prettier-ignore|jscpd:ignore)|@ts-(ignore|nocheck|expect-error)\b/;
+// Suppressions hide what the check exists to see; tools read them only at a comment's start, so a mention is not one.
+const SUPPRESSION = /^[\s*]*(oxlint-disable|eslint-disable|prettier-ignore|jscpd:ignore|@ts-(ignore|nocheck|expect-error)\b)/;
 const ONLY_SPACE = /^\s*$/;
 
 // Line comments with only whitespace between them read as one comment, so a paragraph of // lines is still multi-line.
@@ -29,7 +29,7 @@ function groupFindings(source: ParsedSource, group: Comment[]): Finding[] {
   const line = source.lineOf(group[0]?.start ?? 0);
   const text = group.map((comment) => comment.value).join('\n');
   const findings: Finding[] = [];
-  if (SUPPRESSION.test(text)) findings.push({ file: source.path, line, text: 'bastırma yorumu yasak; kodu kurala uydur' });
+  if (group.some((comment) => SUPPRESSION.test(comment.value))) findings.push({ file: source.path, line, text: 'bastırma yorumu yasak; kodu kurala uydur' });
   if (isMultiLine(group)) findings.push({ file: source.path, line, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' });
   if (isTurkishProse(text)) findings.push({ file: source.path, line, text: 'yorum İngilizce olmalı' });
   return findings;
