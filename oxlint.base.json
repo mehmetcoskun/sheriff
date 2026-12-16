@@ -15,14 +15,6 @@
       }
     ],
     "eslint/no-nested-ternary": "error",
-    "eslint/id-length": [
-      "error",
-      {
-        "min": 2,
-        "exceptions": ["i", "j", "t", "_"],
-        "properties": "never"
-      }
-    ],
     "eslint/no-magic-numbers": [
       "error",
       {

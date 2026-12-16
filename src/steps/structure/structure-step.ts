@@ -9,6 +9,7 @@ import { magicNumberFindings } from './magic-numbers';
 import { namingFindings } from './naming';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
+import { singleLetterFindings } from './single-letters';
 
 function sourceFindings(app: App, source: ParsedSource): Finding[] {
   return [
@@ -19,12 +20,13 @@ function sourceFindings(app: App, source: ParsedSource): Finding[] {
     ...commentFindings(source),
     ...paramFindings(source),
     ...magicNumberFindings(source),
+    ...singleLetterFindings(source),
   ];
 }
 
 export const structureStep: Step = {
   key: 'structure',
-  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre ve sayı düzeni',
+  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı ve ad düzeni',
   run: async (app) => {
     if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
     const files = await sourceFiles(app);
