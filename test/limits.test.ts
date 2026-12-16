@@ -34,6 +34,29 @@ describe('bounded concurrency and tool timeouts (3.1)', () => {
     expect(order).toEqual([1, 2, 3, 4, 5]);
   });
 
+  it('hands a freed place to the task waiting for it, not to one that arrives meanwhile', async () => {
+    const queue = limiter(1);
+    let running = 0;
+    let most = 0;
+    const order: string[] = [];
+    const task = (name: string) => async (): Promise<void> => {
+      running += 1;
+      most = Math.max(most, running);
+      order.push(name);
+      await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+      running -= 1;
+    };
+    let open = (): void => undefined;
+    const first = queue(() => new Promise<void>((resolve) => (open = resolve)));
+    const queued = queue(task('queued'));
+    open();
+    // The first task ends here; a task arriving now must queue behind the one already waiting.
+    await Promise.resolve();
+    await Promise.all([first, queued, queue(task('new'))]);
+    expect(most).toBe(1);
+    expect(order).toEqual(['queued', 'new']);
+  });
+
   it('frees its place when a task fails', async () => {
     const queue = limiter(1);
     await expect(queue(() => Promise.reject(new Error('broken')))).rejects.toThrow('broken');
