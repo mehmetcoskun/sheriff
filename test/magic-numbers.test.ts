@@ -99,4 +99,10 @@ describe('magicNumberFindings local parseInt (review 5)', () => {
     const moduleLevel = ['const parseInt = (text: string, base: number) => base;', 'export const value = parseInt(text, 900);'];
     expect(magicNumberFindings(parse('src/local.ts', moduleLevel)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 900']);
   });
+  it('does not take an imported or exported parseInt for the global one', () => {
+    const imported = ["import { parseInt } from './other';", 'export const value = parseInt(text, 700);'];
+    expect(magicNumberFindings(parse('src/a.ts', imported)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 700']);
+    const exported = ['export function parseInt(text: string, base: number) { return base; }', 'export const value = parseInt(text, 800);'];
+    expect(magicNumberFindings(parse('src/b.ts', exported)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 800']);
+  });
 });

@@ -103,3 +103,18 @@ describe('queryHookFindings namespace copies (review 5)', () => {
     expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([4, 5]);
   });
 });
+
+describe('queryHookFindings copies inside functions (review 6)', () => {
+  it('follows a namespace copy, a destructuring and parentheses inside a function by their bindings', () => {
+    const source = parse('src/list.tsx', [
+      "import * as rq from '@tanstack/react-query';",
+      'export function load() { const api = rq; return api.useQuery(); }',
+      'export function take() { const { useQuery: fetchAll } = rq; return fetchAll(); }',
+      'const wrapped = (rq);',
+      'export const third = () => wrapped.useQuery();',
+      'export function own() { const api = { useQuery: () => 1 }; return api.useQuery(); }',
+      'export function hidden(rq: { useQuery: () => number }) { const api = rq; return api.useQuery(); }',
+    ]);
+    expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([2, 3, 5]);
+  });
+});

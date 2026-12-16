@@ -4,6 +4,10 @@ import { field, isNode, nameOf, type AstNode } from './walk';
 
 const PATTERNS = new Set(['Identifier', 'ObjectPattern', 'ArrayPattern', 'AssignmentPattern', 'RestElement', 'TSParameterProperty']);
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const EXPORTS = new Set(['ExportNamedDeclaration', 'ExportDefaultDeclaration']);
+
+// A declarator, function, class, import specifier or the parameter's function / catch clause; `scopes` resolve what its initializer reads.
+export type Binding = { declaration: AstNode; statement: AstNode; scopes: AstNode[] };
 
 function bindsName(pattern: unknown, name: string): boolean {
   return isPattern(pattern) && patternBindings(pattern).some((binding) => binding.name === name);
@@ -13,42 +17,68 @@ function isPattern(value: unknown): value is ParamPattern {
   return isNode(value) && PATTERNS.has(value.type);
 }
 
-const STATEMENT_LISTS: Record<string, string> = { BlockStatement: 'body', StaticBlock: 'body', SwitchCase: 'consequent' };
+const STATEMENT_LISTS: Record<string, string> = { Program: 'body', BlockStatement: 'body', StaticBlock: 'body', SwitchCase: 'consequent' };
 const LOOP_HEADS: Record<string, string> = { ForStatement: 'init', ForInStatement: 'left', ForOfStatement: 'left' };
 
-function declaresName(statement: unknown, name: string): boolean {
-  if (!isNode(statement)) return false;
-  if (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') return nameOf(field(statement, 'id')) === name;
-  if (statement.type !== 'VariableDeclaration') return false;
-  const declarations = field(statement, 'declarations');
-  return Array.isArray(declarations) && declarations.some((declarator: unknown) => isNode(declarator) && bindsName(field(declarator, 'id'), name));
+function importDeclaration(statement: AstNode, name: string): AstNode | null {
+  const specifiers = field(statement, 'specifiers');
+  const found = Array.isArray(specifiers) ? specifiers.find((specifier: unknown) => isNode(specifier) && nameOf(field(specifier, 'local')) === name) : null;
+  return isNode(found) ? found : null;
 }
 
-// What one scope declares: a function's parameters, a block's or case's statements, a loop head or a catch parameter.
-function scopeDeclares(scope: AstNode, name: string): boolean {
+// The node in one statement that declares the name, through `export` and `import`.
+function declarationIn(statement: unknown, name: string): AstNode | null {
+  if (!isNode(statement)) return null;
+  const exported = EXPORTS.has(statement.type) ? field(statement, 'declaration') : null;
+  if (isNode(exported)) return declarationIn(exported, name);
+  if (statement.type === 'ImportDeclaration') return importDeclaration(statement, name);
+  if (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') return nameOf(field(statement, 'id')) === name ? statement : null;
+  if (statement.type !== 'VariableDeclaration') return null;
+  const declarations = field(statement, 'declarations');
+  const found = Array.isArray(declarations) ? declarations.find((declarator: unknown) => isNode(declarator) && bindsName(field(declarator, 'id'), name)) : null;
+  return isNode(found) ? found : null;
+}
+
+type Declared = { declaration: AstNode; statement: AstNode };
+
+function inList(statements: unknown, name: string): Declared | null {
+  for (const statement of Array.isArray(statements) ? statements : []) {
+    const declaration = declarationIn(statement, name);
+    if (declaration && isNode(statement)) return { declaration, statement };
+  }
+  return null;
+}
+
+// What one scope declares: a function's parameters, a statement list (the module's included), a loop head or a catch parameter.
+function scopeDeclaration(scope: AstNode, name: string): Declared | null {
   if (FUNCTIONS.has(scope.type)) {
     const params = field(scope, 'params');
-    return Array.isArray(params) && params.some((param: unknown) => bindsName(param, name));
+    return Array.isArray(params) && params.some((param: unknown) => bindsName(param, name)) ? { declaration: scope, statement: scope } : null;
   }
   const listKey = STATEMENT_LISTS[scope.type];
-  if (listKey !== undefined) {
-    const statements = field(scope, listKey);
-    return Array.isArray(statements) && statements.some((statement: unknown) => declaresName(statement, name));
-  }
+  if (listKey !== undefined) return inList(field(scope, listKey), name);
   const headKey = LOOP_HEADS[scope.type];
-  if (headKey !== undefined) return declaresName(field(scope, headKey), name);
-  return scope.type === 'CatchClause' && bindsName(field(scope, 'param'), name);
+  if (headKey !== undefined) return inList([field(scope, headKey)], name);
+  return scope.type === 'CatchClause' && bindsName(field(scope, 'param'), name) ? { declaration: scope, statement: scope } : null;
 }
 
-// Any enclosing scope that declares the same name hides the import there, as the language's own lookup would.
+// The nearest declaration of a name, as the language's own lookup finds it; null for a global.
+export function bindingOf(name: string, ancestors: AstNode[]): Binding | null {
+  for (let index = ancestors.length - 1; index >= 0; index -= 1) {
+    const scope = ancestors[index];
+    const found = scope ? scopeDeclaration(scope, name) : null;
+    if (found) return { ...found, scopes: ancestors.slice(0, index + 1) };
+  }
+  return null;
+}
+
+// Any enclosing scope below the module that declares the same name hides an import there.
 export function isShadowed(name: string, ancestors: AstNode[]): boolean {
-  return ancestors.some((scope) => scopeDeclares(scope, name));
+  const binding = bindingOf(name, ancestors);
+  return binding !== null && binding.scopes.at(-1)?.type !== 'Program';
 }
 
-// A global such as `parseInt` is also hidden by a declaration at the top of the module, which an import never is.
+// A global such as `parseInt` is also hidden by the module's own declaration, import or export of the name.
 export function isLocalName(name: string, ancestors: AstNode[]): boolean {
-  if (isShadowed(name, ancestors)) return true;
-  const program = ancestors.find((ancestor) => ancestor.type === 'Program');
-  const body = program ? field(program, 'body') : null;
-  return Array.isArray(body) && body.some((statement: unknown) => declaresName(statement, name));
+  return bindingOf(name, ancestors) !== null;
 }
