@@ -15,7 +15,7 @@ const RADIX_ARGUMENT = 1;
 type Range = { start: number; end: number };
 
 // A module-level UPPER_SNAKE constant is the named home the rule asks for, so numbers inside it are its point.
-function namedConstantRanges(body: Statement[]): Range[] {
+export function namedConstantRanges(body: Statement[]): Range[] {
   return body.flatMap((statement) => {
     const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
     if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') return [];
@@ -30,7 +30,7 @@ function namedConstantRanges(body: Statement[]): Range[] {
 const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression']);
 
 // The constant's own value, as a number or inside a table; a function it holds is code, whose numbers still need names.
-function isInNamedValue(node: AstNode, ancestors: AstNode[], named: Range[]): boolean {
+export function isInNamedValue(node: AstNode, ancestors: AstNode[], named: Range[]): boolean {
   const range = named.find((candidate) => node.start >= candidate.start && node.end <= candidate.end);
   return range !== undefined && !ancestors.some((ancestor) => FUNCTIONS.has(ancestor.type) && ancestor.start >= range.start);
 }

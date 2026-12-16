@@ -9,6 +9,9 @@ const TYPE = 'type';
 const real = (file) => (existsSync(file) ? realpathSync.native(file) : file);
 const ORIGIN = 'origin';
 const PROPS = 'props';
+const LITERAL = 'literal';
+const COMPARE = 'compare';
+const CASE = 'case';
 const CALL_SIGNATURE = 0;
 
 // The node a query names: same text, ending where the name ends (TypeScript counts leading trivia into pos).
@@ -95,7 +98,33 @@ function propsTargets(checker, node, declarationTarget) {
   return parts.flatMap((part) => checker.getPropertiesOfType(part).flatMap((property) => (property.declarations ?? []).map(declarationTarget)));
 }
 
+// The type a string meets: the other side of `a === 'x'`, the subject of the switch a `case 'x':` sits in, or the type its place expects.
+function metType(checker, node, context) {
+  if (context === COMPARE) {
+    const holder = node.parent;
+    const other = holder?.left?.end === node.end ? holder.right : holder?.left;
+    return other ? checker.getTypeAtLocation(other) : undefined;
+  }
+  if (context === CASE) {
+    let current = node.parent;
+    while (current && !current.caseBlock) current = current.parent;
+    return current ? checker.getTypeAtLocation(current.expression) : undefined;
+  }
+  return checker.getContextualType(node);
+}
+
+// Classic and native checkers name the same questions differently: `isUnion`/`types` against `isUnionType`/`getTypes`.
+const isUnion = (type) => (type.isUnionType ? type.isUnionType() : type.isUnion?.()) === true;
+const isStringLiteral = (type) => (type.isStringLiteralType ? type.isStringLiteralType() : type.isStringLiteral?.()) === true;
+const partsOf = (type) => (isUnion(type) ? Array.from(type.getTypes ? type.getTypes() : type.types) : [type]);
+
+function isNamedLiteral(checker, node, query) {
+  const type = metType(checker, node, query.context);
+  return type ? partsOf(type).some((part) => isStringLiteral(part) && part.value === query.name) : false;
+}
+
 function answer(checker, node, query, declarationTarget) {
+  if (query.kind === LITERAL) return { isNamed: isNamedLiteral(checker, node, query) };
   if (query.kind === PROPS) return { targets: propsTargets(checker, node, declarationTarget) };
   if (query.kind === TYPE) {
     const type = checker.getTypeAtLocation(node);
