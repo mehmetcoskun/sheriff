@@ -32,9 +32,20 @@ async function runStep(step: Step, app: App, project: string, context: RunContex
     key: step.key,
     state: 'done',
     seconds,
-    statuses: { [step.key]: { status: result.status, count: result.count, ...(result.isToolError ? { isToolError: true } : {}) } },
+    statuses: { [step.key]: progressStatus(result) },
   });
   return result;
+}
+
+// R12.4: Karne's live list counts violations and tool errors apart and shows why a step does not apply, as the final report does.
+export function progressStatus(result: StepResult): Record<string, unknown> {
+  const toolErrors = result.items.filter((finding) => finding.isToolError === true).length;
+  return {
+    status: result.status,
+    count: result.count,
+    ...(result.isToolError ? { isToolError: true, toolErrors } : {}),
+    ...(result.reason === undefined ? {} : { reason: result.reason }),
+  };
 }
 
 function toResult(outcome: StepOutcome, seconds: number): StepResult {

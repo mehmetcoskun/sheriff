@@ -15,6 +15,7 @@ describe('sheriff CLI', () => {
     expect(report.results.web.structure).toMatchObject({ status: 'fail', count: 1, items: [{ file: 'src/BadName.ts' }] });
     expect(report.results.web.i18n.status).toBe('na');
     expect(output).toContain('KARNE_STEP {"projects":["web","repo"]}');
+    expect(output).toContain('"statuses":{"i18n":{"status":"na","count":0,"reason":"locales klasörü yok"}}');
   });
 
   it('reports a loosened app setting as a config failure and its own exceptions as notes', async () => {
