@@ -1,9 +1,10 @@
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding } from '#src/types';
 
-// KK 10: a mobile app is built locally (`expo run:ios/android`); the native folders it writes are build output, never in git and never edited by hand.
+// KK 10: an Expo app is built locally (`expo run:ios/android`); the native folders it writes are build output, never in git and never edited by hand.
 const NATIVE_FOLDERS = ['ios', 'android'];
-const MOBILE_PACKAGES = ['expo', 'react-native'];
+// R11.4: only Expo writes these folders itself; a bare React Native app keeps its own native project in git.
+const EXPO_PACKAGE = 'expo';
 // How git stores an entry that is the folder itself: a submodule or a symbolic link.
 const ENTRY_KINDS: Record<string, string> = { '160000': 'alt modül olarak ', '120000': 'bağlantı olarak ' };
 const STAGE_LINE = /^(\d+) \S+ \d+\t(.*)$/;
@@ -38,9 +39,9 @@ function folderFinding(folder: string, entries: NativeEntries): Finding[] {
   return isOpen ? [{ file: folder, text: `${folder}/ .gitignore'da değil (yerel derleme çıktısı; .gitignore'a eklenmeli)` }] : [];
 }
 
-// R3.10/R10.3: in an Expo or React Native app, a native folder git tracks (its files, or the folder itself as a submodule or link), or would add because nothing ignores it; without git, the inventory's files are taken as tracked.
+// R3.10/R10.3/R11.4: in an Expo app, a native folder git tracks (its files, or the folder itself as a submodule or link), or would add because nothing ignores it; without git, the inventory's files are taken as tracked.
 export function nativeFolderFindings(app: App, files: string[], entries: NativeEntries | null): Finding[] {
-  if (!MOBILE_PACKAGES.some((name) => app.dependencies.includes(name))) return [];
+  if (!app.dependencies.includes(EXPO_PACKAGE)) return [];
   const known = entries ?? { tracked: files.map((path) => ({ path, mode: '' })), untracked: [] };
   return NATIVE_FOLDERS.flatMap((folder) => folderFinding(folder, known));
 }

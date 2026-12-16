@@ -35,6 +35,13 @@ describe('native folders (R3.10, R10.3)', () => {
     expect(nativeFolderFindings(makeApp('/app', { dependencies: ['react'] }), ['ios/notes.md'], null)).toEqual([]);
   });
 
+  it('leaves the native project of a bare React Native app, which has no Expo to write it, alone (R11.4)', () => {
+    const bare = makeApp('/app', { dependencies: ['react-native'] });
+    expect(nativeFolderFindings(bare, ['ios/Podfile', 'android/gradlew'], null)).toEqual([]);
+    const expoBare = makeApp('/app', { dependencies: ['react-native', 'expo'] });
+    expect(nativeFolderFindings(expoBare, ['ios/Podfile'], null)).toEqual([{ file: 'ios', text: `ios/ ${TRACKED}` }]);
+  });
+
   it('takes the inventory as tracked outside git', () => {
     expect(nativeFolderFindings(expo, ['ios/Podfile'], null)).toEqual([{ file: 'ios', text: `ios/ ${TRACKED}` }]);
   });
