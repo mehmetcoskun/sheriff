@@ -176,6 +176,18 @@ describe('configStep tsconfig', () => {
     expect((await run(await sheriffApp({ 'tsconfig.json': tsconfig }))).texts).toEqual([]);
   });
 
+  it('asks for a tsconfig only when the app has TypeScript files, as the types step does', async () => {
+    const withoutTsconfig = async (source: Record<string, string>): Promise<string[]> => {
+      const files = { '.oxlintrc.json': BASE_FILES['.oxlintrc.json'], '.prettierrc.mjs': BASE_FILES['.prettierrc.mjs'], ...source };
+      const root = await makeProject(Object.fromEntries(Object.entries(files).map(([path, text]) => [`app/${path}`, text])));
+      await linkTools(root);
+      await linkSheriff(root);
+      return (await run(makeApp(join(root, 'app'), { hasReact: false }))).texts;
+    };
+    expect(await withoutTsconfig({ 'src/a.ts': 'export const a = 1;\n' })).toEqual(['tsconfig.json yok']);
+    expect(await withoutTsconfig({ 'src/a.mjs': 'export const a = 1;\n' })).toEqual([]);
+  });
+
   it('accepts the two options set without strict', async () => {
     const tsconfig = JSON.stringify({ compilerOptions: { strict: false, noImplicitAny: true, strictNullChecks: true }, include: ['src'] });
     expect((await run(await sheriffApp({ 'tsconfig.json': tsconfig }))).texts).toEqual([]);

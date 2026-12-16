@@ -6,9 +6,10 @@ import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-proje
 import { appBin } from '#src/source/app-bin';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand, type CommandOutput } from '#src/source/run-command';
+import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
 import type { App, Step } from '#src/types';
 import { located, matches, tail, unique } from './tool-output';
-import { splitListedFiles, TYPESCRIPT_FILE, uncoveredFindings, type ProjectRun } from './types-coverage';
+import { splitListedFiles, uncoveredFindings, type ProjectRun } from './types-coverage';
 
 const TSC_ERROR = /^(\S+?)\((\d+),\d+\): error (.*)$/;
 

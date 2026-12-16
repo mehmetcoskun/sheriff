@@ -1,10 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { isAbsolute, join } from 'node:path';
+import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
 import type { Finding } from '#src/types';
 
 export type ProjectRun = { findings: Finding[]; files: string[] };
-
-export const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
 
 function realPath(file: string): string {
   return existsSync(file) ? realpathSync(file) : file;

@@ -2,6 +2,7 @@ import { tsconfigProjects } from '#src/apps/tsconfig-projects';
 import { appBin } from '#src/source/app-bin';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { runCommand } from '#src/source/run-command';
+import { hasTypeScript } from '#src/source/typescript-files';
 import type { App, Finding } from '#src/types';
 
 const REQUIRED_OPTIONS = ['noImplicitAny', 'strictNullChecks'];
@@ -27,7 +28,7 @@ async function projectFindings(tsc: string, app: App, project: string, isStrictD
 // Each referenced project is resolved on its own, because the solution tsconfig shows no options of its own.
 export async function tsconfigFindings(app: App, root: string): Promise<Finding[]> {
   const graph = await tsconfigProjects(app.dir);
-  if (!graph) return [{ file: 'tsconfig.json', text: 'tsconfig.json yok' }];
+  if (!graph) return (await hasTypeScript(app)) ? [{ file: 'tsconfig.json', text: 'tsconfig.json yok' }] : [];
   const projects = graph.projects.map((project) => project.path);
   const tsc = appBin(app.dir, root, 'tsc');
   if (!tsc) return [{ file: 'package.json', text: 'typescript kurulu değil; tsconfig ayarı çözülemiyor' }];
