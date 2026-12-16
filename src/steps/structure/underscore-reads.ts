@@ -4,14 +4,24 @@ import { field, walk, type AstNode } from '#src/source/walk';
 const UNUSED = '_';
 const SCOPES = new Set(['Program', 'FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'StaticBlock']);
 
+const MEMBER_KEYS = new Set(['Property', 'PropertyDefinition', 'MethodDefinition', 'TSPropertySignature', 'TSMethodSignature']);
+
 type Range = { start: number; end: number };
 
-// `value._` and `{ _: 1 }` name a property, not the binding.
+const contains = (scope: Range, offset: number): boolean => offset >= scope.start && offset <= scope.end;
+
+// A read belongs to the binding of the innermost scope around it, so an inner `_` hides the outer one.
+function readBinding(scopes: Map<number, Range>, read: number): number | null {
+  const around = [...scopes].filter(([, scope]) => contains(scope, read));
+  const [innermost] = around.sort(([, left], [, right]) => right.start - left.start);
+  return innermost?.[0] ?? null;
+}
+
+// `value._`, `{ _: 1 }` and `{ _: number }` name a property, not the binding.
 function isPropertyName(node: AstNode, parent: AstNode | undefined): boolean {
   if (!parent) return false;
   if (parent.type === 'MemberExpression') return field(parent, 'property') === node && field(parent, 'computed') !== true;
-  if (parent.type === 'Property' || parent.type === 'PropertyDefinition' || parent.type === 'MethodDefinition')
-    return field(parent, 'key') === node && field(parent, 'computed') !== true && field(parent, 'shorthand') !== true;
+  if (MEMBER_KEYS.has(parent.type)) return field(parent, 'key') === node && field(parent, 'computed') !== true && field(parent, 'shorthand') !== true;
   return false;
 }
 
@@ -28,5 +38,5 @@ export function readUnderscoreBindings(source: ParsedSource, bindingStarts: Set<
     const scope = ancestors.findLast((ancestor) => SCOPES.has(ancestor.type)) ?? source.program;
     scopes.set(node.start, { start: scope.start, end: scope.end });
   });
-  return new Set([...scopes].filter(([, scope]) => reads.some((read) => read >= scope.start && read <= scope.end)).map(([start]) => start));
+  return new Set(reads.flatMap((read) => readBinding(scopes, read) ?? []));
 }

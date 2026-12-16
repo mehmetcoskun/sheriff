@@ -136,5 +136,7 @@ describe('singleLetterFindings translator and declarations', () => {
   it('judges each _ by the reads in its own scope, never by property names', () => {
     expect(namesOf(['export function clean(_, value) { return value._; }', 'export const keyed = { _: 1 };'])).toEqual([]);
     expect(namesOf(['export const first = [1].map((_, index) => index);', 'export const second = [1].map((_) => _ + 1);'])).toEqual(['_']);
+    expect(namesOf(['export function typed(_: number, used: { _: number }) { return used; }'])).toEqual([]);
+    expect(namesOf(['export function outer(_: number) { const inner = (_: number) => _; return inner; }']).length).toBe(1);
   });
 });
