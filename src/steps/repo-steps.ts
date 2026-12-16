@@ -4,7 +4,7 @@ import { unpushedRange } from '#src/source/unpushed-range';
 import { commitFindings, type CommitRecord } from '#src/steps/commit-rules';
 import type { Step } from '#src/types';
 
-const PRIVATE_NOTES = /(^|\/)(CLAUDE\.md|AGENTS\.md|roadmap\.md)$/i;
+const PRIVATE_NOTES = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|roadmap\.md)$/i;
 const RECORD_SEPARATOR = '\u001e';
 const FIELD_SEPARATOR = '\u001f';
 
@@ -34,7 +34,7 @@ export const commitsStep: Step = {
 
 export const privateNotesStep: Step = {
   key: 'privateNotes',
-  title: 'CLAUDE.md, roadmap ve iç notlar repoda değil',
+  title: 'CLAUDE.md, CLAUDE.local.md, AGENTS.md, roadmap.md repoda değil',
   run: async (_app, root) => {
     const { code, stdout, output } = await runCommand(['git', 'ls-files', '-z'], root);
     if (code !== 0) return [{ file: '', text: `git deposu değil ya da git çalışmıyor: ${output.trim()}` }];

@@ -53,3 +53,24 @@ describe('repo steps on a real repository', () => {
     ]);
   });
 });
+
+describe('privateNotesStep', () => {
+  it('flags every private note in any folder and any case, and leaves look-alikes alone', async () => {
+    const files = {
+      'CLAUDE.local.md': 'x',
+      'apps/web/claude.md': 'x',
+      'docs/Agents.MD': 'x',
+      'ROADMAP.md': 'x',
+      'docs/roadmap.md.txt': 'x',
+      'my-claude.md': 'x',
+    };
+    const dir = await makeProject(files);
+    await git(dir, 'add', '.');
+    const notes = await privateNotesStep.run(makeApp(dir), dir);
+    expect(
+      findingsOf(notes)
+        .map((finding) => finding.file)
+        .sort(),
+    ).toEqual(['CLAUDE.local.md', 'ROADMAP.md', 'apps/web/claude.md', 'docs/Agents.MD']);
+  });
+});
