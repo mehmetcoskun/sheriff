@@ -1,19 +1,20 @@
 import { readFile } from 'node:fs/promises';
-import { commitFindings } from './steps/commit-rules';
+import { commitFindings, LEADING_BLANK_LINES } from './steps/commit-rules';
 import type { Finding } from './types';
 
 // `git commit -v` puts the diff below this line; git drops it, so the check does too.
 const SCISSORS = /^# -+ >8 -+$/m;
 const COMMENT_LINE = /^#/;
 
-// The message as git will store it: comment lines and the verbose diff removed, surrounding blank lines trimmed.
+// The message as git will store it: comment lines, the verbose diff and blank lines around it removed, leading spaces kept.
 export function storedMessage(raw: string): string {
   const [beforeScissors = ''] = raw.split(SCISSORS);
   return beforeScissors
     .split('\n')
     .filter((line) => !COMMENT_LINE.test(line))
     .join('\n')
-    .trim();
+    .replace(LEADING_BLANK_LINES, '')
+    .trimEnd();
 }
 
 export function messageFindings(message: string): Finding[] {

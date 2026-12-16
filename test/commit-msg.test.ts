@@ -18,6 +18,7 @@ describe('storedMessage', () => {
       'diff --git a/x b/x',
     ].join('\n');
     expect(storedMessage(raw)).toBe('[FIX]: Sepet toplamı düzeldi\n\nAyrıntı');
+    expect(storedMessage('# comment\n\n  [FIX]: x\n\n')).toBe('  [FIX]: x');
   });
 });
 

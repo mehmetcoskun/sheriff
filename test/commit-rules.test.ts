@@ -43,4 +43,11 @@ describe('commitFindings', () => {
   it('reports a wrong subject and an attribution line of the same commit together', () => {
     expect(textsOf('add screen\n\nCo-Authored-By: X <x@y.z>')).toHaveLength(2);
   });
+
+  it('keeps leading spaces of the subject, as git does, and finds attribution right under the subject', () => {
+    expect(textsOf('\n\n  [FIX]: Düzelt')).toEqual(['commit başlığı [FEAT]/[UPDATE]/[FIX]: ile başlamalı:   [FIX]: Düzelt']);
+    expect(textsOf('\n[FIX]: Düzelt\n')).toEqual([]);
+    expect(textsOf('[FIX]: Düzelt\nCo-Authored-By:X')).toEqual(['commit mesajında yasak satır: Co-Authored-By:X']);
+    expect(textsOf('[FIX]: add the item to the list')).toEqual(['commit başlığı Türkçe olmalı: [FIX]: add the item to the list']);
+  });
 });
