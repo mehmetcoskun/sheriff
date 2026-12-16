@@ -40,7 +40,7 @@ describe('duplicate queries (R3.8)', async () => {
   });
 
   it('fails one GraphQL document read by two query calls, through queryFn or as the argument', async () => {
-    const tanstack = hook('useA', '{ queryKey: [ROOTS.customers, id], queryFn: () => api(CUSTOMERS) }');
+    const tanstack = hook('useA', '{ queryKey: [ROOTS.customers, id], queryFn: () => request(CUSTOMERS) }');
     const apollo = [
       "import { useQuery as useApollo } from '@apollo/client';",
       "import { CUSTOMERS } from './documents';",
@@ -345,5 +345,32 @@ describe('duplicate queries: a document name bound anew (review 14)', () => {
     expect(await run({ 'src/use-a.ts': lines, 'src/use-b.ts': direct })).toEqual([]);
     const kept = lines.filter((line) => !line.includes('reset') && !line.includes('Other') && line !== '};');
     expect(await run({ 'src/use-a.ts': kept, 'src/use-b.ts': direct })).toHaveLength(1);
+  });
+});
+
+describe('duplicate queries: only known send points and transformers (review 15)', () => {
+  const file = (name: string, lines: string[], extra: string[] = []): string[] => [
+    ...hook(name, '').slice(0, -1),
+    ...extra,
+    `export const ${name} = (id: number) => useQuery({ queryKey: ['${name}', id], queryFn: () => {`,
+    ...lines,
+    '} });',
+  ];
+
+  it('reads print through a namespace import', async () => {
+    const body = (id: number): string[] => [
+      `  return fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: graphql.print(CUSTOMERS), variables: { id: ${String(id)} } }) });`,
+    ];
+    const extra = ["import * as graphql from 'graphql';"];
+    expect(await run({ 'src/use-a.ts': file('useA', body(1), extra), 'src/use-b.ts': file('useB', body(2), extra) })).toEqual([]);
+    expect(await run({ 'src/use-a.ts': file('useA', body(1), extra), 'src/use-b.ts': file('useB', body(1), extra) })).toHaveLength(1);
+  });
+
+  it('takes a call that only reads the document for no send', async () => {
+    const extra = ["import { getOperationName } from '@apollo/client/utilities';"];
+    const named = (id: number): string[] => ['  const name = getOperationName(CUSTOMERS);', `  return request(CUSTOMERS, { id: ${String(id)}, name });`];
+    expect(await run({ 'src/use-a.ts': file('useA', named(1), extra), 'src/use-b.ts': file('useB', named(2), extra) })).toEqual([]);
+    const logged = (id: number): string[] => ['  console.debug(CUSTOMERS);', `  return request(CUSTOMERS, { id: ${String(id)} });`];
+    expect(await run({ 'src/use-a.ts': file('useA', logged(1)), 'src/use-b.ts': file('useB', logged(2)) })).toEqual([]);
   });
 });

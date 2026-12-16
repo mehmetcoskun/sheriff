@@ -19,8 +19,11 @@ type Seen = Map<string, string>;
 
 const VARIABLES = 'variables';
 const QUERY_FN = 'queryFn';
-// `print` of graphql, graphql-tag or Apollo: the document as text, nothing else changed.
-const TRANSFORMERS = /^(graphql|graphql-tag|@apollo\/client)(\/[\w/-]+)?#print$/;
+const PRINT = 'print';
+// Packages whose `print` turns a document into text: graphql, graphql-tag, Apollo.
+const TRANSFORMER_PACKAGES = /^(graphql|graphql-tag|@apollo\/client)(\/[\w/-]+)?$/;
+// Calls that send a document: graphql-request's `request`/`rawRequest` (also as a client's methods), Apollo's and urql's `client.query`/`mutate`, and the JSON body of a fetch.
+const SENDERS = new Set(['request', 'rawRequest', 'query', 'mutate', 'JSON.stringify']);
 // urql and Apollo's client take the document as `query` (or `document` in graphql-request's object form).
 const DOCUMENT_KEYS = ['query', 'document'];
 const NO_VARIABLES = 'none';
@@ -106,11 +109,15 @@ function documentOf(reference: Located, index: CodeIndex): Document | null {
 // A place a document is sent from, with the variables sent beside it: `undefined` when none are, null when they cannot be known.
 type Sent = { document: Located; variables: Located | 'open' | undefined };
 
-// `print(DOC)` turns a document into the text a request sends; only these known transformers carry it, an unknown wrapper may send anything.
+// `print(DOC)` or `graphql.print(DOC)` turns a document into the text a request sends; only this known transformer, found by its import, carries it.
 function isTransformer(node: AstNode, file: CodeFile, index: CodeIndex): boolean {
   const callee = field(node, 'callee');
-  const imported = node.type === 'CallExpression' && isNode(callee) && callee.type === 'Identifier' ? packageImportOf({ node: callee, file }, index) : null;
-  return imported !== null && TRANSFORMERS.test(imported);
+  if (node.type !== 'CallExpression' || !isNode(callee)) return false;
+  const local = callee.type === 'MemberExpression' && nameOf(field(callee, 'property')) === PRINT ? field(callee, 'object') : callee;
+  const imported = isNode(local) && local.type === 'Identifier' ? packageImportOf({ node: local, file }, index) : null;
+  if (imported === null) return false;
+  const [source = '', name = ''] = imported.split('#');
+  return TRANSFORMER_PACKAGES.test(source) && (local === callee ? name === PRINT : true);
 }
 
 // The document an argument stands for: a name, or one passed through a known transformer; null for anything else.
@@ -134,11 +141,21 @@ function isInsideCall(node: AstNode, parent: AstNode | undefined): boolean {
   return parent?.type === 'CallExpression' && children(parent, 'arguments').includes(node);
 }
 
-// Inside `queryFn`, every call that takes the document, each with its own variables: `request(print(DOC), vars)`, `client.query({ query: DOC, variables })`; a call handed to another one without variables may be completed there, so it proves nothing.
+// What a call is named: `request` in `request(…)`, `client.request(…)`, `JSON.stringify` as `JSON.stringify`.
+function calleeName(call: AstNode): string {
+  const callee = field(call, 'callee');
+  if (!isNode(callee)) return '';
+  if (callee.type === 'Identifier') return nameOf(callee) ?? '';
+  const owner = nameOf(field(callee, 'object'));
+  const method = nameOf(field(callee, 'property')) ?? '';
+  return owner === 'JSON' ? `JSON.${method}` : method;
+}
+
+// Inside `queryFn`, only the calls known to send a document, each with its own variables: `request(DOC, vars)`, `client.query({ query: DOC, variables })`, a fetch body `JSON.stringify({ query, variables })`; any other call that takes the document (`getOperationName(DOC)`, `console.debug(DOC)`) sends nothing, and a send call handed to another one without variables may be completed there.
 function sentFrom(fn: Located, index: CodeIndex): Sent[] {
   const sent: Sent[] = [];
   walk(fn.node, (node, ancestors) => {
-    if (node.type !== 'CallExpression' || isTransformer(node, fn.file, index)) return;
+    if (node.type !== 'CallExpression' || !SENDERS.has(calleeName(node))) return;
     const isHandedOn = isInsideCall(node, ancestors.at(-1));
     const args = children(node, 'arguments');
     args.forEach((argument, position) => {
