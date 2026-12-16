@@ -10,6 +10,8 @@ import { isRouteFile } from '#src/steps/structure/naming';
 import type { App, Finding, Step } from '#src/types';
 import { inChunks, tail, unique } from './tool-output';
 
+const OXLINT_FORMAT = 'json';
+
 const LINTED_FILE = /\.[cm]?[jt]sx?$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
 // TypeScript 7 dropped `baseUrl`, and `paths` written against it are refused with it; both go away the same way.
@@ -51,7 +53,7 @@ function isRouteFileName(finding: Finding, router: Router | null): boolean {
 }
 
 async function lintChunk(app: App, files: string[]): Promise<Finding[]> {
-  const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', join(app.dir, OXLINT_CONFIG), '--type-aware', '--deny-warnings', '--format', 'json', ...files];
+  const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', join(app.dir, OXLINT_CONFIG), '--type-aware', '--deny-warnings', '--format', OXLINT_FORMAT, ...files];
   const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
   const { code, stdout, output } = await runCommand(argv, app.dir, { env });
   const findings = diagnosticFindings(stdout);

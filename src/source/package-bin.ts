@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { MANIFEST_FILE, NODE_MODULES } from './known-names';
 import { isRecord, parseJsonc } from './parse-jsonc';
 
 // Walking up from sheriff itself finds its tools whether bun hoisted them to the project root or kept them nested.
 function packageDir(name: string): string {
   for (let dir = import.meta.dirname; dir !== dirname(dir); dir = dirname(dir)) {
-    const candidate = join(dir, 'node_modules', name);
-    if (existsSync(join(candidate, 'package.json'))) return candidate;
+    const candidate = join(dir, NODE_MODULES, name);
+    if (existsSync(join(candidate, MANIFEST_FILE))) return candidate;
   }
   throw new Error(`${name} paketi bulunamadı`);
 }
@@ -19,7 +20,7 @@ export function packageBin(name: string, relativeBin: string): string {
 // Some packages expose no main entry, so their binary is found through the manifest's own bin field.
 export function manifestBin(name: string, binName: string): string {
   const dir = packageDir(name);
-  const manifest = parseJsonc(readFileSync(join(dir, 'package.json'), 'utf8'));
+  const manifest = parseJsonc(readFileSync(join(dir, MANIFEST_FILE), 'utf8'));
   const bin = isRecord(manifest) ? manifest['bin'] : undefined;
   const path = isRecord(bin) ? bin[binName] : undefined;
   if (typeof path !== 'string') throw new Error(`${name} paketinde ${binName} komutu yok`);

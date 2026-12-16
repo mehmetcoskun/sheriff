@@ -2,7 +2,7 @@ import { realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
 import { appPackage } from '#src/source/app-bin';
-import { DECLARATION_FILE } from '#src/source/known-names';
+import { DECLARATION_FILE, PROJECT_CONFIG_FILE, TSCONFIG_FILE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
 import { parseSource, type ParsedSource, type Position } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
@@ -11,7 +11,19 @@ import type { Finding, Step } from '#src/types';
 import { booleanCandidates, destructuredKeys, forwardSites, type Candidate } from './boolean-candidates';
 import { mirroredNames } from './forwarded-names';
 import { propsQueries } from './props-types';
-import { lookupTypes, ORIGIN_QUERY, PROPS_QUERY, TARGET_QUERY, TYPE_QUERY, type Answer, type Lookup, type QueryKind, type TypeQuery } from './type-lookup';
+import {
+  lookupTypes,
+  NO_TYPESCRIPT,
+  NO_TYPESCRIPT_PROJECT,
+  ORIGIN_QUERY,
+  PROPS_QUERY,
+  TARGET_QUERY,
+  TYPE_QUERY,
+  type Answer,
+  type Lookup,
+  type QueryKind,
+  type TypeQuery,
+} from './type-lookup';
 
 const NULLISH = new Set(['undefined', 'null']);
 const BOOLEAN_PARTS = new Set(['boolean', 'true', 'false']);
@@ -47,7 +59,7 @@ function appQueries(appDir: string, sources: ParsedSource[], externalNames: Set<
 
 // Exceptions the app chose stay visible beside the result, as do files the checker never saw.
 function notesOf(appDir: string, externalNames: string[], lookup: Pick<Lookup, 'unchecked' | 'unmatched'>): Finding[] {
-  const external = externalNames.map((name) => ({ file: 'sheriff.json', text: `externalNames ile muaf (dış protokol adı): ${name}` }));
+  const external = externalNames.map((name) => ({ file: PROJECT_CONFIG_FILE, text: `externalNames ile muaf (dış protokol adı): ${name}` }));
   const outside = lookup.unchecked.map((file) => ({ file: relative(appDir, file), text: 'hiçbir tsconfig projesinde değil; evet/hayır adları denetlenemedi' }));
   const unmatched = lookup.unmatched.map((query) => ({
     file: relative(appDir, query.file),
@@ -70,9 +82,9 @@ export const booleanNamesStep: Step = {
     const graph = await tsconfigProjects(app.dir);
     const files = (await projectFiles(app)).filter((path) => TYPESCRIPT_FILE.test(path) && !DECLARATION_FILE.test(path));
     // The types step already reports a missing tsconfig or TypeScript; a second red for the same cause says nothing new.
-    if (!graph || files.length === 0) return { reason: 'TypeScript projesi yok' };
-    const typescriptDir = appPackage(app.dir, root, 'typescript');
-    if (!typescriptDir) return { reason: 'typescript kurulu değil' };
+    if (!graph || files.length === 0) return { reason: NO_TYPESCRIPT_PROJECT };
+    const typescriptDir = appPackage(app.dir, root, TYPESCRIPT_PACKAGE);
+    if (!typescriptDir) return { reason: NO_TYPESCRIPT };
     const appDir = realpathSync(app.dir);
     const externalNames = new Set(app.externalNames);
     const sources = await Promise.all(files.map((path) => parseSource(app, path)));
@@ -90,7 +102,7 @@ export const booleanNamesStep: Step = {
     );
     const positions = new Map(sources.map((source) => [join(appDir, source.path), source.at]));
     const findings = booleans.filter((answer) => !mirrored.has(answer)).map((answer) => toFinding(appDir, positions, answer));
-    if (problem !== null) findings.push(toolError(`tip denetleyicisi çalışmadı: ${problem}`, 'tsconfig.json'));
+    if (problem !== null) findings.push(toolError(`tip denetleyicisi çalışmadı: ${problem}`, TSCONFIG_FILE));
     return { findings, notes: notesOf(appDir, app.externalNames, lookup) };
   },
 };

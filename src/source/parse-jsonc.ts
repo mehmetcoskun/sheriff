@@ -59,3 +59,8 @@ function isJsonValue(value: unknown): value is JsonValue {
 export function isRecord(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
+
+// What a broken settings file is called in a finding: JSONC where comments are allowed, JSON elsewhere.
+export function formatName(path: string): string {
+  return isJsoncFile(path) ? 'JSONC' : 'JSON';
+}

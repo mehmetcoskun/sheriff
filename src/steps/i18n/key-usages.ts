@@ -1,4 +1,5 @@
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { UNDEFINED } from '#src/source/known-names';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import { writtenDeclarations } from '#src/steps/structure/written-bindings';
 import type { CodeFile, CodeIndex } from './code-index';
 import { children, elementsOf, entryOf, valuesOf, type Flow } from './key-sources';
@@ -56,14 +57,14 @@ function keysOf(node: AstNode, file: CodeFile, flow: Flow): Keys {
 // `isPlain` when one of the objects the options may be leaves the option out, `flag ? { count: 2 } : {}`, or writes a value that is no number there, `count: flag ? 2 : undefined`.
 type OptionValues = { values: AstNode[]; isOpen: boolean; isPlain: boolean } | 'unknown';
 
-const WRITTEN_BRANCHES: Record<string, string[]> = { ConditionalExpression: ['consequent', 'alternate'], LogicalExpression: ['right'] };
+const WRITTEN_BRANCHES: Record<string, FieldName[]> = { ConditionalExpression: ['consequent', 'alternate'], LogicalExpression: ['right'] };
 
 // A value written as no number where the option stands; one that comes through a variable or a call may be narrowed by a guard (`n === null ? … : t(key, { count: n })`) and is left a number.
 function isWrittenPlain(value: unknown): boolean {
   if (!isNode(value)) return false;
   const branches = WRITTEN_BRANCHES[value.type];
   if (branches) return branches.some((key) => isWrittenPlain(field(value, key)));
-  if (value.type === 'Identifier') return nameOf(value) === 'undefined';
+  if (value.type === 'Identifier') return nameOf(value) === UNDEFINED;
   if (value.type === 'MemberExpression' || value.type === 'CallExpression') return false;
   return !isNumeric(value);
 }
@@ -99,7 +100,7 @@ function optionValues(options: AstNode, name: string, file: CodeFile, index: Cod
 // i18next chooses a plural form only for a numeric count; a string, a template, `undefined` or `void 0` is no count.
 function isNumeric(value: AstNode): boolean {
   if (value.type === 'TemplateLiteral') return false;
-  if (value.type === 'Identifier') return nameOf(value) !== 'undefined';
+  if (value.type === 'Identifier') return nameOf(value) !== UNDEFINED;
   if (value.type === 'UnaryExpression') return field(value, 'operator') !== 'void';
   return value.type !== 'Literal' || typeof field(value, 'value') === 'number';
 }

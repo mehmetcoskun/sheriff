@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import { OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { App, Finding } from '#src/types';
 import { oxlintRuleCheck, readProfile, type RuleCheck } from './oxlint-rules';
@@ -20,7 +20,7 @@ function realPath(path: string): string {
 // Any installed copy of sheriff counts, global or local, as long as the file is its profile for this kind of app.
 async function isSheriffProfile(file: string, profile: string): Promise<boolean> {
   if (basename(file) !== profile) return false;
-  const manifest = await readJsonObject(join(dirname(file), 'package.json'));
+  const manifest = await readJsonObject(join(dirname(file), MANIFEST_FILE));
   return manifest?.['name'] === SHERIFF_PACKAGE;
 }
 

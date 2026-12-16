@@ -9,6 +9,8 @@ import type { ModuleResolver } from './module-resolver';
 import { hashKey, NOT_STATIC, objectLiteralOf, propertyName, resolvedExpression, staticValue } from './static-values';
 import { writtenDeclarations } from './written-bindings';
 
+const JSON_GLOBAL = 'JSON';
+
 // KK 6: one query is written once; the same static key, or the same GraphQL document sent with the same variables, in two query calls is a copy of it.
 const QUERY_CALLS = new Set(['useQuery', 'useSuspenseQuery', 'useInfiniteQuery', 'useSuspenseInfiniteQuery', 'useLazyQuery', 'useBackgroundQuery']);
 const DOCUMENT_TAGS = new Set(['gql', 'graphql']);
@@ -148,7 +150,7 @@ function calleeName(call: AstNode): string {
   if (callee.type === 'Identifier') return nameOf(callee) ?? '';
   const owner = nameOf(field(callee, 'object'));
   const method = nameOf(field(callee, 'property')) ?? '';
-  return owner === 'JSON' ? `JSON.${method}` : method;
+  return owner === JSON_GLOBAL ? `${JSON_GLOBAL}.${method}` : method;
 }
 
 // Inside `queryFn`, only the calls known to send a document, each with its own variables: `request(DOC, vars)`, `client.query({ query: DOC, variables })`, a fetch body `JSON.stringify({ query, variables })`; any other call that takes the document (`getOperationName(DOC)`, `console.debug(DOC)`) sends nothing, and a send call handed to another one without variables may be completed there.

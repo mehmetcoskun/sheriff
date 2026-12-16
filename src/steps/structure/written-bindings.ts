@@ -1,4 +1,4 @@
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import { declarationOf, type CodeFile, type CodeIndex } from '#src/steps/i18n/code-index';
 import { children, unwrapped } from '#src/steps/i18n/key-sources';
 
@@ -6,7 +6,7 @@ import { children, unwrapped } from '#src/steps/i18n/key-sources';
 const MUTATING_METHODS = new Set(['push', 'pop', 'shift', 'unshift', 'splice', 'sort', 'reverse', 'fill', 'copyWithin', 'set', 'add', 'delete', 'clear']);
 const MUTATING_HELPERS = new Set(['assign', 'defineProperty', 'defineProperties', 'setPrototypeOf', 'set', 'deleteProperty']);
 const HELPER_OWNERS = new Set(['Object', 'Reflect']);
-const PATTERN_PARTS = ['elements', 'properties', 'value', 'left', 'argument'];
+const PATTERN_PARTS: FieldName[] = ['elements', 'properties', 'value', 'left', 'argument'];
 
 const cache = new WeakMap<CodeIndex, Set<AstNode>>();
 // Deeper changes than this are taken as this deep, so a cycle of containing objects ends.

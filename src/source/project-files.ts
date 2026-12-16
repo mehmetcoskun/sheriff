@@ -2,7 +2,8 @@ import { existsSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import type { App } from '#src/types';
-import { NUL } from './known-names';
+import { CACHED, EXCLUDE_STANDARD, LS_FILES, OTHERS } from './git-args';
+import { GIT, NUL } from './known-names';
 import { runCommand } from './run-command';
 
 const SKIPPED_SEGMENT = 'node_modules';
@@ -18,7 +19,7 @@ export async function userIgnoredFiles(app: App): Promise<string[]> {
 }
 
 export async function gitFiles(dir: string): Promise<string[]> {
-  const { code, stdout, output } = await runCommand(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.'], dir);
+  const { code, stdout, output } = await runCommand([GIT, LS_FILES, '-z', CACHED, OTHERS, EXCLUDE_STANDARD, '--', '.'], dir);
   if (code !== 0) throw new Error(`git dosya listesi alınamadı: ${output.trim()}`);
   return stdout.split(NUL).filter(Boolean);
 }

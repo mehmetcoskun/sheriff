@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { isJsoncFile, parseFileChecked } from '#src/source/parse-jsonc';
+import { formatName, parseFileChecked } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
 
@@ -12,7 +12,7 @@ function lineAt(text: string, offset: number): number {
 async function problemIn(dir: string, path: string): Promise<Finding | null> {
   const text = await readText(join(dir, path));
   const { error, offset } = parseFileChecked(path, text);
-  return error === null ? null : { file: path, line: lineAt(text, offset), text: `bozuk ${isJsoncFile(path) ? 'JSONC' : 'JSON'}: ${error}` };
+  return error === null ? null : { file: path, line: lineAt(text, offset), text: `bozuk ${formatName(path)}: ${error}` };
 }
 
 // 2.18: a JSON or JSONC file the app keeps that its reader would reject; every reader that falls back to nothing would otherwise hide it.

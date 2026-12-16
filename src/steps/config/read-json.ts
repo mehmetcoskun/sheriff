@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { isJsoncFile, isRecord, parseFileChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { formatName, isRecord, parseFileChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 
 export type JsonObject = { [key: string]: JsonValue };
@@ -8,7 +8,7 @@ export type JsonObject = { [key: string]: JsonValue };
 export async function readConfigObject(path: string): Promise<JsonObject | string> {
   if (!existsSync(path)) return 'yok';
   const { value, error } = parseFileChecked(path, await readText(path));
-  if (error !== null) return `bozuk ${isJsoncFile(path) ? 'JSONC' : 'JSON'}: ${error}`;
+  if (error !== null) return `bozuk ${formatName(path)}: ${error}`;
   return isRecord(value) ? value : 'JSON nesnesi değil';
 }
 

@@ -1,7 +1,7 @@
 import { FUNCTIONS } from '#src/source/known-names';
 import { hasForeignLetter } from '#src/source/letters';
 import type { ParsedSource } from '#src/source/parse-source';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const MESSAGE = 'ad İngilizce olmalı (ASCII dışı harf)';
@@ -31,7 +31,7 @@ const CHOSEN_IMPORTS = new Set(['ImportDefaultSpecifier', 'ImportNamespaceSpecif
 
 type Named = { name: string; start: number };
 // Nodes that hold their name in a field of its own; a named tuple member (`[ürün: string]`) is a name too.
-const NAME_FIELDS: Record<string, string> = { TSTypeParameter: 'name', LabeledStatement: 'label', TSNamedTupleMember: 'label' };
+const NAME_FIELDS: Record<string, FieldName> = { TSTypeParameter: 'name', LabeledStatement: 'label', TSNamedTupleMember: 'label' };
 
 // A name as written: an identifier, a string, or a template with no `${…}` (`[`şifre`]() {}`).
 function literalName(node: unknown): Named[] {
@@ -56,7 +56,7 @@ function templateText(node: AstNode): string | null {
 }
 
 // Where a pattern goes on to bind names: a default's target, a rest's argument, every element and property value.
-const PATTERN_PARTS: Record<string, string[]> = {
+const PATTERN_PARTS: Record<string, FieldName[]> = {
   AssignmentPattern: ['left'],
   RestElement: ['argument'],
   ArrayPattern: ['elements'],

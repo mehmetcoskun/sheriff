@@ -3,6 +3,7 @@ import { relative, resolve } from 'node:path';
 import { checkedConfig } from '#src/apps/checked-config';
 import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-projects';
 import { appBin } from '#src/source/app-bin';
+import { MANIFEST_FILE, TSC, TSCONFIG_FILE } from '#src/source/known-names';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
@@ -44,10 +45,10 @@ export const typesStep: Step = {
     const appFiles = await projectFiles(app);
     // Only a TypeScript app needs a tsconfig; a plain JavaScript tool has nothing to type-check.
     if (!graph && !appFiles.some((path) => TYPESCRIPT_FILE.test(path))) return { reason: 'TypeScript dosyası yok' };
-    if (!graph) return [{ file: 'tsconfig.json', text: 'tsconfig.json yok; tip kontrolü yapılamıyor' }];
+    if (!graph) return [{ file: TSCONFIG_FILE, text: 'tsconfig.json yok; tip kontrolü yapılamıyor' }];
     const missing = graph.missing.map((file) => ({ file, text: 'tsconfig referansı bulunamadı; bu proje denetlenemiyor' }));
-    const tsc = appBin(app.dir, root, 'tsc');
-    if (!tsc) return [...missing, { file: 'package.json', text: 'typescript kurulu değil; tip kontrolü yapılamıyor' }];
+    const tsc = appBin(app.dir, root, TSC);
+    if (!tsc) return [...missing, { file: MANIFEST_FILE, text: 'typescript kurulu değil; tip kontrolü yapılamıyor' }];
     const runs = await Promise.all(graph.projects.map((project) => checkProject(tsc, app, project)));
     // A file shared by two projects reports the same error twice.
     return [...missing, ...unique(runs.flatMap((run) => run.findings)), ...uncoveredFindings(app.dir, appFiles, runs)];

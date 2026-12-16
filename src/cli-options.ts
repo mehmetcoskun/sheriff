@@ -1,6 +1,8 @@
 export type CliOptions = { isJson: boolean; isQuiet: boolean; isHook: boolean; only: string | null };
 
-const KNOWN_FLAGS = new Set(['--json', '--quiet', '--hook']);
+const JSON_FLAG = '--json';
+const QUIET_FLAG = '--quiet';
+const KNOWN_FLAGS = new Set([JSON_FLAG, QUIET_FLAG, '--hook']);
 
 export class UsageError extends Error {}
 
@@ -12,7 +14,7 @@ export function parseOptions(args: string[]): CliOptions {
   if (names.length > 1) throw new UsageError(`tek uygulama adı verilebilir: ${names.join(', ')}`);
   // Git exports GIT_INDEX_FILE to its hooks, so a pre-commit run is recognised without the flag.
   const isHook = args.includes('--hook') || process.env['GIT_INDEX_FILE'] !== undefined;
-  return { isJson: args.includes('--json'), isQuiet: args.includes('--quiet'), isHook, only: names[0] ?? null };
+  return { isJson: args.includes(JSON_FLAG), isQuiet: args.includes(QUIET_FLAG), isHook, only: names[0] ?? null };
 }
 
 export function checkAppName(only: string | null, names: string[]): void {

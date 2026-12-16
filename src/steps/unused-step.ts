@@ -2,6 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { withoutFiles } from '#src/source/filtered-copy';
+import { BUN, MANIFEST_FILE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { userIgnoredFiles } from '#src/source/project-files';
@@ -11,6 +12,8 @@ import type { App, Finding, Step } from '#src/types';
 import { exposedEnums, isExposedMember } from './exposed-enums';
 import { knipSetup } from './knip-config';
 import { tail } from './tools/tool-output';
+
+const KNIP_REPORTER = 'json';
 
 type KnipEntry = { name?: string; namespace?: string; line?: number; col?: number };
 type KnipIssue = { [kind: string]: unknown };
@@ -93,13 +96,13 @@ function publishedFiles(manifest: JsonValue): Set<string> {
 
 function publishedNotes(published: Set<string>, findings: Finding[]): Finding[] {
   const kept = [...published].filter((file) => findings.some((finding) => finding.file === file && isExportFinding(finding)));
-  return kept.map((file) => ({ file: 'package.json', text: `${file} package.json exports girişi; export'ları paketi kuranlarca kullanılır sayıldı` }));
+  return kept.map((file) => ({ file: MANIFEST_FILE, text: `${file} package.json exports girişi; export'ları paketi kuranlarca kullanılır sayıldı` }));
 }
 
 async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]; notes: Finding[] }> {
-  const manifest = parseJsonc(await readText(join(app.dir, 'package.json')));
+  const manifest = parseJsonc(await readText(join(app.dir, MANIFEST_FILE)));
   const setup = await knipSetup(app.dir, manifest, scratch);
-  const argv = ['bun', packageBin('knip', 'bin/knip-bun.js'), '--reporter', 'json', '--no-progress', '--no-config-hints', ...setup.args];
+  const argv = [BUN, packageBin('knip', 'bin/knip-bun.js'), '--reporter', KNIP_REPORTER, '--no-progress', '--no-config-hints', ...setup.args];
   // Knip's own ignore options only hide results; a left-out file must not count as a user of what it imports.
   const { code, stdout, output } = await withoutFiles(app.dir, await userIgnoredFiles(app), (dir) => runCommand(argv, dir));
   const json = stdout.slice(stdout.indexOf('{'), stdout.lastIndexOf('}') + 1);

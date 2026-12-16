@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
-import { DEPENDENCY_GROUPS } from '#src/source/known-names';
+import { DEPENDENCY_GROUPS, MANIFEST_FILE, PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
@@ -61,7 +61,7 @@ function withRouterRoot(sourceDirs: string[], router: Router | null): string[] {
 
 async function loadApp(root: string, folder: string, config: ProjectConfig): Promise<App> {
   const dir = folder === ROOT_FOLDER ? root : join(root, folder);
-  const manifest = parseJsonc(await readText(join(dir, 'package.json')));
+  const manifest = parseJsonc(await readText(join(dir, MANIFEST_FILE)));
   const dependencies = isRecord(manifest) ? DEPENDENCY_GROUPS.flatMap((group) => keysOf(manifest[group])) : [];
   const candidates = withRouterRoot(SOURCE_DIRS, await detectRouter(dir, dependencies));
   const sourceDirs = candidates.filter((sourceDir) => existsSync(join(dir, sourceDir)));
@@ -85,7 +85,7 @@ export async function discoverApps(root: string): Promise<Discovery> {
   const folders = await Promise.all(listed.present.map(async (folder) => ({ folder, app: await loadApp(root, folder, config) })));
   const apps = folders.map(({ app }) => app);
   const unmatched = await unmatchedIgnores(folders, config.ignore);
-  const missing = listed.missing.map((folder) => ({ file: 'sheriff.json', text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
-  const none = apps.length === 0 ? [{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
+  const missing = listed.missing.map((folder) => ({ file: PROJECT_CONFIG_FILE, text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
+  const none = apps.length === 0 ? [{ file: MANIFEST_FILE, text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
   return { apps, problems: [...config.problems, ...missing, ...none], notes: unmatched };
 }

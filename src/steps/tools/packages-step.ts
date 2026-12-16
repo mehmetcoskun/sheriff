@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 import { workspacePatterns } from '#src/apps/app-folders';
+import { BUN, MANIFEST_FILE } from '#src/source/known-names';
 import { parseJsonc } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
@@ -26,8 +27,8 @@ function otherLockFindings(dir: string): Finding[] {
 // A workspace member has no lockfile of its own; the root bun.lock holds its entry.
 async function workspaceOf(app: App, root: string): Promise<string | null> {
   const path = relative(root, app.dir);
-  if (path === '' || !existsSync(join(root, 'package.json'))) return null;
-  const patterns = workspacePatterns(parseJsonc(await readText(join(root, 'package.json')))) ?? [];
+  if (path === '' || !existsSync(join(root, MANIFEST_FILE))) return null;
+  const patterns = workspacePatterns(parseJsonc(await readText(join(root, MANIFEST_FILE)))) ?? [];
   return patterns.some((pattern) => matchesGlob(path, pattern)) ? path : null;
 }
 
@@ -45,7 +46,7 @@ function registryLine(output: string): string {
 export function dryRunFindings(code: number, output: string): Finding[] {
   // A lockfile bun cannot parse also makes it say the lockfile changed; the parse error is the real cause.
   if (LOCKFILE_UNREADABLE.test(output)) return tail(output);
-  if (LOCKFILE_CHANGED.test(output)) return [{ file: 'package.json', text: LOCK_MISMATCH }];
+  if (LOCKFILE_CHANGED.test(output)) return [{ file: MANIFEST_FILE, text: LOCK_MISMATCH }];
   // Reaching for the registry proves nothing was found offline, not that the manifest changed; the check says it could not finish.
   if (NEEDS_REGISTRY.test(output)) return [{ file: BUN_LOCK, text: `${UNVERIFIED} ${registryLine(output)}` }];
   return code === 0 ? [] : tail(output);
@@ -53,7 +54,7 @@ export function dryRunFindings(code: number, output: string): Finding[] {
 
 // Scripts never run during the check; the dry run only compares the manifest with the lockfile.
 async function dryRun(dir: string): Promise<Finding[]> {
-  const argv = ['bun', 'install', '--frozen-lockfile', '--dry-run', '--ignore-scripts', `--registry=${UNREACHABLE_REGISTRY}`];
+  const argv = [BUN, 'install', '--frozen-lockfile', '--dry-run', '--ignore-scripts', `--registry=${UNREACHABLE_REGISTRY}`];
   const { code, output } = await runCommand(argv, dir);
   return dryRunFindings(code, output);
 }

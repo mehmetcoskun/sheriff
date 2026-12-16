@@ -1,5 +1,5 @@
 import { FUNCTIONS, UNDEFINED } from '#src/source/known-names';
-import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, type AstNode, type FieldName } from '#src/source/walk';
 import { callersOf, declarationOf, isDeclaration, type CodeIndex, type Located } from './code-index';
 
 // The values an expression can take, each where it is written; `isOpen` when some path could not be followed to its source.
@@ -7,7 +7,7 @@ export type Values = { found: Located[]; isOpen: boolean };
 // What a walk carries: the app's code, the nodes on the path so a cycle ends, an optional bound on values visited, and optionally the written declarations, any of which on the way leaves the value open.
 export type Flow = { index: CodeIndex; seen: Set<AstNode>; budget?: { left: number }; written?: Set<AstNode> };
 
-const TRANSPARENT: Record<string, string> = {
+const TRANSPARENT: Record<string, FieldName> = {
   ParenthesizedExpression: 'expression',
   TSAsExpression: 'expression',
   TSSatisfiesExpression: 'expression',
@@ -15,7 +15,7 @@ const TRANSPARENT: Record<string, string> = {
   JSXExpressionContainer: 'expression',
   AwaitExpression: 'argument',
 };
-const BRANCHES: Record<string, string[]> = { ConditionalExpression: ['consequent', 'alternate'], LogicalExpression: ['left', 'right'] };
+const BRANCHES: Record<string, FieldName[]> = { ConditionalExpression: ['consequent', 'alternate'], LogicalExpression: ['left', 'right'] };
 const ITERATORS = new Set(['map', 'forEach', 'flatMap', 'filter', 'find', 'some', 'every']);
 // List methods whose result holds entries of the list itself, and those that give back one of its entries.
 const KEEPING = new Set(['filter', 'slice', 'toSorted', 'toReversed', 'sort', 'reverse', 'concat']);
@@ -31,7 +31,7 @@ export function unwrapped(node: AstNode): AstNode {
   return isNode(inner) ? unwrapped(inner) : node;
 }
 
-export function children(node: AstNode, key: string): AstNode[] {
+export function children(node: AstNode, key: FieldName): AstNode[] {
   const value = field(node, key);
   return Array.isArray(value) ? value.filter(isNode) : [];
 }

@@ -1,5 +1,5 @@
 import { GRANDPARENT } from '#src/source/known-names';
-import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, type AstNode, type FieldName } from '#src/source/walk';
 
 // A language picker names each language in itself (`Türkçe`, `Türkmen dili`), the same in every translation, so that name stays in code.
 const ENDONYM_LANGUAGES = ['tr', 'az', 'tk'];
@@ -26,7 +26,7 @@ function isCodeOf(value: unknown, code: string): boolean {
   return isNode(inner) && languageOf(field(inner, 'value')) === code;
 }
 
-function hasCodeEntry(entries: unknown, code: string, valueKey: string): boolean {
+function hasCodeEntry(entries: unknown, code: string, valueKey: FieldName): boolean {
   return (
     Array.isArray(entries) &&
     entries.some(

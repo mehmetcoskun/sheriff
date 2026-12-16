@@ -1,4 +1,5 @@
 import { devNull } from 'node:os';
+import { BUN, PRETTIER_PACKAGE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
@@ -19,7 +20,7 @@ function unparsedFindings(output: string, files: string[]): Finding[] {
 
 async function checkChunk(dir: string, files: string[]): Promise<Finding[]> {
   // An app's own .prettierignore could hide files and its .editorconfig could change indentation; sheriff's settings and file list decide alone.
-  const argv = ['bun', packageBin('prettier', 'bin/prettier.cjs'), '--check', '--ignore-unknown', '--no-editorconfig', '--ignore-path', devNull, ...files];
+  const argv = [BUN, packageBin(PRETTIER_PACKAGE, 'bin/prettier.cjs'), '--check', '--ignore-unknown', '--no-editorconfig', '--ignore-path', devNull, ...files];
   const { code, output } = await runCommand(argv, dir);
   if (code === 0) return [];
   const unformatted = matches(output, PRETTIER_WARNING, (match) => ({ file: match[1] ?? '', text: 'prettier biçiminde değil' }));

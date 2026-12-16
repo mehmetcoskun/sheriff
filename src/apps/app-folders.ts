@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { glob, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
-import { NUL } from '#src/source/known-names';
+import { GIT, MANIFEST_FILE, NUL } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
@@ -14,7 +14,7 @@ function isSkipped(name: string): boolean {
 }
 
 function hasManifest(root: string, folder: string): boolean {
-  return existsSync(join(root, folder, 'package.json'));
+  return existsSync(join(root, folder, MANIFEST_FILE));
 }
 
 const CURRENT_DIR_PREFIX = /^\.\//;
@@ -41,7 +41,7 @@ async function firstLevel(root: string): Promise<string[]> {
 // Only what git ignores is left out; a new app that is not committed yet is still checked.
 async function gitIgnored(root: string, folders: string[]): Promise<Set<string>> {
   if (folders.length === 0) return new Set();
-  const result = await runCommand(['git', 'check-ignore', '-z', '--stdin'], root, { input: folders.join(NUL) });
+  const result = await runCommand([GIT, 'check-ignore', '-z', '--stdin'], root, { input: folders.join(NUL) });
   return new Set(result.stdout.split(NUL).filter(Boolean));
 }
 
@@ -58,7 +58,7 @@ function uniqueByRealPath(root: string, folders: string[]): string[] {
 
 // Workspaces when the root declares them, otherwise every first-level folder with a package.json; the root counts when it has src/.
 export async function discoverFolders(root: string): Promise<string[]> {
-  const manifestPath = join(root, 'package.json');
+  const manifestPath = join(root, MANIFEST_FILE);
   const manifest = existsSync(manifestPath) ? parseJsonc(await readText(manifestPath)) : null;
   const patterns = workspacePatterns(manifest);
   const candidates = (patterns ? await expand(root, patterns) : await firstLevel(root)).filter((folder) => hasManifest(root, folder));

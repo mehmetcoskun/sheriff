@@ -1,14 +1,22 @@
 import { appendFile, copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
-import { NUL } from './known-names';
+import { DIRECTORY, EXCLUDE_STANDARD, LS_FILES, OTHERS, REV_PARSE } from './git-args';
+import { GIT, NUL } from './known-names';
 import { runCommand } from './run-command';
+
+// Where a repository keeps its own data, and the parts of it the snapshot writes.
+const DOT_GIT = '.git';
+const INFO_DIR = 'info';
+const OBJECTS_DIR = 'objects';
+const INDEX_FILE = 'index';
+const INIT = 'init';
 
 const TRAILING_SLASH = /\/$/;
 const GLOB_SPECIAL = /[*?[\]\\!#]/g;
 
 export async function git(argv: string[], cwd: string): Promise<string> {
-  const { code, stdout, output } = await runCommand(['git', ...argv], cwd);
+  const { code, stdout, output } = await runCommand([GIT, ...argv], cwd);
   if (code !== 0) throw new Error(`git ${argv.join(' ')}: ${output.trim()}`);
   return stdout.trim();
 }
@@ -25,7 +33,7 @@ export function takeHookIndex(root: string): string | null {
 
 // Ignored files never get checked, but tools need them: node_modules, generated type stubs, build output of references.
 export async function linkIgnored(root: string, snapshot: string): Promise<string[]> {
-  const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], root);
+  const listed = await git([LS_FILES, '-z', OTHERS, '--ignored', EXCLUDE_STANDARD, DIRECTORY], root);
   const entries = listed
     .split(NUL)
     .filter(Boolean)
@@ -40,18 +48,18 @@ export async function linkIgnored(root: string, snapshot: string): Promise<strin
 async function excludeLinks(snapshot: string, entries: string[]): Promise<void> {
   // A pattern like `.expo/` matches only folders, and a link is a file to git, so each link is excluded by its exact path.
   const exclude = entries.map((entry) => `/${entry.replace(GLOB_SPECIAL, '\\$&')}`).join('\n');
-  await appendFile(join(snapshot, '.git', 'info', 'exclude'), `\n${exclude}\n`);
+  await appendFile(join(snapshot, DOT_GIT, INFO_DIR, 'exclude'), `\n${exclude}\n`);
 }
 
 // A repository of its own, borrowing the real objects, so every git call of the steps sees exactly the commit's files.
 async function buildSnapshot(root: string, snapshot: string, hookIndex: string | null): Promise<void> {
-  const gitDir = resolve(root, await git(['rev-parse', '--absolute-git-dir'], root));
-  const commonDir = resolve(root, await git(['rev-parse', '--git-common-dir'], root));
-  await git(['init', '-q'], snapshot);
-  await writeFile(join(snapshot, '.git', 'objects', 'info', 'alternates'), `${join(commonDir, 'objects')}\n`);
-  await copyFile(hookIndex ?? join(gitDir, 'index'), join(snapshot, '.git', 'index'));
-  const { code, output } = await runCommand(['git', 'checkout-index', '--all', '--force'], snapshot, {
-    env: { GIT_INDEX_FILE: join(snapshot, '.git', 'index') },
+  const gitDir = resolve(root, await git([REV_PARSE, '--absolute-git-dir'], root));
+  const commonDir = resolve(root, await git([REV_PARSE, '--git-common-dir'], root));
+  await git([INIT, '-q'], snapshot);
+  await writeFile(join(snapshot, DOT_GIT, OBJECTS_DIR, INFO_DIR, 'alternates'), `${join(commonDir, OBJECTS_DIR)}\n`);
+  await copyFile(hookIndex ?? join(gitDir, INDEX_FILE), join(snapshot, DOT_GIT, INDEX_FILE));
+  const { code, output } = await runCommand([GIT, 'checkout-index', '--all', '--force'], snapshot, {
+    env: { GIT_INDEX_FILE: join(snapshot, DOT_GIT, INDEX_FILE) },
   });
   if (code !== 0) throw new Error(`git checkout-index: ${output.trim()}`);
   await excludeLinks(snapshot, await linkIgnored(root, snapshot));

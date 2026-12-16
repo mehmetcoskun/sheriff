@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { NO_SOURCE_DIRS } from '#src/source/known-names';
 import { sourceModeOf } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { readText } from '#src/source/read-text';
@@ -23,7 +24,7 @@ export const duplicatesStep: Step = {
   key: 'duplicates',
   title: 'Tekrar eden kod yok (6 satır ve üstü)',
   run: async (app) => {
-    if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
+    if (app.sourceDirs.length === 0) return { reason: NO_SOURCE_DIRS };
     return findCopies(await codeFiles(app), MIN_CLONE_LINES).map(({ at, of, length }): Finding => {
       const other = `${of.file.path}:${of.file.lines[of.index]?.line ?? 0}`;
       return { file: at.file.path, line: at.file.lines[at.index]?.line ?? 0, text: `${length} satır ${other} ile aynı` };

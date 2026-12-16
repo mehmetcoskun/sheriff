@@ -1,5 +1,5 @@
 import { join } from 'node:path';
-import { DEPENDENCY_GROUPS } from '#src/source/known-names';
+import { DEPENDENCY_GROUPS, MANIFEST_FILE } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
@@ -24,12 +24,12 @@ export async function lockDifferences(lockFile: string, manifestDir: string, wor
   const workspaces = lock['workspaces'];
   const entry = workspaces[workspace];
   const label = workspace === ROOT_WORKSPACE ? 'kök' : workspace;
-  if (!isRecord(entry)) return [{ file: 'package.json', text: `bun.lock'ta bu workspace (${label}) yok; bun install ile kilit güncellenmeli` }];
-  const manifest = parseJsonc(await readText(join(manifestDir, 'package.json')));
+  if (!isRecord(entry)) return [{ file: MANIFEST_FILE, text: `bun.lock'ta bu workspace (${label}) yok; bun install ile kilit güncellenmeli` }];
+  const manifest = parseJsonc(await readText(join(manifestDir, MANIFEST_FILE)));
   const changed = DEPENDENCY_GROUPS.flatMap((group) =>
     groupDifferences(group, versions(isRecord(manifest) ? manifest[group] : undefined), versions(entry[group])),
   );
   return changed.length === 0
     ? []
-    : [{ file: 'package.json', text: `bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): ${changed.join(', ')}` }];
+    : [{ file: MANIFEST_FILE, text: `bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): ${changed.join(', ')}` }];
 }

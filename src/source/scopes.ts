@@ -1,7 +1,7 @@
 import type { ParamPattern } from 'oxc-parser';
 import { patternBindings } from './bindings';
 import { FUNCTIONS } from './known-names';
-import { field, isNode, nameOf, type AstNode } from './walk';
+import { field, isNode, nameOf, type AstNode, type FieldName } from './walk';
 
 const PATTERNS = new Set(['Identifier', 'ObjectPattern', 'ArrayPattern', 'AssignmentPattern', 'RestElement', 'TSParameterProperty']);
 const EXPORTS = new Set(['ExportNamedDeclaration', 'ExportDefaultDeclaration']);
@@ -17,8 +17,8 @@ function isPattern(value: unknown): value is ParamPattern {
   return isNode(value) && PATTERNS.has(value.type);
 }
 
-const STATEMENT_LISTS: Record<string, string> = { Program: 'body', BlockStatement: 'body', StaticBlock: 'body', SwitchCase: 'consequent' };
-const LOOP_HEADS: Record<string, string> = { ForStatement: 'init', ForInStatement: 'left', ForOfStatement: 'left' };
+const STATEMENT_LISTS: Record<string, FieldName> = { Program: 'body', BlockStatement: 'body', StaticBlock: 'body', SwitchCase: 'consequent' };
+const LOOP_HEADS: Record<string, FieldName> = { ForStatement: 'init', ForInStatement: 'left', ForOfStatement: 'left' };
 
 function importDeclaration(statement: AstNode, name: string): AstNode | null {
   const specifiers = field(statement, 'specifiers');

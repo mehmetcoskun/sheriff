@@ -1,5 +1,6 @@
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
 import { appBin, missingDependencies } from '#src/source/app-bin';
+import { MANIFEST_FILE, TSC, TSCONFIG_FILE } from '#src/source/known-names';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { runCommand } from '#src/source/run-command';
 import { hasTypeScript } from '#src/source/typescript-files';
@@ -28,12 +29,12 @@ async function projectFindings(tsc: string, app: App, project: string, isStrictD
 // Each referenced project is resolved on its own, because the solution tsconfig shows no options of its own.
 export async function tsconfigFindings(app: App, root: string): Promise<Finding[]> {
   const graph = await tsconfigProjects(app.dir);
-  if (!graph) return (await hasTypeScript(app)) ? [{ file: 'tsconfig.json', text: 'tsconfig.json yok' }] : [];
+  if (!graph) return (await hasTypeScript(app)) ? [{ file: TSCONFIG_FILE, text: 'tsconfig.json yok' }] : [];
   const projects = graph.projects.map((project) => project.path);
-  const tsc = appBin(app.dir, root, 'tsc');
+  const tsc = appBin(app.dir, root, TSC);
   // Before `bun install` the packages step reports the one missing install.
   if (!tsc)
-    return missingDependencies(app.dir, root).length === 0 ? [{ file: 'package.json', text: 'typescript kurulu değil; tsconfig ayarı çözülemiyor' }] : [];
+    return missingDependencies(app.dir, root).length === 0 ? [{ file: MANIFEST_FILE, text: 'typescript kurulu değil; tsconfig ayarı çözülemiyor' }] : [];
   const isStrictDefault = await strictByDefault(tsc, app.dir);
   return (await Promise.all(projects.map((project) => projectFindings(tsc, app, project, isStrictDefault)))).flat();
 }

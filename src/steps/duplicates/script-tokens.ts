@@ -1,6 +1,6 @@
 import { parseText, type ParsedSource, type SourceMode } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import { graphqlState, graphqlTokens, type GraphqlState } from './graphql-tokens';
 
 // One token of code, where it starts, the local name it stands for when a consistent renaming may change it, and whether it makes its line count.
@@ -15,7 +15,7 @@ const GRAPHQL_TAGS = new Set(['gql', 'graphql']);
 const CODE_TOKEN =
   />>>=|\.\.\.|===|!==|\*\*=|<<=|>>=|>>>|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.(?!\d)|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|>>|\*\*|[\p{L}\p{N}_$]+|\S/gu;
 // Names standing as keys are part of a shape, never a local binding: `a.prev`, `{ prev: 1 }`, `{ prev }`.
-const KEY_FIELDS: Record<string, string> = {
+const KEY_FIELDS: Record<string, FieldName> = {
   MemberExpression: 'property',
   Property: 'key',
   PropertyDefinition: 'key',

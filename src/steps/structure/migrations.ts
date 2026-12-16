@@ -1,6 +1,6 @@
 import { MAX_ALIASES } from '#src/source/known-names';
 import { bindingOf } from '#src/source/scopes';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import type { CodeFile, CodeIndex, Located } from '#src/steps/i18n/code-index';
 import { children } from '#src/steps/i18n/key-sources';
 import type { Finding } from '#src/types';
@@ -27,7 +27,7 @@ const TYPE_WRAPPERS = new Set(['TSSatisfiesExpression', 'TSAsExpression']);
 type Imported = { source: string; imported: string | null };
 type Setting = { at: AstNode; object: Located };
 
-function child(node: unknown, key: string): AstNode | null {
+function child(node: unknown, key: FieldName): AstNode | null {
   const value = isNode(node) ? field(node, key) : null;
   return isNode(value) ? value : null;
 }

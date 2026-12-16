@@ -1,5 +1,5 @@
 import { join, relative } from 'node:path';
-import { REPO_PROJECT } from '#src/source/known-names';
+import { MANIFEST_FILE, REPO_PROJECT } from '#src/source/known-names';
 import type { Discovery } from './apps/discover-apps';
 import type { CliOptions } from './cli-options';
 import { reportProgress } from './report/progress';
@@ -64,7 +64,7 @@ function guarded(step: Step, missing: string[]): Step {
   if (missing.length === 0) return step;
   if (step.isInstallNeeded) return { ...step, run: () => Promise.resolve({ reason: NOT_INSTALLED }) };
   if (step.key !== packagesStep.key) return step;
-  return { ...step, run: async (...args) => withFinding(await step.run(...args), { file: 'package.json', text: notInstalledText(missing) }) };
+  return { ...step, run: async (...args) => withFinding(await step.run(...args), { file: MANIFEST_FILE, text: notInstalledText(missing) }) };
 }
 
 function withFinding(outcome: StepOutcome, finding: Finding): StepOutcome {

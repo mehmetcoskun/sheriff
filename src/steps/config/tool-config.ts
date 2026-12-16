@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { SHERIFF_PACKAGE } from '#src/source/known-names';
+import { EXPO_PACKAGE, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
@@ -28,9 +28,9 @@ const RUNNER_PREFIX = String.raw`^(?:(?:bunx|npx)\s+)?expo\s+run:`;
 
 async function toolFindings(app: App): Promise<Finding[]> {
   // Sheriff itself is where these tools belong; it is known by its package name, so a copy of its commit counts too.
-  if ((await readJsonObject(join(app.dir, 'package.json')))?.['name'] === SHERIFF_PACKAGE) return [];
+  if ((await readJsonObject(join(app.dir, MANIFEST_FILE)))?.['name'] === SHERIFF_PACKAGE) return [];
   const installed = app.dependencies.filter((name) => SHERIFF_TOOLS.has(name) || PRETTIER_PLUGIN.test(name));
-  return installed.map((name) => ({ file: 'package.json', text: `${name} uygulamaya kurulmaz; ${SHERIFF_TOOLS.get(name) ?? PRETTIER_REASON}` }));
+  return installed.map((name) => ({ file: MANIFEST_FILE, text: `${name} uygulamaya kurulmaz; ${SHERIFF_TOOLS.get(name) ?? PRETTIER_REASON}` }));
 }
 
 function eslintFindings(app: App): Finding[] {
@@ -39,13 +39,13 @@ function eslintFindings(app: App): Finding[] {
   const scripts = Object.entries(app.scripts).filter(([, command]) => OLD_LINT_COMMAND.test(command));
   return [
     ...configs.map((name) => ({ file: name, text: 'eslint kullanılmaz; lint sheriff ile oxlint' })),
-    ...packages.map((name) => ({ file: 'package.json', text: `eslint kullanılmaz; paket kaldırılmalı: ${name}` })),
-    ...scripts.map(([name, command]) => ({ file: 'package.json', text: `eslint / expo lint kullanılmaz (betik ${name}: ${command})` })),
+    ...packages.map((name) => ({ file: MANIFEST_FILE, text: `eslint kullanılmaz; paket kaldırılmalı: ${name}` })),
+    ...scripts.map(([name, command]) => ({ file: MANIFEST_FILE, text: `eslint / expo lint kullanılmaz (betik ${name}: ${command})` })),
   ];
 }
 
 async function hasJestExpoPreset(dir: string): Promise<boolean> {
-  const manifest = await readJsonObject(join(dir, 'package.json'));
+  const manifest = await readJsonObject(join(dir, MANIFEST_FILE));
   const jest = manifest?.['jest'];
   if (isRecord(jest) && jest['preset'] === JEST_EXPO) return true;
   const configs = readdirSync(dir).filter((name) => JEST_CONFIG.test(name));
@@ -56,24 +56,24 @@ async function hasJestExpoPreset(dir: string): Promise<boolean> {
 function devBuildFindings(app: App): Finding[] {
   const findings = app.dependencies.includes(DEV_CLIENT)
     ? []
-    : [{ file: 'package.json', text: `Expo uygulaması geliştirme derlemesiyle çalışır: ${DEV_CLIENT} bağımlılığı olmalı` }];
+    : [{ file: MANIFEST_FILE, text: `Expo uygulaması geliştirme derlemesiyle çalışır: ${DEV_CLIENT} bağımlılığı olmalı` }];
   const wrong = PLATFORM_SCRIPTS.filter((name) => {
     const command = app.scripts[name];
     return command !== undefined && !new RegExp(`${RUNNER_PREFIX}${name}(\\s|$)`).test(command.trim());
   });
   return [
     ...findings,
-    ...wrong.map((name) => ({ file: 'package.json', text: `${name} betiği yerel derleme olmalı: expo run:${name} (şu an: ${app.scripts[name] ?? ''})` })),
+    ...wrong.map((name) => ({ file: MANIFEST_FILE, text: `${name} betiği yerel derleme olmalı: expo run:${name} (şu an: ${app.scripts[name] ?? ''})` })),
   ];
 }
 
 // Expo apps test logic with jest-expo only; component tests and Maestro flows are not part of the setup.
 async function expoFindings(app: App): Promise<Finding[]> {
-  if (!app.dependencies.includes('expo')) return [];
+  if (!app.dependencies.includes(EXPO_PACKAGE)) return [];
   const forbidden = EXPO_FORBIDDEN.filter((name) => app.dependencies.includes(name));
-  const findings = forbidden.map((name) => ({ file: 'package.json', text: `Expo uygulamasında ${name} kullanılmaz; test yalnız jest + jest-expo` }));
+  const findings = forbidden.map((name) => ({ file: MANIFEST_FILE, text: `Expo uygulamasında ${name} kullanılmaz; test yalnız jest + jest-expo` }));
   const hasWrongJestPreset = app.dependencies.includes('jest') && !(await hasJestExpoPreset(app.dir));
-  if (hasWrongJestPreset) findings.push({ file: 'package.json', text: 'Expo uygulamasında jest, jest-expo preset ile çalışır' });
+  if (hasWrongJestPreset) findings.push({ file: MANIFEST_FILE, text: 'Expo uygulamasında jest, jest-expo preset ile çalışır' });
   const maestro = MAESTRO_DIRS.filter((name) => existsSync(join(app.dir, name)));
   return [...findings, ...maestro.map((name) => ({ file: name, text: 'Maestro testi kullanılmaz' })), ...devBuildFindings(app)];
 }

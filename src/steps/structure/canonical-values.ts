@@ -4,6 +4,9 @@ import { declarationOf, packageImportOf, type CodeFile, type CodeIndex, type Loc
 import { children, unwrapped } from '#src/steps/i18n/key-sources';
 import { writtenDeclarations } from './written-bindings';
 
+// A property written as `key: value`, not a getter or setter.
+const INIT_KIND = 'init';
+
 // R10.0: a value is the same in two places only when it is proven so: literals, lists and objects of them, arithmetic on them, and constants nothing writes to. A call, `new`, a function, a read of the run time (`process.env`, `window`, `import.meta`) or anything unknown inside makes the whole value unknown.
 export const UNKNOWN = null;
 export type Canonical = string | null;
@@ -56,7 +59,7 @@ function property(node: AstNode, context: Context): Canonical {
     const spread = canonical(field(node, 'argument'), context);
     return spread === UNKNOWN ? UNKNOWN : `...${spread}`;
   }
-  if (field(node, 'method') === true || field(node, 'kind') !== 'init') return UNKNOWN;
+  if (field(node, 'method') === true || field(node, 'kind') !== INIT_KIND) return UNKNOWN;
   const key = field(node, 'key');
   const plainName = isNode(key) ? (nameOf(key) ?? literal(key)) : UNKNOWN;
   const name = field(node, 'computed') === true ? canonical(key, context) : plainName;

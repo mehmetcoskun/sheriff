@@ -1,7 +1,7 @@
 import type { ParsedSource } from '#src/source/parse-source';
 import { isLocalName, isShadowed } from '#src/source/scopes';
 import { TEST_CODE_FILE } from '#src/source/test-files';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const TEST_FUNCTIONS = new Set(['it', 'test']);
@@ -9,7 +9,7 @@ const TEST_FUNCTIONS = new Set(['it', 'test']);
 const MODIFIERS = new Set(['only', 'skip', 'concurrent', 'sequential', 'fails', 'failing', 'todo']);
 const CALLED_MODIFIERS = new Set(['each', 'for', 'runIf', 'skipIf']);
 const EXPECT = 'expect';
-const WRAPPED: Record<string, string> = {
+const WRAPPED: Record<string, FieldName> = {
   ParenthesizedExpression: 'expression',
   AwaitExpression: 'argument',
   TSAsExpression: 'expression',

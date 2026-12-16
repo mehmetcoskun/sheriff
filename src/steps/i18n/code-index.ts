@@ -2,7 +2,7 @@ import { dirname, join, normalize } from 'node:path';
 import { DEFAULT_EXPORT, FUNCTIONS, RELATIVE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import type { ModuleResolver } from '#src/steps/structure/module-resolver';
 import type { Alias } from '#src/types';
 
@@ -129,7 +129,7 @@ function paramCall(callee: AstNode, declaration: Located, call: Located): ParamC
   return position < 0 ? null : { fn: declaration.node, position, call };
 }
 
-function children(node: AstNode, key: string): AstNode[] {
+function children(node: AstNode, key: FieldName): AstNode[] {
   const value = field(node, key);
   return Array.isArray(value) ? value.filter(isNode) : [];
 }

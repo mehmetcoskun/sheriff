@@ -1,3 +1,4 @@
+import { MANIFEST_FILE } from '#src/source/known-names';
 import type { App, Finding } from '#src/types';
 import { MIGRATION_MESSAGE } from './migrations';
 import { shellCommands } from './shell-words';
@@ -82,6 +83,6 @@ export function migrationAppFindings(app: App, files: string[]): Finding[] {
     .map((path) => ({ file: path, text: `${MIGRATION_MESSAGE}: ${MIGRATIONS_FOLDER} klasöründe dosya` }));
   const scripts = Object.entries(app.scripts)
     .filter(([name, command]) => MIGRATION_SCRIPT.test(name) || runsMigrations(command))
-    .map(([name]) => ({ file: 'package.json', text: `${MIGRATION_MESSAGE}: ${name} betiği` }));
+    .map(([name]) => ({ file: MANIFEST_FILE, text: `${MIGRATION_MESSAGE}: ${name} betiği` }));
   return [...sql, ...folder, ...scripts];
 }

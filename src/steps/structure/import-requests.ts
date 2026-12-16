@@ -1,7 +1,7 @@
 import { REQUIRE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf, isShadowed } from '#src/source/scopes';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 
 export type ImportSite = { request: string; start: number };
 
@@ -13,7 +13,7 @@ const GLOB_METHODS = new Set(['glob', 'globEager']);
 const META_OBJECT = 'import';
 const GLOB_NEGATION = /^!/;
 // Nodes whose one field is the module path, as opposed to calls whose first argument is.
-const REQUEST_FIELDS: Record<string, string> = { ImportExpression: 'source', TSImportType: 'source', TSExternalModuleReference: 'expression' };
+const REQUEST_FIELDS: Record<string, FieldName> = { ImportExpression: 'source', TSImportType: 'source', TSExternalModuleReference: 'expression' };
 
 // Wrappers that leave the value as it is: `('../a')`, `'../a' as const`, `'../a' satisfies string`, `<string>'../a'`.
 const TRANSPARENT = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion']);

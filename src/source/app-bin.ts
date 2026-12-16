@@ -1,12 +1,13 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { satisfies, validRange } from 'semver';
+import { MANIFEST_FILE, NODE_MODULES } from './known-names';
 import { isRecord, parseJsonc } from './parse-jsonc';
 
 // An app may use its own copy of a tool or the one hoisted to the project root, so the search stops at the root.
 function findUp(appDir: string, root: string, path: string): string | null {
   for (let dir = appDir; ; dir = dirname(dir)) {
-    const candidate = join(dir, 'node_modules', path);
+    const candidate = join(dir, NODE_MODULES, path);
     if (existsSync(candidate)) return candidate;
     if (relative(root, dir) === '' || dir === dirname(dir)) return null;
   }
@@ -24,7 +25,7 @@ export function appPackage(appDir: string, root: string, name: string): string |
 const INSTALLED_GROUPS = ['dependencies', 'devDependencies'];
 
 function installedDependencies(appDir: string): [string, string][] {
-  const path = join(appDir, 'package.json');
+  const path = join(appDir, MANIFEST_FILE);
   const manifest = existsSync(path) ? parseJsonc(readFileSync(path, 'utf8')) : null;
   return INSTALLED_GROUPS.flatMap((group) => {
     const entries = isRecord(manifest) ? manifest[group] : undefined;
@@ -47,7 +48,7 @@ function installedVersion(manifestPath: string): Installed {
 
 // Absent, unreadable or outside its semver range (pre-releases as semver itself allows); workspace:, github: or file: only need to exist.
 function installProblem(appDir: string, root: string, [name, range]: [string, string]): string | null {
-  const manifestPath = findUp(appDir, root, join(name, 'package.json'));
+  const manifestPath = findUp(appDir, root, join(name, MANIFEST_FILE));
   if (manifestPath === null) return name;
   const installed = installedVersion(manifestPath);
   if ('problem' in installed) return `${name} (package.json okunamadı: ${installed.problem})`;

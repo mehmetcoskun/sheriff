@@ -1,9 +1,8 @@
 import { existsSync, statSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
+import { TSCONFIG_FILE } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
-
-const TSCONFIG_FILE = 'tsconfig.json';
 
 // `references` tells whether the project leans on other projects, which a single `tsc -p` cannot check without their build output.
 export type TsconfigProject = { path: string; references: string[] };

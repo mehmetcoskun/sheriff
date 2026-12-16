@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ObjectExpression, Statement } from 'oxc-parser';
-import { SHERIFF_PACKAGE } from '#src/source/known-names';
+import { DEFAULT_EXPORT, EXPO_PACKAGE, MANIFEST_FILE, PRETTIER_PACKAGE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { parseText } from '#src/source/parse-source';
 import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
@@ -25,8 +25,8 @@ async function settingKind(app: App, source: string): Promise<SettingKind | null
   if (packaged) return packaged;
   const path = resolve(app.dir, source);
   const real = existsSync(path) ? realpathSync(path) : path;
-  const manifest = await readJsonObject(join(dirname(dirname(real)), 'package.json'));
-  const isSheriff = basename(dirname(real)) === 'prettier' && manifest?.['name'] === SHERIFF_PACKAGE;
+  const manifest = await readJsonObject(join(dirname(dirname(real)), MANIFEST_FILE));
+  const isSheriff = basename(dirname(real)) === PRETTIER_PACKAGE && manifest?.['name'] === SHERIFF_PACKAGE;
   return isSheriff ? (SETTING_FILES[basename(real)] ?? null) : null;
 }
 
@@ -50,9 +50,9 @@ function reExported(statement: Statement): PrettierShape | null {
   const [specifier] = statement.specifiers;
   const isDefault =
     specifier?.local.type === 'Identifier' &&
-    specifier.local.name === 'default' &&
+    specifier.local.name === DEFAULT_EXPORT &&
     specifier.exported.type === 'Identifier' &&
-    specifier.exported.name === 'default';
+    specifier.exported.name === DEFAULT_EXPORT;
   return isDefault ? { setting: statement.source.value, keys: new Map() } : null;
 }
 
@@ -79,7 +79,7 @@ function shapeOf(body: Statement[]): PrettierShape | null {
 
 async function otherConfigFindings(app: App): Promise<Finding[]> {
   const others = readdirSync(app.dir).filter((name) => OTHER_CONFIG.test(name) && name !== PRETTIER_CONFIG);
-  const manifest = await readJsonObject(join(app.dir, 'package.json'));
+  const manifest = await readJsonObject(join(app.dir, MANIFEST_FILE));
   const fromManifest = manifest?.['prettier'] === undefined ? [] : ['package.json#prettier'];
   return [...others, ...fromManifest].map((name) => ({ file: name, text: `başka prettier ayarı olmamalı: ${name}` }));
 }
@@ -92,7 +92,7 @@ async function shapeFindings(app: App, shape: PrettierShape | null): Promise<Fin
   const extraKeys = [...shape.keys.keys()].filter((key) => !ALLOWED_KEYS.has(key));
   if (extraKeys.length > 0) findings.push({ file: PRETTIER_CONFIG, text: `izin verilmeyen prettier ayarı: ${extraKeys.join(', ')}` });
   const isTailwindExpo = kind === 'tailwind' && shape.keys.get('tailwindConfig') === EXPO_TAILWIND_CONFIG;
-  if (app.dependencies.includes('expo') && !isTailwindExpo) {
+  if (app.dependencies.includes(EXPO_PACKAGE) && !isTailwindExpo) {
     findings.push({ file: PRETTIER_CONFIG, text: `Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: '${EXPO_TAILWIND_CONFIG}' olmalı` });
   }
   return findings;

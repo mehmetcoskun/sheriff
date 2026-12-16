@@ -1,4 +1,10 @@
-export type AstNode = { type: string; start: number; end: number };
+import type { Node } from 'oxc-parser';
+
+// The kinds oxc gives a node and the fields any of them carries: a type or field name written in a check is held to these, so it names, not repeats.
+type NodeType = Node['type'];
+type FieldsOf<Each> = Each extends unknown ? keyof Each : never;
+export type FieldName = FieldsOf<Node>;
+export type AstNode = { type: NodeType; start: number; end: number };
 
 export function isNode(value: unknown): value is AstNode {
   return (
@@ -26,7 +32,7 @@ export function walk(root: AstNode, visit: (node: AstNode, ancestors: AstNode[])
 }
 
 // The value a property holds, read from a node the walker passed without narrowing its type.
-export function field(node: AstNode, key: string): unknown {
+export function field(node: AstNode, key: FieldName): unknown {
   // Read directly: building every entry of a node for one key was most of what reading the tree cost.
   const value: unknown = Object.hasOwn(node, key) ? Reflect.get(node, key) : undefined;
   return value;

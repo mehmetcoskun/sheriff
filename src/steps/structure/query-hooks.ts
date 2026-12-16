@@ -2,7 +2,7 @@ import { basename } from 'node:path';
 import { FUNCTIONS } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const QUERY_PACKAGE = /^@tanstack\/[\w-]*query$/;
@@ -14,9 +14,9 @@ type QueryKind = 'namespace' | 'api';
 
 // A chain of copies longer than this is not code anyone writes; the bound only guards against `const a = b, b = a`.
 const MAX_COPIES = 16;
-const WRAPPED: Record<string, string> = { ParenthesizedExpression: 'expression', TSAsExpression: 'expression', TSNonNullExpression: 'expression' };
+const WRAPPED: Record<string, FieldName> = { ParenthesizedExpression: 'expression', TSAsExpression: 'expression', TSNonNullExpression: 'expression' };
 const SPECIFIERS = new Set(['ImportSpecifier', 'ImportDefaultSpecifier', 'ImportNamespaceSpecifier', 'ExportSpecifier']);
-const NOT_REFERENCES: Record<string, string> = { MemberExpression: 'property', Property: 'key' };
+const NOT_REFERENCES: Record<string, FieldName> = { MemberExpression: 'property', Property: 'key' };
 
 function isQueryApi(name: string): boolean {
   return QUERY_APIS.has(name) || PREFETCH_API.test(name);

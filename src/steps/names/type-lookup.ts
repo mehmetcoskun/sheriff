@@ -16,6 +16,9 @@ export type Answer = TypeQuery & { type?: string | null; targets?: Target[]; sou
 // Files no tsconfig project holds cannot be judged; they are named instead of silently dropped.
 export type Lookup = { answers: Answer[]; problem: string | null; unchecked: string[]; unmatched: TypeQuery[] };
 
+// Why a step that asks the checker does not apply.
+export const NO_TYPESCRIPT_PROJECT = 'TypeScript projesi yok';
+export const NO_TYPESCRIPT = 'typescript kurulu değil';
 // A failing checker prints its stack last; the head of a long output says nothing about why.
 const PROBLEM_LINES = 5;
 const WORKER = fileURLToPath(new URL('type-names-worker.mjs', import.meta.url));

@@ -1,4 +1,4 @@
-import { DECLARATION_FILE } from '#src/source/known-names';
+import { CONST_KIND, DECLARATION_FILE } from '#src/source/known-names';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 import type { CodeFile, CodeIndex } from '#src/steps/i18n/code-index';
@@ -23,7 +23,7 @@ function moduleDeclarations(file: CodeFile): { declaration: AstNode; isExported:
   return children(file.source.program, 'body').flatMap((statement) => {
     const isExported = statement.type === 'ExportNamedDeclaration';
     const declaration = isExported ? field(statement, 'declaration') : statement;
-    return isNode(declaration) && declaration.type === 'VariableDeclaration' && field(declaration, 'kind') === 'const' ? [{ declaration, isExported }] : [];
+    return isNode(declaration) && declaration.type === 'VariableDeclaration' && field(declaration, 'kind') === CONST_KIND ? [{ declaration, isExported }] : [];
   });
 }
 

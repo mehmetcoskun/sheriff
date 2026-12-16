@@ -27,3 +27,19 @@ export const UNDEFINED = 'undefined';
 export const MAX_ALIASES = 8;
 // Among a node's ancestors: the node holding its parent, as an object holds a property or an opening element an attribute.
 export const GRANDPARENT = -2;
+// Files every app or repository is read through.
+export const MANIFEST_FILE = 'package.json';
+export const TSCONFIG_FILE = 'tsconfig.json';
+export const PROJECT_CONFIG_FILE = 'sheriff.json';
+export const NODE_MODULES = 'node_modules';
+// Commands sheriff runs.
+export const GIT = 'git';
+export const BUN = 'bun';
+export const TSC = 'tsc';
+export const TYPESCRIPT_PACKAGE = 'typescript';
+export const EXPO_PACKAGE = 'expo';
+export const PRETTIER_PACKAGE = 'prettier';
+// A `const` declaration's kind, as oxc writes it.
+export const CONST_KIND = 'const';
+// Why a step that needs source folders does not apply.
+export const NO_SOURCE_DIRS = 'kaynak klasörü yok';

@@ -1,4 +1,5 @@
 import { matchesGlob } from 'node:path';
+import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { gitFiles } from '#src/source/project-files';
 import type { App, Finding } from '#src/types';
 import { ROOT_FOLDER } from './app-folders';
@@ -22,5 +23,5 @@ export async function unmatchedIgnores(apps: AppFolder[], patterns: string[]): P
   const files = await Promise.all(apps.map(async ({ folder, app }) => ({ folder, paths: await gitFiles(app.dir) })));
   return patterns
     .filter((pattern) => !files.some(({ folder, paths }) => paths.some((path) => matchesGlob(path, forApp(folder, pattern)))))
-    .map((pattern) => ({ file: 'sheriff.json', text: `ignore deseni hiçbir dosyaya uymuyor: ${pattern} (uygulama klasörüne ya da köke göre yazılır)` }));
+    .map((pattern) => ({ file: PROJECT_CONFIG_FILE, text: `ignore deseni hiçbir dosyaya uymuyor: ${pattern} (uygulama klasörüne ya da köke göre yazılır)` }));
 }

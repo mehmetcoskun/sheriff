@@ -1,4 +1,5 @@
 import { detectRouter, type Router } from '#src/apps/router';
+import { NO_SOURCE_DIRS, PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { parseSource, type ParsedSource } from '#src/source/parse-source';
 import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
@@ -50,10 +51,9 @@ export const structureStep: Step = {
     'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve sabit, yerel derleme klasörü',
   run: async (app) => {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
-    const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
+    const notes = ignored.length > 0 ? [{ file: PROJECT_CONFIG_FILE, text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
     // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
-    if (files.length === 0)
-      return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || 'kaynak klasörü yok'})` }], notes };
+    if (files.length === 0) return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }], notes };
     const sources = await Promise.all(files.map((path) => parseSource(app, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = { translators: translatorTypes(sources), router: await detectRouter(app.dir, app.dependencies), resolve: moduleResolver(app.dir) };

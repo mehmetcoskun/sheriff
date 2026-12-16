@@ -1,4 +1,4 @@
-import { MAX_ALIASES, REQUIRE } from '#src/source/known-names';
+import { CONST_KIND, MAX_ALIASES, REQUIRE } from '#src/source/known-names';
 import { parseSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { sourceFiles } from '#src/source/source-files';
@@ -19,7 +19,7 @@ function importOf(expression: unknown, ancestors: AstNode[], depth: number): Ast
   if (!binding) return null;
   const source = binding.statement.type === 'ImportDeclaration' ? field(binding.statement, 'source') : null;
   if (isNode(source)) return field(source, 'value') === GRAPHQL_PACKAGE ? binding.declaration : null;
-  const isConst = binding.declaration.type === 'VariableDeclarator' && field(binding.statement, 'kind') === 'const';
+  const isConst = binding.declaration.type === 'VariableDeclarator' && field(binding.statement, 'kind') === CONST_KIND;
   return isConst ? constOf(binding.declaration, nameOf(expression) ?? '', binding.scopes, depth + 1) : null;
 }
 

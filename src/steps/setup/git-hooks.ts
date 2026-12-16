@@ -1,8 +1,11 @@
 import { existsSync, statSync } from 'node:fs';
 import { join, relative, resolve } from 'node:path';
+import { GIT } from '#src/source/known-names';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding } from '#src/types';
+
+const GIT_CONFIG = 'config';
 
 const HOOKS_DIR = '.githooks';
 const EXECUTE_BITS = 0o111;
@@ -106,7 +109,7 @@ async function hookFindings(root: string, hook: Hook, e2eDirs: string[]): Promis
 }
 
 async function hooksPathFindings(root: string): Promise<Finding[]> {
-  const { stdout } = await runCommand(['git', 'config', '--get', 'core.hooksPath'], root);
+  const { stdout } = await runCommand([GIT, GIT_CONFIG, '--get', 'core.hooksPath'], root);
   const value = stdout.trim();
   if (value !== '' && resolve(root, value) === resolve(root, HOOKS_DIR)) return [];
   return [{ file: '.git/config', text: `core.hooksPath ${HOOKS_DIR} olmalı (git config core.hooksPath ${HOOKS_DIR})` }];

@@ -2,10 +2,14 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { BUN, MANIFEST_FILE } from '#src/source/known-names';
 import { isRecord, parseFileChecked, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { Finding } from '#src/types';
+
+// Exports of entry files count too: an app's own entry is not a library's public surface.
+const ENTRY_EXPORTS_FLAG = '--include-entry-exports';
 
 const JSON_CONFIGS = ['knip.json', 'knip.jsonc', '.knip.json', '.knip.jsonc'];
 const CODE_CONFIGS = ['knip.ts', 'knip.config.ts', 'knip.js', 'knip.config.js', 'knip.mts', 'knip.mjs'];
@@ -71,7 +75,7 @@ function disablingFindings(config: Config, file: string, isCode: boolean): Findi
 }
 
 async function codeConfig(appDir: string, file: string): Promise<Own> {
-  const { code, stdout, output } = await runCommand(['bun', '-e', EVALUATE, pathToFileURL(join(appDir, file)).href], appDir);
+  const { code, stdout, output } = await runCommand([BUN, '-e', EVALUATE, pathToFileURL(join(appDir, file)).href], appDir);
   const { value, error } = parseJsoncChecked(stdout.trim());
   // The runtime's own error line says why, ahead of the source excerpt it prints.
   const reason = output.split('\n').find((line) => ERROR_LINE.test(line)) ?? output.trim().split('\n')[0] ?? '';
@@ -86,7 +90,7 @@ async function ownConfig(appDir: string, manifest: JsonValue): Promise<Own> {
     return config ? { config, file, isCode: false } : { problem: { file, text: 'knip ayarı ayrıştırılamıyor' } };
   }
   const inManifest = isRecord(manifest) ? manifest['knip'] : undefined;
-  if (isRecord(inManifest)) return { config: inManifest, file: 'package.json', isCode: false };
+  if (isRecord(inManifest)) return { config: inManifest, file: MANIFEST_FILE, isCode: false };
   const code = CODE_CONFIGS.find((name) => existsSync(join(appDir, name)));
   return code ? codeConfig(appDir, code) : null;
 }
@@ -107,13 +111,13 @@ function exceptionNotes(own: Own): Finding[] {
 export async function knipSetup(appDir: string, manifest: JsonValue, scratch: string): Promise<KnipSetup> {
   const defaults = (await readObject(DEFAULT_CONFIG)) ?? {};
   const own = await ownConfig(appDir, manifest);
-  if (own !== null && 'problem' in own) return { args: ['--include-entry-exports'], findings: [own.problem], notes: [] };
+  if (own !== null && 'problem' in own) return { args: [ENTRY_EXPORTS_FLAG], findings: [own.problem], notes: [] };
   const findings = own ? disablingFindings(own.config, own.file, own.isCode) : [];
   const notes = exceptionNotes(own);
   // A setting written as code runs as written, since its RegExps and functions do not survive a copy; sheriff's ignores apply to its results.
   if (own?.isCode) {
     const note = { file: own.file, text: 'knip ayarı kod biçiminde; sheriff varsayılanları eklenmeden kendi hâliyle çalıştı' };
-    return { args: ['--include-entry-exports'], findings, notes: [note, ...notes] };
+    return { args: [ENTRY_EXPORTS_FLAG], findings, notes: [note, ...notes] };
   }
   const path = join(scratch, 'knip.json');
   await writeFile(path, JSON.stringify(merged(own?.config ?? {}, defaults)));

@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { isRecord, parseFileChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
 
-const CONFIG_FILE = 'sheriff.json';
 const KNOWN_KEYS = new Set(['$schema', 'apps', 'ignore', 'externalNames']);
 const LIST_KEYS = ['apps', 'ignore', 'externalNames'];
 
@@ -19,7 +19,7 @@ function isStringList(value: JsonValue | undefined): value is string[] {
 }
 
 function problem(text: string): Finding {
-  return { file: CONFIG_FILE, text };
+  return { file: PROJECT_CONFIG_FILE, text };
 }
 
 function shapeProblems(config: Record<string, JsonValue>): Finding[] {
@@ -30,7 +30,7 @@ function shapeProblems(config: Record<string, JsonValue>): Finding[] {
 
 // A typo in sheriff.json would otherwise quietly fall back to defaults and check less than intended.
 export async function readProjectConfig(root: string): Promise<ProjectConfig> {
-  const path = join(root, CONFIG_FILE);
+  const path = join(root, PROJECT_CONFIG_FILE);
   if (!existsSync(path)) return { apps: null, ignore: [], externalNames: [], problems: [] };
   const { value, error } = parseFileChecked(path, await readText(path));
   if (error !== null || !isRecord(value)) return { apps: null, ignore: [], externalNames: [], problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
