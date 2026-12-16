@@ -209,8 +209,17 @@ describe('configStep old tools', () => {
       'jscpd uygulamaya kurulmaz; kopya kodu sheriff kendisi arar',
       'prettier-plugin-tailwindcss uygulamaya kurulmaz; sheriff kendisi getirir',
     ]);
-    const plain = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, { dependencies: ['prettier', 'jscpd-badge'] });
+    const plain = await sheriffApp(
+      { 'package.json': JSON.stringify({ name: 'shop' }) },
+      { dependencies: ['prettier', 'jscpd-badge', 'my-prettier-plugin-notes'] },
+    );
     expect((await run(plain)).texts).toEqual([]);
+  });
+
+  it('knows a Prettier plugin by every way it is published (review 11)', async () => {
+    const plugins = ['@prettier/plugin-xml', '@trivago/prettier-plugin-sort-imports', '@company/prettier-plugin', 'prettier-plugin-organize-imports'];
+    const shop = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, { dependencies: plugins });
+    expect((await run(shop)).texts).toEqual(plugins.map((name) => `${name} uygulamaya kurulmaz; sheriff kendisi getirir`));
   });
 
   it('fails eslint packages and scripts, and a jest-expo preset that is only a comment', async () => {

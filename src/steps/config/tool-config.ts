@@ -13,7 +13,8 @@ const SHERIFF_TOOLS = new Map([
   ['jscpd', 'kopya kodu sheriff kendisi arar'],
 ]);
 const PRETTIER_REASON = 'sheriff kendisi getirir';
-const PRETTIER_PLUGIN = /(^|\/)prettier-plugin-/;
+// Every way a Prettier plugin is published: `prettier-plugin-x`, `@scope/prettier-plugin-x` (or a bare `@scope/prettier-plugin`) and Prettier's own `@prettier/plugin-x`.
+const PRETTIER_PLUGIN = /^(@[^/]+\/)?prettier-plugin(-|$)|^@prettier\/plugin-/;
 const ESLINT_CONFIG = /^(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.\w+)?)$/;
 const OLD_LINT_COMMAND = /\b(expo lint|eslint)\b/;
 const ESLINT_PACKAGE = /^(eslint|typescript-eslint)$|^eslint-(config|plugin)-|^@eslint\/|^@typescript-eslint\/|\/eslint-(config|plugin)(-|$)/;
