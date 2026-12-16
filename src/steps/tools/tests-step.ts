@@ -5,8 +5,8 @@ import { join } from 'node:path';
 import { appBin } from '#src/source/app-bin';
 import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
-import type { App, Finding, Step } from '#src/types';
-import { readTestReport } from './test-report';
+import type { App, Finding, Step, StepOutcome } from '#src/types';
+import { readTestReport, type TestReport } from './test-report';
 import { tail } from './tool-output';
 
 // What to run with, and whether the files sheriff.json leaves out could be kept out of the run.
@@ -56,8 +56,14 @@ function runnerOf(app: App): Runner | null {
   return name ? (RUNNERS[name] ?? null) : null;
 }
 
+// R2.19: the report shows how many tests ran, so a step that passes on a handful of tests reads as such.
+function countNote({ passed, failed, skipped }: TestReport['counts'], files: number): Finding {
+  const skippedText = skipped > 0 ? `, ${String(skipped)} atlandı` : '';
+  return { file: '', text: `${String(passed + failed)} test çalıştı (${String(files)} dosya): ${String(passed)} geçti, ${String(failed)} kaldı${skippedText}` };
+}
+
 // A test file the runner's own include pattern leaves out would otherwise pass without ever running.
-async function runTests(app: App, bin: string, runner: Runner, tests: string[]): Promise<Finding[]> {
+async function runTests(app: App, bin: string, runner: Runner, tests: string[]): Promise<StepOutcome> {
   const ignored = (await userIgnoredFiles(app)).filter(isUnitTestFile);
   const scratch = await mkdtemp(join(tmpdir(), 'sheriff-tests-'));
   try {
@@ -76,7 +82,7 @@ async function runTests(app: App, bin: string, runner: Runner, tests: string[]):
     const unexcluded = command.isExcluding
       ? []
       : ignored.map((file) => ({ file, text: 'ignore ile dışlanan test dosyası bu koşucu sürümünde dışlanamadı (--exclude yok); yine çalıştı' }));
-    return [...failures, ...notRun, ...skipped, ...unexcluded];
+    return { findings: [...failures, ...notRun, ...skipped, ...unexcluded], notes: [countNote(report.counts, report.ran.length)] };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
