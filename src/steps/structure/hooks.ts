@@ -1,8 +1,9 @@
 import { basename, extname } from 'node:path';
 import type { Declaration, ModuleExportName, Statement } from 'oxc-parser';
+import { kebab } from '#src/source/kebab';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
-import { exportedComponents, kebab } from './components';
+import { exportedComponents, isComponentFile } from './components';
 
 const HOOK_NAME = /^use[A-Z]/;
 const HOOK_EXTENSIONS = new Set(['.ts', '.tsx', '.mts', '.cts', '.js', '.jsx', '.mjs', '.cjs']);
@@ -49,7 +50,7 @@ export function hookFindings(source: ParsedSource): Finding[] {
   if (hooks.length > 1) return [{ file: source.path, text: `bir dosyada birden çok dışa açık hook: ${hooks.join(', ')}` }];
   const [hook] = hooks;
   if (!hook) return [];
-  const components = source.path.endsWith('.tsx') ? exportedComponents(source) : [];
+  const components = isComponentFile(source.path) ? exportedComponents(source) : [];
   if (components.length > 0) return [{ file: source.path, text: `bileşen ve hook aynı dosyadan dışa açılmaz: ${[...components, hook].join(', ')}` }];
   const extension = extname(source.path);
   const expected = `${kebab(hook)}${HOOK_EXTENSIONS.has(extension) ? extension : '.ts'}`;

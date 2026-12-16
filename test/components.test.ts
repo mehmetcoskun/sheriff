@@ -32,4 +32,35 @@ describe('componentFindings', () => {
     const source = parse('src/schema.tsx', ['export const Schema = z.object({});', 'export const Limits = { max: 3 };']);
     expect(componentFindings(source)).toEqual([]);
   });
+
+  it('counts memo and forwardRef defaults, component classes and an anonymous default beside a named component', () => {
+    const texts = (path: string, lines: string[]): string[] => componentFindings(parse(path, lines)).map((finding) => finding.text);
+    expect(texts('src/user-card.tsx', ['function UserCard() { return <div />; }', 'export default memo(UserCard);'])).toEqual([]);
+    expect(texts('src/card.tsx', ['export default memo(forwardRef(function UserCard() { return <div />; }));'])).toEqual([
+      'UserCard bileşeni user-card.tsx dosyasında durmalı',
+    ]);
+    expect(texts('src/card.jsx', ['export class UserCard extends React.Component { render() { return <div />; } }'])).toEqual([
+      'UserCard bileşeni user-card.jsx dosyasında durmalı',
+    ]);
+    expect(texts('src/user-card.tsx', ['export const UserCard = () => <div />;', 'export default () => <span />;'])).toEqual([
+      'bir dosyada birden çok dışa açık bileşen: UserCard, adsız default bileşen',
+    ]);
+  });
+
+  it('passes an anonymous default alone, a plain class and a default function without JSX', () => {
+    const texts = (path: string, lines: string[]): string[] => componentFindings(parse(path, lines)).map((finding) => finding.text);
+    expect(texts('src/page.tsx', ['export default forwardRef((props, ref) => <div ref={ref} />);'])).toEqual([]);
+    expect(texts('src/store.tsx', ['export class Store extends Base {}', 'export const View = () => <div />;'])).toEqual([
+      'View bileşeni view.tsx dosyasında durmalı',
+    ]);
+    expect(texts('src/user-card.tsx', ['export const UserCard = () => <div />;', 'export default function () { return 1; }'])).toEqual([]);
+  });
+
+  it('writes acronyms as one word in the file name', () => {
+    expect(componentFindings(parse('src/oauth-button.tsx', ['export function OAuthButton() { return <div />; }']))).toEqual([]);
+    expect(componentFindings(parse('src/xml-panel.tsx', ['export function XMLPanel() { return <div />; }']))).toEqual([]);
+    expect(componentFindings(parse('src/x-m-l-panel.tsx', ['export function XMLPanel() { return <div />; }']))[0]?.text).toBe(
+      'XMLPanel bileşeni xml-panel.tsx dosyasında durmalı',
+    );
+  });
 });
