@@ -38,6 +38,13 @@ describe('discoverApps', () => {
     expect(apps[0]?.ignore).toContain('**/legacy/**');
   });
 
+  it('reads dependencies from all four manifest groups', async () => {
+    const groups = { dependencies: { a: '1' }, devDependencies: { b: '1' }, peerDependencies: { c: '1' }, optionalDependencies: { d: '1' } };
+    const root = await makeProject({ 'web/package.json': JSON.stringify(groups) });
+    const { apps } = await discoverApps(root);
+    expect(apps.find((app) => app.name === 'web')?.dependencies).toEqual(['a', 'b', 'c', 'd']);
+  });
+
   it('skips folders that git ignores', async () => {
     const root = await makeProject({
       'package.json': JSON.stringify({ name: 'root' }),

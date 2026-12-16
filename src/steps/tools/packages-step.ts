@@ -12,6 +12,10 @@ const BUN_LOCK = 'bun.lock';
 const OTHER_LOCKS = ['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb'];
 const LOCKFILE_CHANGED = /lockfile had changes/;
 const LOCKFILE_UNREADABLE = /failed to parse lockfile/;
+// A lockfile that covers the manifest installs without the registry; reaching for it means something is missing.
+const NEEDS_REGISTRY = /failed to resolve|ConnectionRefused|error downloading/i;
+// Nothing listens on the discard port, so the check never goes to the network.
+const UNREACHABLE_REGISTRY = 'http://127.0.0.1:9/';
 const HAND_EDITED = 'package.json elle değişmiş ya da bun.lock güncel değil; paketi bun add / bun remove ile kurun.';
 
 function otherLockFindings(dir: string): Finding[] {
@@ -27,29 +31,32 @@ async function workspaceOf(app: App, root: string): Promise<string | null> {
 }
 
 // Scripts never run during the check; the dry run only compares the manifest with the lockfile.
-export async function dryRun(dir: string): Promise<Finding[]> {
-  const { code, output } = await runCommand(['bun', 'install', '--frozen-lockfile', '--dry-run', '--ignore-scripts'], dir);
+async function dryRun(dir: string): Promise<Finding[]> {
+  const argv = ['bun', 'install', '--frozen-lockfile', '--dry-run', '--ignore-scripts', `--registry=${UNREACHABLE_REGISTRY}`];
+  const { code, output } = await runCommand(argv, dir);
   // A lockfile bun cannot parse also makes it say the lockfile changed; the parse error is the real cause.
   if (LOCKFILE_UNREADABLE.test(output)) return tail(output);
-  if (LOCKFILE_CHANGED.test(output)) return [{ file: 'package.json', text: HAND_EDITED }];
+  if (LOCKFILE_CHANGED.test(output) || NEEDS_REGISTRY.test(output)) return [{ file: 'package.json', text: HAND_EDITED }];
   return code === 0 ? [] : tail(output);
 }
 
-async function standaloneFindings(app: App): Promise<Finding[]> {
-  const lockFile = join(app.dir, BUN_LOCK);
-  if (!existsSync(lockFile)) return app.dependencies.length > 0 ? [{ file: BUN_LOCK, text: 'bun.lock yok; paketler bun add ile kurulmalı' }] : [];
-  const installed = await dryRun(app.dir);
-  return installed.length > 0 ? installed : lockDifferences(lockFile, app.dir, '');
+// The offline comparison names the edited dependency; the dry run then catches what it cannot see, like a broken lockfile.
+export async function lockFindings(dir: string, needsLock: boolean): Promise<Finding[]> {
+  const others = otherLockFindings(dir);
+  const lockFile = join(dir, BUN_LOCK);
+  if (!existsSync(lockFile)) return needsLock ? [...others, { file: BUN_LOCK, text: 'bun.lock yok; paketler bun add ile kurulmalı' }] : others;
+  const differences = await lockDifferences(lockFile, dir, '').catch(() => []);
+  return [...others, ...(differences.length > 0 ? differences : await dryRun(dir))];
 }
 
 export const packagesStep: Step = {
   key: 'packages',
   title: 'Paketler bun add ile kurulmuş (package.json ve bun.lock uyumlu)',
   run: async (app, root) => {
-    const others = otherLockFindings(app.dir);
     const workspace = await workspaceOf(app, root);
-    if (workspace === null) return [...others, ...(await standaloneFindings(app))];
+    if (workspace === null) return lockFindings(app.dir, app.dependencies.length > 0);
     const rootLock = join(root, BUN_LOCK);
+    const others = otherLockFindings(app.dir);
     if (!existsSync(rootLock)) return [...others, { file: BUN_LOCK, text: 'kökte bun.lock yok; workspace paketleri bun add ile kurulmalı' }];
     return [...others, ...(await lockDifferences(rootLock, app.dir, workspace))];
   },

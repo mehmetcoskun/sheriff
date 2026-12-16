@@ -104,8 +104,13 @@ describe('setupStep', () => {
       'package.json: yalnız name/private/type/workspaces, check betiği ve sheriff olabilir; fazladan: version',
       'package.json: kökte check dışında betik olmaz: dev',
       'package.json: kök bağımlılığı yalnız sheriff olabilir: react',
-      'package.json: package.json elle değişmiş ya da bun.lock güncel değil; paketi bun add / bun remove ile kurun.',
+      'package.json: bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): dependencies.react',
     ]);
+  });
+
+  it('fails another lockfile at a root that is not an app', async () => {
+    const root = await wiredRoot({ 'yarn.lock': '' });
+    expect(await run(root, [])).toEqual(['yarn.lock: yalnız bun.lock kullanılır; yarn.lock kaldırılmalı']);
   });
 
   it('leaves the manifest of a root that is itself an app to the app steps', async () => {

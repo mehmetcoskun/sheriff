@@ -52,4 +52,29 @@ describe('packagesStep', () => {
     const dir = await makeProject({ 'package.json': JSON.stringify({ name: 'x', dependencies: { a: '1' } }), 'bun.lock': '{ broken' });
     expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([{ file: '', text: expect.stringMatching(/^araç hatası: /) }]);
   });
+
+  it('names a range edited by hand even when the lockfile still satisfies it, without going to the network', async () => {
+    const dir = await makeProject({
+      'a/package.json': LOCAL_PACKAGE('a'),
+      'package.json': JSON.stringify({ name: 'x', optionalDependencies: { a: 'file:./a' } }),
+    });
+    await runCommand(['bun', 'install'], dir);
+    expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([]);
+    await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'x', optionalDependencies: { a: 'file:./a/' } }));
+    expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([
+      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): optionalDependencies.a' },
+    ]);
+  });
+
+  it('treats a workspace pattern written with ./ like the same pattern without it', async () => {
+    const root = await makeProject({
+      'package.json': JSON.stringify({ name: 'root', workspaces: ['./apps/*'] }),
+      'apps/web/package.json': JSON.stringify({ name: 'web' }),
+    });
+    await runCommand(['bun', 'install'], root);
+    await writeFile(join(root, 'apps', 'web', 'package.json'), JSON.stringify({ name: 'web', dependencies: { b: '1' } }));
+    expect(await packagesStep.run(makeApp(join(root, 'apps', 'web'), { dependencies: ['b'] }), root)).toEqual([
+      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): dependencies.b' },
+    ]);
+  });
 });

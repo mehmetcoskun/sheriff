@@ -16,11 +16,14 @@ function hasManifest(root: string, folder: string): boolean {
   return existsSync(join(root, folder, 'package.json'));
 }
 
+const CURRENT_DIR_PREFIX = /^\.\//;
+
 export function workspacePatterns(manifest: JsonValue): string[] | null {
   if (!isRecord(manifest)) return null;
   const workspaces = manifest['workspaces'];
   const list = isRecord(workspaces) ? workspaces['packages'] : workspaces;
-  return Array.isArray(list) ? list.filter((item) => typeof item === 'string') : null;
+  // Bun accepts ./apps/* as well as apps/*; paths are compared without the prefix.
+  return Array.isArray(list) ? list.filter((item) => typeof item === 'string').map((item) => item.replace(CURRENT_DIR_PREFIX, '')) : null;
 }
 
 async function expand(root: string, patterns: string[]): Promise<string[]> {

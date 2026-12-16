@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative } from 'node:path';
+import { DEPENDENCY_GROUPS } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
@@ -11,7 +12,6 @@ const SOURCE_DIRS = ['src', 'test'];
 // Expo Router keeps its screens in a root app/ folder, which is source like src/.
 const EXPO_ROUTER_DIR = 'app';
 const LOCALES_FOLDER = 'locales';
-const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'peerDependencies'];
 const REPO_ID = 'repo';
 
 export type Discovery = { apps: App[]; problems: Finding[] };

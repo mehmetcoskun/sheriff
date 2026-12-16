@@ -1,9 +1,8 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
 import { readConfigObject } from '#src/steps/config/read-json';
-import { dryRun } from '#src/steps/tools/packages-step';
+import { lockFindings } from '#src/steps/tools/packages-step';
 import type { Finding } from '#src/types';
 
 const ROOT_MANIFEST = 'package.json';
@@ -36,7 +35,5 @@ function shapeFindings(manifest: Record<string, JsonValue>): Finding[] {
 export async function rootManifestFindings(root: string): Promise<Finding[]> {
   const manifest = await readConfigObject(join(root, ROOT_MANIFEST));
   if (typeof manifest === 'string') return [{ file: ROOT_MANIFEST, text: `kök package.json ${manifest} (check betiği ve sheriff devDependency olmalı)` }];
-  if (!existsSync(join(root, 'bun.lock')))
-    return [...shapeFindings(manifest), { file: 'bun.lock', text: 'kökte bun.lock yok; sheriff bun add -d ile kurulmalı' }];
-  return [...shapeFindings(manifest), ...(await dryRun(root))];
+  return [...shapeFindings(manifest), ...(await lockFindings(root, true))];
 }
