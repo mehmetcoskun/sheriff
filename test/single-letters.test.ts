@@ -110,6 +110,19 @@ describe('singleLetterFindings translator and declarations', () => {
     expect(namesOf(lines)).toEqual(['f', 'C', 'D', 'T', 'I', 'E', 'g', 'h']);
   });
 
+  it('follows aliases of translator aliases across files, and stops at a cycle', () => {
+    const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;', 'export type Other = Translate;']);
+    const user = parse('src/features/audit.ts', [
+      "import type { Other } from '../i18n/translate';",
+      'type Mine = Other;',
+      'type Loop = Back;',
+      'type Back = Loop;',
+      'export const one = (t: Mine) => t;',
+      'export const two = (t: Loop) => t;',
+    ]);
+    expect(singleLetterFindings(user, translatorTypes([shared, user])).map((finding) => finding.line)).toEqual([6]);
+  });
+
   it('frees only the binding read from the t key of a translation hook', () => {
     const lines = [
       'const { t, ready: r } = useTranslation();',

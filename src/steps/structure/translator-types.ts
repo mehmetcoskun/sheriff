@@ -47,19 +47,34 @@ function importedFrom(source: ParsedSource, name: string): string | null {
   return null;
 }
 
-// Every type alias in the app that has the translator shape, so a `t` typed with one imported from another file is known too.
-export function translatorTypes(sources: ParsedSource[]): TranslatorTypes {
+// A name used in a file is a translator type when it is TFunction, or a local or relatively imported alias already known to be one.
+function namesTranslator(source: ParsedSource, name: string, known: Set<string>): boolean {
+  if (name === TRANSLATION_TYPE || known.has(moduleKey(source.path, name))) return true;
+  const imported = importedFrom(source, name);
+  return imported !== null && known.has(imported);
+}
+
+// Aliases of aliases (`type Other = Translate`) are followed until nothing new is learned, so a cycle simply stops.
+function knownTranslators(sources: ParsedSource[]): Set<string> {
   const known = new Set<string>();
-  for (const source of sources) {
-    for (const [name, type] of typeAliases(source.program.body)) if (isTranslatorShape(type)) known.add(moduleKey(source.path, name));
+  const aliases = sources.flatMap((source) => [...typeAliases(source.program.body)].map(([name, type]) => ({ source, name, type })));
+  for (let size = -1; size !== known.size;) {
+    size = known.size;
+    for (const { source, name, type } of aliases) {
+      const referenced = referencedName(type);
+      if (isTranslatorShape(type) || (referenced !== null && namesTranslator(source, referenced, known))) known.add(moduleKey(source.path, name));
+    }
   }
+  return known;
+}
+
+// Every type alias in the app that names a translator, so a `t` typed with one imported from another file is known too.
+export function translatorTypes(sources: ParsedSource[]): TranslatorTypes {
+  const known = knownTranslators(sources);
   return (source, type) => {
     if (!type) return false;
     if (isTranslatorShape(type)) return true;
     const name = referencedName(type);
-    if (name === null) return false;
-    if (name === TRANSLATION_TYPE || known.has(moduleKey(source.path, name))) return true;
-    const imported = importedFrom(source, name);
-    return imported !== null && known.has(imported);
+    return name !== null && namesTranslator(source, name, known);
   };
 }
