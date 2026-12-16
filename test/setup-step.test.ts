@@ -125,11 +125,19 @@ describe('setupStep pre-push and root', () => {
     await writeFile(join(root, 'package.json'), JSON.stringify(manifest));
     expect(await run(root, [])).toEqual([
       '.git/config: core.hooksPath .githooks olmalı (git config core.hooksPath .githooks)',
-      'package.json: yalnız name/private/type/workspaces, check betiği ve sheriff olabilir; fazladan: version',
       'package.json: kökte check dışında betik olmaz: dev',
       'package.json: kök bağımlılığı yalnız sheriff olabilir: react',
       'package.json: bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): dependencies.react',
     ]);
+  });
+
+  it('leaves metadata free at the root and holds every dependency field to sheriff alone (R11.1)', async () => {
+    const root = await wiredRoot();
+    const metadata = { version: '1.0.0', description: 'mağaza', license: 'UNLICENSED', packageManager: 'bun@1.3.0', engines: { bun: '>=1.3' } };
+    await writeFile(join(root, 'package.json'), JSON.stringify({ ...JSON.parse(ROOT_MANIFEST), ...metadata }));
+    expect(await run(root, [])).toEqual([]);
+    await writeFile(join(root, 'package.json'), JSON.stringify({ ...JSON.parse(ROOT_MANIFEST), peerDependencies: { react: '19' } }));
+    expect(await run(root, [])).toContain('package.json: kök bağımlılığı yalnız sheriff olabilir: react');
   });
 
   it('fails another lockfile at a root that is not an app', async () => {

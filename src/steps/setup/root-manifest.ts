@@ -6,7 +6,8 @@ import { lockFindings } from '#src/steps/tools/packages-step';
 import type { Finding } from '#src/types';
 
 const ROOT_MANIFEST = 'package.json';
-const FREE_KEYS = new Set(['name', 'private', 'type', 'workspaces', 'scripts', 'devDependencies', 'dependencies']);
+// R11.1: only what runs and what is installed is held to sheriff; metadata (name, version, license, engines…) is free.
+const DEPENDENCY_FIELDS = ['dependencies', 'optionalDependencies', 'peerDependencies'];
 const CHECK_SCRIPT = 'check';
 // The script itself is the command; anything around it (echo, || true) would let a red check pass.
 const SHERIFF_CALL = /^(bunx\s+)?sheriff(\s+--?[\w-]+)*$/;
@@ -17,8 +18,6 @@ function keysOf(value: JsonValue | undefined): string[] {
 
 function shapeFindings(manifest: Record<string, JsonValue>): Finding[] {
   const problems: string[] = [];
-  const extraKeys = Object.keys(manifest).filter((key) => !FREE_KEYS.has(key));
-  if (extraKeys.length > 0) problems.push(`yalnız name/private/type/workspaces, check betiği ve sheriff olabilir; fazladan: ${extraKeys.join(', ')}`);
   const scripts = isRecord(manifest['scripts']) ? manifest['scripts'] : {};
   const check = scripts[CHECK_SCRIPT];
   if (typeof check !== 'string' || !SHERIFF_CALL.test(check.trim())) problems.push('check betiği yalnız sheriff olmalı ("check": "sheriff")');
@@ -26,7 +25,7 @@ function shapeFindings(manifest: Record<string, JsonValue>): Finding[] {
   if (otherScripts.length > 0) problems.push(`kökte check dışında betik olmaz: ${otherScripts.join(', ')}`);
   const devDependencies = keysOf(manifest['devDependencies']);
   if (!devDependencies.includes(SHERIFF_PACKAGE)) problems.push('devDependencies sheriff içermeli');
-  const others = [...devDependencies.filter((name) => name !== SHERIFF_PACKAGE), ...keysOf(manifest['dependencies'])];
+  const others = [...devDependencies.filter((name) => name !== SHERIFF_PACKAGE), ...DEPENDENCY_FIELDS.flatMap((field) => keysOf(manifest[field]))];
   if (others.length > 0) problems.push(`kök bağımlılığı yalnız sheriff olabilir: ${others.join(', ')}`);
   return problems.map((text) => ({ file: ROOT_MANIFEST, text }));
 }

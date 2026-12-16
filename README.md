@@ -75,7 +75,7 @@ Depo için:
   - `core.hooksPath` `.githooks`'u gösterir. `pre-commit` ve `commit-msg` kancaları var ve çalıştırılabilir; `test:e2e` betiği olan bir uygulama varsa `pre-push` da.
   - Kanca gövdesi çıkış kodunu yutmaz: tek komut son satırdır ya da ilk satır `set -e`'dir; `exec` yalnız son satırda; `cd` yalnız depo köküne.
   - `pre-push`, `test:e2e` betiği olan her uygulamayı çalıştırır.
-  - Kök `package.json` yalnız `check` betiği ve `sheriff` devDependency'si taşır; kökün kendisi bir uygulamaysa bu şart aranmaz.
+  - Kök `package.json`'da betik yalnız `check`, bağımlılık (dependencies, devDependencies, optional/peer dahil) yalnız `sheriff`; ad, sürüm, açıklama, lisans, `workspaces`, `packageManager`, `engines` gibi metaveri serbest. Kökün kendisi bir uygulamaysa bu şart aranmaz.
 - `commits`: push edilmemiş commit başlıkları `[FEAT]:`, `[UPDATE]:` ya da `[FIX]:` ile başlar ve İngilizce cümle değildir; mesajda `Co-Authored-By:`, `Claude-Session:` ve "Generated with Claude" satırları yoktur.
 - `privateNotes`: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `roadmap.md` repoda değildir.
 
