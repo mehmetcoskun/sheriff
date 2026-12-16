@@ -4,7 +4,6 @@ import { kebab } from '#src/source/kebab';
 import type { ParsedSource } from '#src/source/parse-source';
 import { walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
-import { isRouteFile } from './naming';
 
 const COMPONENT_WRAPPERS = new Set(['memo', 'forwardRef']);
 const COMPONENT_BASES = new Set(['Component', 'PureComponent']);
@@ -100,12 +99,12 @@ export function exportedComponents(source: ParsedSource): string[] {
 }
 
 // One exported component per file, in the kebab form of its name, so a component is found by its name alone.
-export function componentFindings(source: ParsedSource): Finding[] {
+export function componentFindings(source: ParsedSource, isRoute: boolean): Finding[] {
   if (!isComponentFile(source.path)) return [];
   const names = exportedComponents(source);
   if (names.length > 1) return [{ file: source.path, text: `bir dosyada birden çok dışa açık bileşen: ${names.join(', ')}` }];
   const [name] = names;
-  if (!name || name === ANONYMOUS_COMPONENT || isRouteFile(source.path)) return [];
+  if (!name || name === ANONYMOUS_COMPONENT || isRoute) return [];
   const expected = `${kebab(name)}${extname(source.path)}`;
   return basename(source.path) === expected ? [] : [{ file: source.path, text: `${name} bileşeni ${expected} dosyasında durmalı` }];
 }

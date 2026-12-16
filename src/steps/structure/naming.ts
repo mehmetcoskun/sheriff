@@ -1,44 +1,41 @@
 import { basename, dirname } from 'node:path';
+import type { Router } from '#src/apps/router';
 import type { Finding } from '#src/types';
+import { isRouteName } from './route-names';
 
 const KEBAB_SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// TanStack Router reads meaning from these characters ($param, _layout, __root, a.b nesting).
-const ROUTE_SEGMENT = /^[_$]{0,2}[a-z0-9]*(-[a-z0-9]+)*$/;
-// Expo Router and Next.js read meaning from (group), (a,b) shared groups, [param], [...rest], _layout and +not-found.
-const APP_ROUTE_SEGMENT = /^(\([a-z0-9-]+(,[a-z0-9-]+)*\)|\[(\.\.\.)?[a-z][a-zA-Z0-9]*\]|[_+]?[a-z0-9]+(-[a-z0-9]+)*)$/;
+const SOURCE_EXTENSION = /\.[cm]?[jt]sx?$/;
 const KNOWN_SUFFIXES = /\.(test|e2e-spec|spec|d)$/;
-const ROUTES_FOLDER = 'routes';
-const APP_ROUTES_PREFIX = 'src/app/';
+const TANSTACK_FOLDER = 'routes';
 
-const isAppRouteFile = (path: string): boolean => path.startsWith(APP_ROUTES_PREFIX);
-
-export function isRouteFile(path: string): boolean {
-  return path.split('/').includes(ROUTES_FOLDER) || isAppRouteFile(path);
+// How many leading folders are plain before the router's grammar takes over, or null when the file is not under the router.
+function routeStart(folders: string[], router: Router | null): number | null {
+  if (!router) return null;
+  if (router.root === null) {
+    const index = folders.indexOf(TANSTACK_FOLDER);
+    return index === -1 ? null : index + 1;
+  }
+  const root = router.root.split('/');
+  return root.every((part, index) => folders[index] === part) ? root.length : null;
 }
 
-function folderPattern(path: string, folders: string[], index: number): RegExp {
-  if (folders.slice(0, index).includes(ROUTES_FOLDER)) return ROUTE_SEGMENT;
-  // src/app itself is a plain folder; the segments below it are routes.
-  if (isAppRouteFile(path) && index > 1) return APP_ROUTE_SEGMENT;
-  return KEBAB_SEGMENT;
+export function isRouteFile(path: string, router: Router | null): boolean {
+  return routeStart(dirname(path).split('/'), router) !== null;
 }
 
-function filePattern(path: string): RegExp {
-  if (isAppRouteFile(path)) return APP_ROUTE_SEGMENT;
-  return isRouteFile(path) ? ROUTE_SEGMENT : KEBAB_SEGMENT;
+function fileName(path: string): string {
+  return basename(path).replace(SOURCE_EXTENSION, '').replace(KNOWN_SUFFIXES, '');
 }
 
-export function namingFindings(path: string): Finding[] {
+// Outside the detected router every name is kebab-case; inside it the router's own grammar decides.
+export function namingFindings(path: string, router: Router | null): Finding[] {
   const folders = dirname(path)
     .split('/')
     .filter((folder) => folder !== '.');
-  const badFolder = folders.find((folder, index) => !folderPattern(path, folders, index).test(folder));
+  const start = routeStart(folders, router);
+  const isValid = (name: string, index: number, isFolder: boolean): boolean =>
+    router && start !== null && index >= start ? isRouteName(router.kind, name, isFolder) : name.split('.').every((part) => KEBAB_SEGMENT.test(part));
+  const badFolder = folders.find((folder, index) => !isValid(folder, index, true));
   if (badFolder) return [{ file: path, text: `klasör adı küçük harf ve tireli olmalı: ${badFolder}` }];
-  const name = basename(path)
-    .replace(/\.tsx?$/, '')
-    .replace(KNOWN_SUFFIXES, '');
-  // Only TanStack nests routes with dots; an app router name such as [...rest] is one segment.
-  const fileSegments = isAppRouteFile(path) ? [name] : name.split('.');
-  const segmentPattern = filePattern(path);
-  return fileSegments.every((segment) => segmentPattern.test(segment)) ? [] : [{ file: path, text: 'dosya adı küçük harf ve tireli olmalı' }];
+  return isValid(fileName(path), folders.length, false) ? [] : [{ file: path, text: 'dosya adı küçük harf ve tireli olmalı' }];
 }
