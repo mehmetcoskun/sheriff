@@ -36,6 +36,25 @@ describe('paramFindings', () => {
     expect(paramFindings(source)).toEqual([{ file: 'src/orders.service.ts', line: 5, column: 8, text: TOO_MANY }]);
   });
 
+  it('exempts a Nest class decorated through a namespace import', () => {
+    const lines = [
+      "import * as nest from '@nestjs/common';",
+      '@nest.Injectable()',
+      'export class OrdersService {',
+      '  constructor(a1: string, a2: string, a3: string, a4: string, a5: string) {}',
+      '}',
+    ];
+    expect(paramFindings(parse('src/orders.service.ts', lines))).toEqual([]);
+    const other = [
+      "import * as other from './decorators';",
+      '@other.Injectable()',
+      'export class Plain {',
+      '  constructor(a1: string, a2: string, a3: string, a4: string, a5: string) {}',
+      '}',
+    ];
+    expect(paramFindings(parse('src/plain.ts', other)).map((finding) => finding.line)).toEqual([4]);
+  });
+
   it('does not exempt constructors of plain classes or of classes with a same-named decorator from elsewhere', () => {
     const source = parse('src/a.ts', [
       "import { Injectable } from './fake-nest';",

@@ -14,7 +14,9 @@ function nestNames(source: ParsedSource): Set<string> {
 function decoratorName(decorator: Decorator): string {
   const { expression } = decorator;
   const callee = expression.type === 'CallExpression' ? expression.callee : expression;
-  return callee.type === 'Identifier' ? callee.name : '';
+  if (callee.type === 'Identifier') return callee.name;
+  // `@nest.Injectable()` through `import * as nest from '@nestjs/common'` is named by its namespace.
+  return callee.type === 'MemberExpression' && callee.object.type === 'Identifier' ? callee.object.name : '';
 }
 
 // Nest builds these classes itself and injects every constructor parameter, so the list grows with the dependencies.
