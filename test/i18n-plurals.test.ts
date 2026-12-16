@@ -51,3 +51,59 @@ describe('i18nStep language tags (review 8)', () => {
     expect(await run(files)).toEqual([{ file: 'src/locales/not a tag.json', text: 'çeviri dosyasının adı geçerli bir dil etiketi değil: not a tag' }]);
   });
 });
+
+describe('i18nStep plural forms per language and through options', () => {
+  const ENGLISH_FORMS = JSON.stringify({ items_one: 'One', items_other: 'Many' });
+
+  it('checks a call without a count in every language: Turkish plain `items` does not cover English', async () => {
+    const files = {
+      'src/locales/en.json': ENGLISH_FORMS,
+      'src/locales/tr.json': JSON.stringify({ items: 'Ürün' }),
+      'src/page.ts': "export const plain = () => t('items');\nexport const counted = (count: number) => t('items', { count });",
+    };
+    expect(await run(files)).toEqual([{ file: 'src/page.ts', line: 1, text: 'en çevirisinde yok: items (sayısız çağrı düz anahtarı okur)' }]);
+  });
+
+  it('follows options through a constant and a spread', async () => {
+    const english = { 'src/locales/en.json': JSON.stringify({ items: 'x' }) };
+    const constant = "const opts = { count: 2 };\nexport const page = () => t('items', opts);";
+    const spread = "const base = { count: 2 };\nexport const page = () => t('items', { ...base, context: 'a' });";
+    const expected = (line: number): unknown[] => [{ file: 'src/page.ts', line, text: 'en çoğul biçimi eksik: items (_one, _other)' }];
+    expect(await run({ ...english, 'src/page.ts': constant })).toEqual(expected(2));
+    expect(await run({ ...english, 'src/page.ts': spread })).toEqual(expected(2));
+  });
+
+  it('takes only a number as a count: a string or a template leaves the call plain', async () => {
+    const english = { 'src/locales/en.json': ENGLISH_FORMS };
+    const missing = [{ file: 'src/page.ts', line: 1, text: 'çeviri dosyasında yok: items' }];
+    expect(await run({ ...english, 'src/page.ts': "export const page = () => t('items', { count: '2' });" })).toEqual(missing);
+    expect(await run({ ...english, 'src/page.ts': "export const page = (n: number) => t('items', { count: `${n}` });" })).toEqual(missing);
+    expect(await run({ ...english, 'src/page.ts': "export const page = (n: number) => t('items', { count: n });" })).toEqual([]);
+  });
+
+  it('takes a written count whose value cannot be followed as a count, and ends on options that flow back into themselves', async () => {
+    const english = { 'src/locales/en.json': ENGLISH_FORMS };
+    const member = "export const page = (run: string[]) => t('items', { count: run.length });";
+    expect(await run({ ...english, 'src/page.ts': member })).toEqual([]);
+    const reducer = [
+      'type Contact = { count?: number; name?: string };',
+      'type State = { contact: Contact };',
+      'export function reducer(state: State, contact: Contact): State {',
+      '  return { ...state, contact: { ...state.contact, ...contact } };',
+      '}',
+      'export const later = (state: State): State => reducer(reducer(state, {}), {});',
+      "export const label = (state: State): string => t('items', reducer(state, { count: 2 }).contact);",
+    ].join('\n');
+    expect(await run({ ...english, 'src/page.ts': reducer })).toEqual([]);
+  });
+
+  it('stops following options that branch at every step and takes the count as possible', async () => {
+    const levels = Array.from({ length: 30 }, (_unused, level) => level + 1);
+    const chain = levels.flatMap((level) => [
+      `const a${String(level)} = { ...a${String(level - 1)}, ...b${String(level - 1)} };`,
+      `const b${String(level)} = { ...b${String(level - 1)}, ...a${String(level - 1)} };`,
+    ]);
+    const source = ['const a0 = { count: 1 };', 'const b0 = { other: 1 };', ...chain, "export const label = (): string => t('items', a30);"].join('\n');
+    expect(await run({ 'src/locales/en.json': ENGLISH_FORMS, 'src/page.ts': source })).toEqual([]);
+  });
+});

@@ -1,7 +1,7 @@
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { CodeFile, CodeIndex } from './code-index';
-import { children, elementsOf, valuesOf, type Flow } from './key-sources';
-import { isTranslateCall, keyPrefix, optionValue, transPrefix } from './translate-calls';
+import { children, elementsOf, entryOf, valuesOf, type Flow } from './key-sources';
+import { isTranslateCall, keyPrefix, transPrefix } from './translate-calls';
 
 // Where a key is used: the file and line of the t() call, so a missing key can be found.
 type Site = { file: string; line: number };
@@ -15,6 +15,7 @@ type Keys = { exact: string[]; prefixes: string[]; isOpen: boolean };
 const KEY_ATTRIBUTE = 'i18nKey';
 const COUNT = 'count';
 const ORDINAL = 'ordinal';
+const OPTION_BUDGET = 200;
 // i18next's own separator between a namespace and its key: `t('cart:title')`.
 const NAMESPACE_SEPARATOR = ':';
 
@@ -51,11 +52,40 @@ function keysOf(node: AstNode, file: CodeFile, flow: Flow): Keys {
   return merged(parts, values.isOpen);
 }
 
-// i18next picks plural forms only when a count is passed, and ordinal forms when `ordinal: true` comes with it.
-function modeOf(options: AstNode | undefined): KeyMode {
-  if (optionValue(options, COUNT) === null) return 'plain';
-  const ordinal = optionValue(options, ORDINAL);
-  return ordinal !== null && field(ordinal, 'value') === true ? 'ordinal' : 'counted';
+function hasOwnEntry(object: AstNode, name: string): boolean {
+  return children(object, 'properties').some((property) => property.type !== 'SpreadElement' && nameOf(field(property, 'key')) === name);
+}
+
+type OptionValues = { values: AstNode[]; isOpen: boolean } | 'unknown';
+
+// What an option may be, followed through constants and spreads: `const opts = { count: 2 }`, `{ ...base, count }`; `unknown` when the options object itself cannot be followed.
+function optionValues(options: AstNode, name: string, file: CodeFile, index: CodeIndex): OptionValues {
+  // Options are mostly literals or a near constant; a search that wanders through a reducer's every path stops and leaves the count possible.
+  const flow: Flow = { index, seen: new Set(), budget: { left: OPTION_BUDGET } };
+  const holders = valuesOf({ node: options, file }, flow);
+  if (holders.isOpen || holders.found.some((holder) => holder.node.type !== 'ObjectExpression')) return 'unknown';
+  const entries = holders.found.map((holder) => ({ holder, entry: entryOf(holder, name, flow) }));
+  // An option written out whose value leads nowhere is still there: `count: run.length` cannot be followed, yet it is a count.
+  const isLost = ({ holder, entry }: (typeof entries)[number]): boolean => entry.found.length === 0 && hasOwnEntry(holder.node, name);
+  return { values: entries.flatMap(({ entry }) => entry.found.map((found) => found.node)), isOpen: entries.some((item) => item.entry.isOpen || isLost(item)) };
+}
+
+// i18next chooses a plural form only for a numeric count; a string, a template or `undefined` is no count.
+function isNumeric(value: AstNode): boolean {
+  if (value.type === 'TemplateLiteral') return false;
+  if (value.type === 'Identifier') return nameOf(value) !== 'undefined';
+  return value.type !== 'Literal' || typeof field(value, 'value') === 'number';
+}
+
+// i18next picks plural forms only when a count is passed, and ordinal forms when `ordinal: true` comes with it; options that cannot be followed may ask either way.
+function modesOf(options: AstNode | undefined, file: CodeFile, index: CodeIndex): KeyMode[] {
+  if (!options) return ['plain'];
+  const counts = optionValues(options, COUNT, file, index);
+  if (counts === 'unknown') return ['plain', 'counted'];
+  // A count whose value cannot be followed, such as a parameter, is taken for the number it almost always is.
+  if (!counts.isOpen && !counts.values.some(isNumeric)) return ['plain'];
+  const ordinals = optionValues(options, ORDINAL, file, index);
+  return ordinals !== 'unknown' && ordinals.values.some((ordinal) => field(ordinal, 'value') === true) ? ['ordinal'] : ['counted'];
 }
 
 // `<Trans i18nKey="items" count={n} />` asks for the plural forms as t() with a count does.
@@ -64,9 +94,8 @@ function transMode(element: AstNode | undefined): KeyMode {
   return attributes.some((attribute) => nameOf(field(attribute, 'name')) === COUNT) ? 'counted' : 'plain';
 }
 
-function record(keys: Keys, site: Site, usages: KeyUsages, mode: KeyMode): void {
-  const named = usages.byMode[mode];
-  for (const key of keys.exact) if (!named.has(key)) named.set(key, site);
+function record(keys: Keys, site: Site, usages: KeyUsages, modes: KeyMode[]): void {
+  for (const mode of modes) for (const key of keys.exact) if (!usages.byMode[mode].has(key)) usages.byMode[mode].set(key, site);
   for (const prefix of keys.prefixes) if (!usages.dynamic.has(prefix)) usages.dynamic.set(prefix, site);
   // A call with nothing traced to a source is shown, so an unchecked key never passes unseen.
   const isNothing = keys.exact.length === 0 && keys.prefixes.length === 0;
@@ -90,10 +119,10 @@ export function collectKeyUsages(file: CodeFile, index: CodeIndex, usages: KeyUs
     const flow: Flow = { index, seen: new Set() };
     if (isTranslateCall(node, file, index)) {
       const [key, options] = children(node, 'arguments');
-      if (key) record(withPrefix(keysOf(key, file, flow), keyPrefix(node, file, index)), site, usages, modeOf(options));
+      if (key) record(withPrefix(keysOf(key, file, flow), keyPrefix(node, file, index)), site, usages, modesOf(options, file, index));
     }
     const value = field(node, 'value');
     if (node.type === 'JSXAttribute' && nameOf(field(node, 'name')) === KEY_ATTRIBUTE && isNode(value))
-      record(withPrefix(keysOf(value, file, flow), transPrefix(ancestors.at(-1))), site, usages, transMode(ancestors.at(-1)));
+      record(withPrefix(keysOf(value, file, flow), transPrefix(ancestors.at(-1))), site, usages, [transMode(ancestors.at(-1))]);
   });
 }

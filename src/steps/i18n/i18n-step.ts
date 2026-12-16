@@ -23,14 +23,30 @@ function isPresent(key: string, mode: KeyMode, keys: Set<string>, bases: Set<str
   return keys.has(key) || (mode !== 'plain' && bases.has(key));
 }
 
-function keyFindings(keys: Set<string>, usages: KeyUsages, sites: Map<string, KeySite>): Finding[] {
+const MODES: KeyMode[] = ['plain', 'counted', 'ordinal'];
+
+// Each language answers for itself: i18next falls back to another language for a key the current one lacks, so English `items_one` beside Turkish `items` shows Turkish to an English reader of `t('items')`. A language without the key at all is a parity finding.
+function languageFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages, everywhere: (key: string, mode: KeyMode) => boolean): Finding[] {
+  return [...languages].flatMap(([language, { keys }]) => {
+    const own = new Set(keys.keys());
+    const bases = new Set([...own].map(baseKey));
+    return MODES.flatMap((mode) =>
+      [...usages.byMode[mode]]
+        .filter(([key]) => everywhere(key, mode) && bases.has(baseKey(key)) && !isPresent(key, mode, own, bases))
+        .map(([key, site]) => ({ ...site, text: `${language} çevirisinde yok: ${key} (sayısız çağrı düz anahtarı okur)` })),
+    );
+  });
+}
+
+function keyFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages, sites: Map<string, KeySite>): Finding[] {
+  const keys = new Set(sites.keys());
   const bases = new Set([...keys].map(baseKey));
-  const modes: KeyMode[] = ['plain', 'counted', 'ordinal'];
+  const everywhere = (key: string, mode: KeyMode): boolean => isPresent(key, mode, keys, bases);
   // Without a count i18next reads the full key only: `t('items')` beside `items_one` and `items_other` shows the key itself.
-  const missing = modes.flatMap((mode) =>
-    [...usages.byMode[mode]].filter(([key]) => !isPresent(key, mode, keys, bases)).map(([key, site]) => ({ ...site, text: `çeviri dosyasında yok: ${key}` })),
+  const missing = MODES.flatMap((mode) =>
+    [...usages.byMode[mode]].filter(([key]) => !everywhere(key, mode)).map(([key, site]) => ({ ...site, text: `çeviri dosyasında yok: ${key}` })),
   );
-  const named = new Set(modes.flatMap((mode) => [...usages.byMode[mode].keys()]));
+  const named = new Set(MODES.flatMap((mode) => [...usages.byMode[mode].keys()]));
   const isUsed = (key: string): boolean => {
     const base = baseKey(key);
     return named.has(key) || named.has(base) || [...usages.dynamic.keys()].some((prefix) => base.startsWith(prefix));
@@ -39,7 +55,7 @@ function keyFindings(keys: Set<string>, usages: KeyUsages, sites: Map<string, Ke
   // A key whose source could not be followed is shown at its call, so a check that could not be made is never a silent pass.
   const open = usages.open.map((site) => ({ ...site, text: 'çeviri anahtarı statik izlenemiyor' }));
   const partial = usages.partial.map((site) => ({ ...site, text: 'çeviri anahtarının bir kolu statik izlenemiyor' }));
-  return [...missing, ...unused, ...open, ...partial];
+  return [...missing, ...languageFindings(languages, usages, everywhere), ...unused, ...open, ...partial];
 }
 
 function mergedLanguages(folders: LocaleKeys[]): Map<string, LanguageKeys> {
@@ -60,6 +76,6 @@ export const i18nStep: Step = {
     const sites = new Map([...languages.values()].reverse().flatMap(({ keys }) => [...keys]));
     const problems = folders.flatMap((folder) => folder.problems);
     const { usages, turkish } = await appCode(app);
-    return [...problems, ...keyFindings(new Set(sites.keys()), usages, sites), ...parityFindings(languages), ...countedFindings(languages, usages), ...turkish];
+    return [...problems, ...keyFindings(languages, usages, sites), ...parityFindings(languages), ...countedFindings(languages, usages), ...turkish];
   },
 };

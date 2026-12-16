@@ -3,8 +3,8 @@ import { callersOf, declarationOf, isDeclaration, type CodeIndex, type Located }
 
 // The values an expression can take, each where it is written; `isOpen` when some path could not be followed to its source.
 export type Values = { found: Located[]; isOpen: boolean };
-// What a walk carries: the app's code and the nodes already on the path, so a cycle ends.
-export type Flow = { index: CodeIndex; seen: Set<AstNode> };
+// What a walk carries: the app's code, the nodes already on the path so a cycle ends, and an optional bound on values visited, past which the answer is open.
+export type Flow = { index: CodeIndex; seen: Set<AstNode>; budget?: { left: number } };
 
 const TRANSPARENT: Record<string, string> = {
   ParenthesizedExpression: 'expression',
@@ -40,7 +40,7 @@ function joined(all: Values[]): Values {
   return { found: all.flatMap((values) => values.found), isOpen: all.some((values) => values.isOpen) };
 }
 
-const step = (flow: Flow, node: AstNode): Flow => ({ index: flow.index, seen: new Set([...flow.seen, node]) });
+const step = (flow: Flow, node: AstNode): Flow => ({ index: flow.index, seen: new Set([...flow.seen, node]), budget: flow.budget });
 
 function entryValues(entries: AstNode[]): AstNode[] {
   return entries.flatMap((entry) => [entry.type === 'SpreadElement' ? entry : field(entry, 'value')].filter(isNode));
@@ -61,8 +61,11 @@ export function elementsOf(holder: Located, flow: Flow): Values {
 }
 
 // One named entry of a holder: an object's property, a JSX attribute, an array's numbered element.
-function entryOf(holder: Located, name: string, flow: Flow): Values {
+export function entryOf(holder: Located, name: string, outer: Flow): Values {
   const { node, file } = holder;
+  // A holder that spreads what flows back into it (`return { ...state, … }` in a reducer) is read once per path.
+  if (outer.seen.has(node)) return CLOSED;
+  const flow = step(outer, node);
   const named = [...children(node, 'properties'), ...children(node, 'attributes')].filter(
     (entry) => nameOf(field(entry, 'key') ?? field(entry, 'name')) === name,
   );
@@ -217,6 +220,10 @@ function returnedValues(at: Located, flow: Flow): Values {
 // Every value an expression can stand for, followed through names, members, branches, parameters and calls.
 export function valuesOf(at: Located, flow: Flow): Values {
   if (flow.seen.has(at.node)) return CLOSED;
+  if (flow.budget) {
+    if (flow.budget.left <= 0) return OPEN;
+    flow.budget.left -= 1;
+  }
   const next = step(flow, at.node);
   const node = unwrapped(at.node);
   const branches = BRANCHES[node.type];

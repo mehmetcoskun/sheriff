@@ -7,7 +7,7 @@ const HOOK = 'useTranslation';
 const KEY_PREFIX = 'keyPrefix';
 const NAMESPACE = 'ns';
 
-export function optionValue(options: AstNode | undefined, name: string): AstNode | null {
+function optionValue(options: AstNode | undefined, name: string): AstNode | null {
   const object = options ? unwrapped(options) : null;
   if (object?.type !== 'ObjectExpression') return null;
   const entry = children(object, 'properties').find((property) => nameOf(field(property, 'key')) === name);
