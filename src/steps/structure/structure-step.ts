@@ -21,12 +21,14 @@ import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
 import { sharedConstantFindings } from './shared-constants';
 import { singleLetterFindings } from './single-letters';
+import { syntaxErrorFindings } from './syntax-errors';
 import { translatorTypes, type TranslatorTypes } from './translator-types';
 
 type AppFacts = { translators: TranslatorTypes; router: Router | null; resolve: ModuleResolver };
 
 function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Finding[] {
   return [
+    ...syntaxErrorFindings(source),
     ...namingFindings(source.path, facts.router),
     ...(app.hasReact ? componentFindings(source, isRouteFile(source.path, facts.router)) : []),
     ...hookFindings(source),

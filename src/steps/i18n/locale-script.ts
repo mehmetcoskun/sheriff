@@ -158,7 +158,7 @@ function withoutDefault(source: ParsedSource, scope: Scope): ScriptMessages {
 export function scriptMessages(path: string, text: string, translationFile: TranslationImport): ScriptMessages {
   const source = parseText(path, text);
   const [error] = source.errors;
-  if (error !== undefined) return { problem: `sözdizimi hatası: ${error}` };
+  if (error !== undefined) return { problem: `sözdizimi hatası: ${error.message} (satır ${String(source.lineOf(error.offset))})` };
   const scope = scopeOf(source, translationFile);
   const exported = defaultExport(source);
   if (!exported) return withoutDefault(source, scope);

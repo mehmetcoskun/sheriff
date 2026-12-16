@@ -27,6 +27,7 @@ Her uygulama için:
 - `lint`: oxlint, tip bilgili, `--deny-warnings`.
 - `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
 - `structure`: oxc-parser AST'si üzerinden.
+  - **Sözdizimi hatası:** ayrıştırıcının toparlanarak okuduğu her hata, gösterdiği dosya:satır:sütunda kırmızı (öteki denetimler o dosyada yazarın kastettiği kodu değil bir tahmini okur).
   - **Adlar:**
     - Dosya ve klasör adları kebab-case.
     - Adlar İngilizce: dosya/klasör adında ve kodun tanımladığı her adda (değişken, parametre ve destructure, fonksiyon, sınıf ve üyesi, sabit string ya da `${…}` içermeyen şablonla yazılmış hesaplanan üye anahtarı, tip ve tip üyesi, adlı demet üyesi (`[ürün: string]`), fonksiyon tipi, `declare` fonksiyon ve arayüz metodu/çağrı imzası parametresi, enum ve üyesi, catch bağı, tip parametresi, etiket, yazarın seçtiği import adı) ASCII dışı harf (`ç ğ ı ö ş ü` …; ad NFC'ye birleştirilip okunur, ayrışık yazılmış harf ve hiçbir harfle birleşmeyen işaretli harf dahil) kırmızı; emoji, emoji varyasyon seçicisi ve sembol harf değildir. Sınır: Türkçeye özgü harf taşımayan Türkçe ad (`hesapla`, `Sepet`) yakalanmaz, elle bakılır. Nesne literal anahtarları, metinler, yorumlar ve kütüphanenin kendi adıyla gelen import serbest.

@@ -10,9 +10,11 @@ export type ParsedSource = {
   module: EcmaScriptModule;
   lineOf: (offset: number) => number;
   at: (offset: number) => Position;
-  // Syntax errors the parser recovered from; a file with any is not what its author meant.
-  errors: string[];
+  // Syntax errors the parser recovered from, each where the parser points; a file with any is not what its author meant.
+  errors: ParseError[];
 };
+
+type ParseError = { message: string; offset: number };
 
 export type Position = { line: number; column: number };
 
@@ -48,7 +50,7 @@ function positionLookup(text: string, lineOf: (offset: number) => number): (offs
 export function parseText(path: string, text: string): ParsedSource {
   const result = parseSync(path, text);
   const lineOf = lineLookup(text);
-  const errors = result.errors.map((error) => error.message);
+  const errors = result.errors.map((error) => ({ message: error.message, offset: error.labels[0]?.start ?? 0 }));
   return { path, text, program: result.program, comments: result.comments, module: result.module, lineOf, at: positionLookup(text, lineOf), errors };
 }
 
