@@ -87,3 +87,16 @@ describe('magicNumberFindings', () => {
     expect(texts).toEqual(['sihirli sayı 0x1f1e6', 'sihirli sayı 10_000', 'sihirli sayı -1.5']);
   });
 });
+
+describe('magicNumberFindings local parseInt (review 5)', () => {
+  it('does not take a local parseInt or Number for the global one', () => {
+    const lines = [
+      'export function calc(parseInt: (text: string, base: number) => number) { return parseInt(text, 700); }',
+      "export function wrap(Number: { parseInt: (text: string, base: number) => number }) { return Number.parseInt('7', 800); }",
+      "export function plain(text: string) { return parseInt(text, 16) + Number.parseInt('7', 8); }",
+    ];
+    expect(magicNumberFindings(parse('src/calc.ts', lines)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 700', 'sihirli sayı 800']);
+    const moduleLevel = ['const parseInt = (text: string, base: number) => base;', 'export const value = parseInt(text, 900);'];
+    expect(magicNumberFindings(parse('src/local.ts', moduleLevel)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 900']);
+  });
+});

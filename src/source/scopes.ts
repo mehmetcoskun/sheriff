@@ -44,3 +44,11 @@ function scopeDeclares(scope: AstNode, name: string): boolean {
 export function isShadowed(name: string, ancestors: AstNode[]): boolean {
   return ancestors.some((scope) => scopeDeclares(scope, name));
 }
+
+// A global such as `parseInt` is also hidden by a declaration at the top of the module, which an import never is.
+export function isLocalName(name: string, ancestors: AstNode[]): boolean {
+  if (isShadowed(name, ancestors)) return true;
+  const program = ancestors.find((ancestor) => ancestor.type === 'Program');
+  const body = program ? field(program, 'body') : null;
+  return Array.isArray(body) && body.some((statement: unknown) => declaresName(statement, name));
+}

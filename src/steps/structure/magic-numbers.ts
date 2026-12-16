@@ -1,5 +1,6 @@
 import type { Statement } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
+import { isLocalName } from '#src/source/scopes';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import { field, isNode, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
@@ -41,33 +42,34 @@ function signedValue(node: AstNode, ancestors: AstNode[]): Signed | null {
   return signed;
 }
 
-// Only the global `parseInt` and `Number.parseInt` take a radix; a method of the same name on another object is just a call.
-function isRadixCall(call: AstNode): boolean {
+// Only the global `parseInt` and `Number.parseInt` take a radix; a method of another object, or a local of the same name, is just a call.
+function isRadixCall(call: AstNode, scopes: AstNode[]): boolean {
   const callee = field(call, 'callee');
   if (!isNode(callee)) return false;
-  if (callee.type === 'Identifier') return field(callee, 'name') === RADIX_FUNCTION;
+  if (callee.type === 'Identifier') return field(callee, 'name') === RADIX_FUNCTION && !isLocalName(RADIX_FUNCTION, scopes);
   if (callee.type !== 'MemberExpression' || field(callee, 'computed') === true) return false;
   const object = field(callee, 'object');
   const property = field(callee, 'property');
-  return isNode(object) && field(object, 'name') === NUMBER_GLOBAL && isNode(property) && field(property, 'name') === RADIX_FUNCTION;
+  const isNumberGlobal = isNode(object) && field(object, 'name') === NUMBER_GLOBAL && !isLocalName(NUMBER_GLOBAL, scopes);
+  return isNumberGlobal && isNode(property) && field(property, 'name') === RADIX_FUNCTION;
 }
 
 // The place a number is used, once parentheses, casts and its sign are looked through.
-function usage(node: AstNode, ancestors: AstNode[]): { holder: AstNode | undefined; value: AstNode } {
+function usage(node: AstNode, ancestors: AstNode[]): { holder: AstNode | undefined; value: AstNode; scopes: AstNode[] } {
   let value = node;
   let index = ancestors.length - 1;
   while (index >= 0 && WRAPPERS.has(ancestors[index]?.type ?? '')) value = ancestors[index--] ?? value;
-  return { holder: ancestors[index], value };
+  return { holder: ancestors[index], value, scopes: ancestors.slice(0, index) };
 }
 
 function isExempt(node: AstNode, ancestors: AstNode[]): boolean {
   if (ancestors.some((ancestor) => ancestor.type === 'TSLiteralType' || ancestor.type === 'TSEnumMember')) return true;
-  const { holder, value } = usage(node, ancestors);
+  const { holder, value, scopes } = usage(node, ancestors);
   if (!holder) return false;
   if (holder.type === 'VariableDeclarator') return field(holder, 'init') === value;
   if (holder.type === 'PropertyDefinition') return field(holder, 'readonly') === true && field(holder, 'value') === value;
   const args = field(holder, 'arguments');
-  return holder.type === 'CallExpression' && isRadixCall(holder) && Array.isArray(args) && args[RADIX_ARGUMENT] === value;
+  return holder.type === 'CallExpression' && isRadixCall(holder, scopes) && Array.isArray(args) && args[RADIX_ARGUMENT] === value;
 }
 
 // The number as written (0x1f1e6, 10_000), so the finding can be found by searching the file.
