@@ -17,6 +17,8 @@ async function emptyOrBroken(root: string): Promise<{ problem: string } | null> 
 export async function unpushedRange(root: string): Promise<UnpushedRange | { problem: string }> {
   const inside = await runCommand(['git', 'rev-parse', '--is-inside-work-tree'], root);
   if (inside.code !== 0) return { problem: `git deposu değil ya da git çalışmıyor: ${inside.output.trim()}` };
+  // Inside .git or a bare repository git answers `false` and still exits 0; there is no work tree whose commits sheriff could judge.
+  if (inside.stdout.trim() !== 'true') return { problem: `git deposu değil: çalışma ağacı yok (${inside.stdout.trim()})` };
   if (!(await succeeds(['git', 'rev-parse', '--verify', '--quiet', 'HEAD'], root))) return emptyOrBroken(root);
   if (await succeeds(['git', 'rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'], root)) return ['@{u}..HEAD'];
   const remotes = await runCommand(['git', 'remote'], root);

@@ -51,6 +51,9 @@ describe('repo steps on a real repository', () => {
       [{ file: '', text: expect.stringContaining('git deposu değil') }],
       [{ file: '', text: expect.stringContaining('git deposu değil') }],
     ]);
+    const bare = await mkdtemp(join(tmpdir(), 'sheriff-bare-'));
+    await git(bare, 'init', '-q', '--bare');
+    expect(await commitsStep.run(makeApp(bare), bare)).toEqual([{ file: '', text: 'git deposu değil: çalışma ağacı yok (false)' }]);
   });
 });
 
