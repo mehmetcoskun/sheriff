@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { queryHookFindings } from '#src/steps/structure/query-hooks';
 import { parse } from './fixture';
 
-const QUERY_CALL = ['export function UserList() {', '  const { data } = useQuery(USERS);', '  return data;', '}'];
+const QUERY_CALL = [
+  "import { useQuery } from '@tanstack/react-query';",
+  'export function UserList() {',
+  '  const { data } = useQuery(USERS);',
+  '  return data;',
+  '}',
+];
 
 describe('queryHookFindings', () => {
   it('fails a bare useQuery call outside a hook file', () => {
     expect(queryHookFindings(parse('src/user-list.tsx', QUERY_CALL))).toEqual([
-      { file: 'src/user-list.tsx', line: 2, text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' },
+      { file: 'src/user-list.tsx', line: 3, text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' },
     ]);
   });
 
@@ -17,5 +23,41 @@ describe('queryHookFindings', () => {
 
   it('ignores the name when it only appears in a string', () => {
     expect(queryHookFindings(parse('src/a.ts', ["export const label = 'useQuery(x)';"]))).toEqual([]);
+  });
+
+  it('follows aliases, namespace imports and every query API, including usePrefetch*', () => {
+    const source = parse('src/user-list.tsx', [
+      "import { useSuspenseQuery as load, usePrefetchQuery } from '@tanstack/react-query';",
+      "import * as rq from '@tanstack/vue-query';",
+      'export function UserList() {',
+      '  load(USERS);',
+      '  usePrefetchQuery(USERS);',
+      '  rq.useMutation(SAVE);',
+      '  return null;',
+      '}',
+    ]);
+    expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([4, 5, 6]);
+  });
+
+  it('allows query client helpers and same-named functions that do not come from tanstack', () => {
+    const source = parse('src/user-list.tsx', [
+      "import { useQueryClient, useIsFetching } from '@tanstack/react-query';",
+      "import { useQuery } from './local-store';",
+      'export function UserList() {',
+      '  useQueryClient();',
+      '  useIsFetching();',
+      '  return useQuery();',
+      '}',
+    ]);
+    expect(queryHookFindings(source)).toEqual([]);
+  });
+
+  it('allows the call in a private helper hook of a use-*.tsx file', () => {
+    const source = parse('src/use-users.tsx', [
+      "import { useQuery } from '@tanstack/react-query';",
+      'function useRaw() { return useQuery(USERS); }',
+      'export function useUsers() { return useRaw(); }',
+    ]);
+    expect(queryHookFindings(source)).toEqual([]);
   });
 });
