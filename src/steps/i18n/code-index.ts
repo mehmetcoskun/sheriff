@@ -93,6 +93,16 @@ export function declarationOf(at: Located, index: CodeIndex, hops = 0): Located 
   return target && imported !== null ? exported(target, imported, index, hops + 1) : null;
 }
 
+// The package export a name is imported from, `libphonenumber-js#getCountries`; null when the name is the app's own or a global.
+export function packageImportOf(at: Located, index: CodeIndex): string | null {
+  const name = nameOf(at.node);
+  const binding = name === null ? null : bindingOf(name, ancestorsOf(at));
+  if (!binding || binding.statement.type !== 'ImportDeclaration') return null;
+  const source = nameOf(field(binding.statement, 'source')) ?? '';
+  const imported = importedName(binding.declaration) ?? name ?? '';
+  return moduleFile(index, at.file.source.path, source) ? null : `${source}#${imported}`;
+}
+
 export function isDeclaration(node: AstNode): boolean {
   return DECLARATIONS.has(node.type);
 }

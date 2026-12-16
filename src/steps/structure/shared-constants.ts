@@ -1,54 +1,53 @@
 import { DECLARATION_FILE } from '#src/source/known-names';
-import type { ParsedSource } from '#src/source/parse-source';
 import { TEST_CODE_FILE } from '#src/source/test-files';
-import { field, isNode, nameOf, walk } from '#src/source/walk';
+import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
+import type { CodeFile, CodeIndex } from '#src/steps/i18n/code-index';
+import { children } from '#src/steps/i18n/key-sources';
 import type { Finding } from '#src/types';
+import { canonicalValue, UNKNOWN } from './canonical-values';
 
-// KK 9: a constant used in more than one file stands in a shared file; the same UPPER_SNAKE name defined in two files is that constant written twice.
+// KK 45: a constant used in more than one file stands in a shared file; the same UPPER_SNAKE name with a value proven the same in two files is that constant written twice.
 const UPPER_SNAKE = /^[A-Z][A-Z\d]*(?:_[A-Z\d]+)*$/;
 // A single capital is a type parameter or a one-letter name, not a named constant.
 const MIN_NAME_LENGTH = 2;
-
-// Spacing and line breaks are layout; the value is what the code says.
-const SPACES = /\s+/g;
-
 type Definition = { file: string; line: number };
 
-// Each UPPER_SNAKE constant of a file by name and written value: `ICON_SIZE = 16` and `ICON_SIZE = 20` are two constants that share a name, not one written twice.
-function definitionsIn(source: ParsedSource): Map<string, number> {
-  const found = new Map<string, number>();
-  walk(source.program, (node) => {
-    if (node.type !== 'VariableDeclaration' || field(node, 'kind') !== 'const') return;
-    const declarations = field(node, 'declarations');
-    for (const declarator of Array.isArray(declarations) ? declarations.filter(isNode) : []) {
-      const id = field(declarator, 'id');
-      const name = isNode(id) && id.type === 'Identifier' ? nameOf(id) : null;
-      const init = field(declarator, 'init');
-      if (name === null || name.length < MIN_NAME_LENGTH || !UPPER_SNAKE.test(name) || !isNode(init)) continue;
-      const key = `${name} = ${source.text.slice(init.start, init.end).replace(SPACES, ' ')}`;
-      if (!found.has(key)) found.set(key, source.at(declarator.start).line);
-    }
+// Module-level declarations only: a function's own constant is local to it.
+function moduleDeclarations(file: CodeFile): AstNode[] {
+  return children(file.source.program, 'body').flatMap((statement) => {
+    const declaration = statement.type === 'ExportNamedDeclaration' ? field(statement, 'declaration') : statement;
+    return isNode(declaration) && declaration.type === 'VariableDeclaration' && field(declaration, 'kind') === 'const' ? [declaration] : [];
   });
+}
+
+function definitionsIn(file: CodeFile, index: CodeIndex): Map<string, number> {
+  const found = new Map<string, number>();
+  for (const declarator of moduleDeclarations(file).flatMap((declaration) => children(declaration, 'declarations'))) {
+    const id = field(declarator, 'id');
+    const name = isNode(id) && id.type === 'Identifier' ? nameOf(id) : null;
+    if (name === null || name.length < MIN_NAME_LENGTH || !UPPER_SNAKE.test(name)) continue;
+    const value = canonicalValue(field(declarator, 'init'), file, index);
+    const key = value === UNKNOWN ? null : `${name} = ${value}`;
+    if (key !== null && !found.has(key)) found.set(key, file.source.at(declarator.start).line);
+  }
   return found;
 }
 
-// R3.12: every definition after the first, sources before tests and then in path order, of an UPPER_SNAKE constant another file of the app also defines with the same value.
-export function sharedConstantFindings(sources: ParsedSource[]): Finding[] {
+// R3.12/R10.1: every definition after the first, in path order, of an UPPER_SNAKE constant another source file also defines with a value proven the same; test code writes its expected values on its own and is left out.
+export function sharedConstantFindings(index: CodeIndex): Finding[] {
   const first = new Map<string, Definition>();
   const findings: Finding[] = [];
-  // A test repeating a source constant is the copy that should import it, so sources come first.
-  const rank = (source: ParsedSource): number => Number(TEST_CODE_FILE.test(source.path));
-  const ordered = sources
-    .filter((source) => !DECLARATION_FILE.test(source.path))
-    .sort((left, right) => rank(left) - rank(right) || left.path.localeCompare(right.path));
-  for (const source of ordered) {
-    for (const [key, line] of definitionsIn(source)) {
+  const files = [...index.files.values()]
+    .filter(({ source }) => !DECLARATION_FILE.test(source.path) && !TEST_CODE_FILE.test(source.path))
+    .sort((left, right) => left.source.path.localeCompare(right.source.path));
+  for (const file of files) {
+    for (const [key, line] of definitionsIn(file, index)) {
       const earlier = first.get(key);
       const [name = key] = key.split(' = ');
-      if (earlier === undefined) first.set(key, { file: source.path, line });
+      if (earlier === undefined) first.set(key, { file: file.source.path, line });
       else
         findings.push({
-          file: source.path,
+          file: file.source.path,
           line,
           text: `aynı sabit iki dosyada: ${name} (önce: ${earlier.file}:${String(earlier.line)}); ortak dosyada durmalı`,
         });

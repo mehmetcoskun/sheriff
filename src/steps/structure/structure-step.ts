@@ -2,6 +2,7 @@ import { detectRouter, type Router } from '#src/apps/router';
 import { parseSource, type ParsedSource } from '#src/source/parse-source';
 import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
+import { codeIndex } from '#src/steps/i18n/code-index';
 import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
 import { componentFindings } from './components';
@@ -60,7 +61,7 @@ export const structureStep: Step = {
         ...migrationAppFindings(app, inventory),
         ...nativeFolderFindings(app, inventory),
         ...duplicateQueryFindings(app, sources, facts.resolve),
-        ...sharedConstantFindings(sources),
+        ...sharedConstantFindings(codeIndex(sources, app.aliases, facts.resolve)),
       ],
       notes,
     };
