@@ -1,4 +1,4 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { TEST_CODE_FILE } from '#src/source/test-files';
@@ -31,10 +31,14 @@ async function fileMessages(path: string, shown: string): Promise<{ messages: Js
   return 'problem' in result ? { problem: { file: shown, text: `çeviri dosyası statik okunamıyor: ${result.problem}` } } : null;
 }
 
-// One file per language (`en.json`, `en.ts`) or one folder per language with a file per screen (`tr/cafe.json` → `cafe.*`).
-export async function localeKeys(appDir: string, localesDir: string): Promise<LocaleKeys> {
+// Per language a file (`en.json`) or a folder of screens (`tr/cafe.json` → `cafe.*`), taken from the shared inventory so ignores apply.
+export async function localeKeys(appDir: string, localesDir: string, inventory: string[]): Promise<LocaleKeys> {
   const folder = join(appDir, localesDir);
-  const files = (await readdir(folder, { recursive: true })).filter(isTranslationFile).sort();
+  const prefix = `${localesDir}/`;
+  const files = inventory
+    .filter((path) => path.startsWith(prefix))
+    .map((path) => path.slice(prefix.length))
+    .filter(isTranslationFile);
   const byLanguage = new Map<string, string[]>();
   const problems: Finding[] = [];
   for (const file of files) {

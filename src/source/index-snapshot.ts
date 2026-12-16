@@ -7,7 +7,7 @@ import { runCommand } from './run-command';
 const TRAILING_SLASH = /\/$/;
 const GLOB_SPECIAL = /[*?[\]\\!#]/g;
 
-async function git(argv: string[], cwd: string): Promise<string> {
+export async function git(argv: string[], cwd: string): Promise<string> {
   const { code, stdout, output } = await runCommand(['git', ...argv], cwd);
   if (code !== 0) throw new Error(`git ${argv.join(' ')}: ${output.trim()}`);
   return stdout.trim();
@@ -24,7 +24,7 @@ export function takeHookIndex(root: string): string | null {
 }
 
 // Ignored files never get checked, but tools need them: node_modules, generated type stubs, build output of references.
-async function linkIgnored(root: string, snapshot: string): Promise<void> {
+export async function linkIgnored(root: string, snapshot: string): Promise<string[]> {
   const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], root);
   const entries = listed
     .split(NUL)
@@ -34,6 +34,10 @@ async function linkIgnored(root: string, snapshot: string): Promise<void> {
     await mkdir(dirname(join(snapshot, entry)), { recursive: true });
     await symlink(join(root, entry), join(snapshot, entry));
   }
+  return entries;
+}
+
+async function excludeLinks(snapshot: string, entries: string[]): Promise<void> {
   // A pattern like `.expo/` matches only folders, and a link is a file to git, so each link is excluded by its exact path.
   const exclude = entries.map((entry) => `/${entry.replace(GLOB_SPECIAL, '\\$&')}`).join('\n');
   await appendFile(join(snapshot, '.git', 'info', 'exclude'), `\n${exclude}\n`);
@@ -50,7 +54,7 @@ async function buildSnapshot(root: string, snapshot: string, hookIndex: string |
     env: { GIT_INDEX_FILE: join(snapshot, '.git', 'index') },
   });
   if (code !== 0) throw new Error(`git checkout-index: ${output.trim()}`);
-  await linkIgnored(root, snapshot);
+  await excludeLinks(snapshot, await linkIgnored(root, snapshot));
 }
 
 // Raised only while the snapshot is built, so a failing check is never mistaken for a missing snapshot.

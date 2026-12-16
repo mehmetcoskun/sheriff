@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { runJscpd } from 'jscpd';
 import { parseText } from '#src/source/parse-source';
+import { projectFiles } from '#src/source/project-files';
 import type { App, Finding, Step } from '#src/types';
 
 // Six lines is where a copy stops being a coincidence and starts being a missing shared piece.
@@ -31,9 +32,12 @@ async function isImportOnly(side: CloneSide): Promise<boolean> {
 }
 
 async function runClones(app: App): Promise<Clone[]> {
+  // The shared inventory, file by file, so jscpd sees exactly what every other step checks.
+  const prefixes = app.sourceDirs.map((dir) => `${dir}/`);
+  const paths = (await projectFiles(app)).filter((path) => prefixes.some((prefix) => path.startsWith(prefix))).map((path) => join(app.dir, path));
+  if (paths.length === 0) return [];
   const output = await mkdtemp(join(tmpdir(), 'sheriff-jscpd-'));
-  const paths = app.sourceDirs.map((dir) => join(app.dir, dir));
-  const args = ['--min-lines', String(MIN_CLONE_LINES), '--min-tokens', MIN_CLONE_TOKENS, '--ignore', app.ignore.join(','), '--reporters', 'json'];
+  const args = ['--min-lines', String(MIN_CLONE_LINES), '--min-tokens', MIN_CLONE_TOKENS, '--reporters', 'json'];
   runJscpd([...args, '--output', output, '--silent', '--absolute', ...paths], { encoding: 'utf8', cwd: app.dir });
   const report: CloneReport = JSON.parse(await readFile(join(output, 'jscpd-report.json'), 'utf8'));
   await rm(output, { recursive: true, force: true });

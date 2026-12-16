@@ -1,8 +1,10 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, matchesGlob } from 'node:path';
+import { withoutFiles } from '#src/source/filtered-copy';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { userIgnoredFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
 
@@ -56,11 +58,12 @@ export const unusedStep: Step = {
   run: async (app) => {
     const manifest = parseJsonc(await readFile(join(app.dir, 'package.json'), 'utf8'));
     const argv = ['bun', packageBin('knip', 'bin/knip-bun.js'), '--reporter', 'json', '--no-progress', '--no-config-hints', ...configArgs(app, manifest)];
-    const { stdout, output } = await runCommand(argv, app.dir);
+    // Knip's own ignore options only hide results; a left-out file must not count as a user of what it imports.
+    const { stdout, output } = await withoutFiles(app.dir, await userIgnoredFiles(app), (dir) => runCommand(argv, dir));
     const json = stdout.slice(stdout.indexOf('{'), stdout.lastIndexOf('}') + 1);
     if (!json) return [{ file: '', text: output.trim() }];
     const report: KnipReport = JSON.parse(json);
-    // Knip reads the whole app to follow imports; sheriff.json's ignores only hide what it reports.
+    // Generated code stays in the run, since the app imports it, but nothing in it is reported.
     return knipFindings(report).filter((finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)));
   },
 };

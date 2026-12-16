@@ -83,3 +83,20 @@ describe('testsStep', () => {
     ]);
   });
 });
+
+describe('testsStep and sheriff.json ignores', () => {
+  it('keeps an ignored test file out of the vitest run', async () => {
+    const dir = await makeProject({ 'package.json': '{}', 'src/sum.test.ts': PASSING_TEST, 'src/legacy/old.test.ts': FAILING_TEST });
+    await linkTools(dir);
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['vitest'], ignore: ['src/legacy/**'] }), dir)).toEqual([]);
+  });
+
+  it('drops a failure of an ignored file that jest still ran', async () => {
+    const files = { 'package.json': '{}', 'src/sum.test.ts': PASSING_TEST, 'src/ok.test.ts': PASSING_TEST, 'node_modules/.bin/jest': FAKE_JEST };
+    const dir = await makeProject(files);
+    await chmod(join(dir, 'node_modules', '.bin', 'jest'), EXECUTABLE);
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['jest'], ignore: ['src/sum.test.ts'] }), dir)).toEqual([
+      { file: 'src/ok.test.ts', text: 'test dosyası koşucu tarafından çalıştırılmadı (include ayarının dışında)' },
+    ]);
+  });
+});

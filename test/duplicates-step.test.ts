@@ -29,4 +29,14 @@ describe('duplicatesStep', () => {
     expect(findings).toHaveLength(1);
     expect(findings[0]?.text).toMatch(/satır src\/(first|second)\.ts:\d+ ile aynı/);
   });
+
+  it('compares only the shared inventory: a copy in an ignored or untracked-ignored file is not a clone', async () => {
+    const dir = await makeProject({
+      'src/first.ts': BODY.join('\n'),
+      'src/legacy/old.ts': BODY.join('\n'),
+      'src/build/out.ts': BODY.join('\n'),
+      '.gitignore': 'src/build/\n',
+    });
+    expect(await duplicatesStep.run(makeApp(dir, { ignore: ['src/legacy/**'] }), dir)).toEqual([]);
+  });
 });

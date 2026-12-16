@@ -125,4 +125,14 @@ describe('i18nStep key usages (2.15)', () => {
     });
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: spare' }]);
   });
+
+  it('leaves a translation file sheriff.json ignores out, like every other step does', async () => {
+    const dir = await makeProject({
+      'src/locales/tr.json': JSON.stringify({ title: 'Başlık' }),
+      'src/locales/old/tr.json': JSON.stringify({ stale: 'Eski' }),
+      'src/page.ts': "export const title = t('title');",
+    });
+    const app = makeApp(dir, { localesDirs: ['src/locales'], ignore: ['src/locales/old/**'] });
+    expect(await i18nStep.run(app, dir)).toEqual([]);
+  });
 });

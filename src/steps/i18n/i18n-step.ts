@@ -1,4 +1,5 @@
 import { parseSource } from '#src/source/parse-source';
+import { projectFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
 import { appFacts } from './key-sources';
@@ -50,7 +51,8 @@ export const i18nStep: Step = {
   title: 'Çeviri anahtarları eksiksiz ve kullanılıyor',
   run: async (app) => {
     if (app.localesDirs.length === 0) return { reason: 'locales klasörü yok' };
-    const folders = await Promise.all(app.localesDirs.map((folder) => localeKeys(app.dir, folder)));
+    const inventory = await projectFiles(app);
+    const folders = await Promise.all(app.localesDirs.map((folder) => localeKeys(app.dir, folder, inventory)));
     const byLanguage = new Map<string, string[]>();
     for (const folder of folders) for (const [language, keys] of folder.byLanguage) byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...keys]);
     const keys = new Set([...byLanguage.values()].flat());
