@@ -9,7 +9,8 @@ import type { Finding } from '#src/types';
 const ROOT_MANIFEST = 'package.json';
 const FREE_KEYS = new Set(['name', 'private', 'type', 'workspaces', 'scripts', 'devDependencies', 'dependencies']);
 const CHECK_SCRIPT = 'check';
-const SHERIFF_CALL = /\bsheriff\b/;
+// The script itself is the command; anything around it (echo, || true) would let a red check pass.
+const SHERIFF_CALL = /^(bunx\s+)?sheriff(\s+--?[\w-]+)*$/;
 
 function keysOf(value: JsonValue | undefined): string[] {
   return isRecord(value) ? Object.keys(value) : [];
@@ -21,7 +22,7 @@ function shapeFindings(manifest: Record<string, JsonValue>): Finding[] {
   if (extraKeys.length > 0) problems.push(`yalnız name/private/type/workspaces, check betiği ve sheriff olabilir; fazladan: ${extraKeys.join(', ')}`);
   const scripts = isRecord(manifest['scripts']) ? manifest['scripts'] : {};
   const check = scripts[CHECK_SCRIPT];
-  if (typeof check !== 'string' || !SHERIFF_CALL.test(check)) problems.push('check betiği sheriff çalıştırmalı');
+  if (typeof check !== 'string' || !SHERIFF_CALL.test(check.trim())) problems.push('check betiği yalnız sheriff olmalı ("check": "sheriff")');
   const otherScripts = keysOf(manifest['scripts']).filter((name) => name !== CHECK_SCRIPT);
   if (otherScripts.length > 0) problems.push(`kökte check dışında betik olmaz: ${otherScripts.join(', ')}`);
   const devDependencies = keysOf(manifest['devDependencies']);

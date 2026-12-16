@@ -37,7 +37,46 @@ describe('setupStep', () => {
   it('fails a pre-commit hook that does not run the check', async () => {
     const root = await wiredRoot();
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nbun run lint\n');
-    expect(await run(root, [])).toEqual(['.githooks/pre-commit: kanca check betiğini çağırmalı']);
+    expect(await run(root, [])).toEqual([
+      '.githooks/pre-commit: kancada izin verilmeyen satır: bun run lint (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
+      '.githooks/pre-commit: kanca check çalıştırmalı: exec bun run --silent check --quiet',
+    ]);
+  });
+
+  it('fails hooks that only mention the command, swallow its exit code or stop before it', async () => {
+    const root = await wiredRoot();
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nexit 0\n# bun run check --quiet\n');
+    await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nbun run check commit-msg "$1" || true\n');
+    expect(await run(root, [])).toEqual([
+      '.githooks/pre-commit: kancada izin verilmeyen satır: exit 0 (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
+      '.githooks/pre-commit: kanca check çalıştırmalı: exec bun run --silent check --quiet',
+      '.githooks/commit-msg: kancada izin verilmeyen satır: bun run check commit-msg "$1" || true (kanca yalnız mesajı denetlemeli: exec bun run --silent check commit-msg "$1")',
+      '.githooks/commit-msg: kanca mesajı denetlemeli: exec bun run --silent check commit-msg "$1"',
+    ]);
+  });
+
+  it('fails a bare sheriff call, which a hook cannot find, and a check script that is not only sheriff', async () => {
+    const root = await wiredRoot();
+    await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nexec sheriff commit-msg "$1"\n');
+    await writeFile(
+      join(root, 'package.json'),
+      JSON.stringify({ name: 'shop', scripts: { check: 'echo sheriff' }, devDependencies: { sheriff: 'file:./tool' } }),
+    );
+    const texts = await run(root, []);
+    expect(texts).toContain('.githooks/commit-msg: kanca mesajı denetlemeli: exec bun run --silent check commit-msg "$1"');
+    expect(texts).toContain('package.json: check betiği yalnız sheriff olmalı ("check": "sheriff")');
+  });
+
+  it('accepts a pre-push hook running several apps under set -e and a hooks path written as ./.githooks', async () => {
+    const root = await wiredRoot();
+    await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nset -e\nbun run --cwd api test:e2e\ncd web\nbun run test:e2e\n');
+    await chmod(join(root, '.githooks', 'pre-push'), EXECUTABLE);
+    await runCommand(['git', 'config', 'core.hooksPath', './.githooks/'], root);
+    expect(await run(root, [makeApp(join(root, 'api'), { scripts: { 'test:e2e': 'jest' } })])).toEqual([]);
+    await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nbun run --cwd api test:e2e\nbun run --cwd web test:e2e\n');
+    expect(await run(root, [makeApp(join(root, 'api'), { scripts: { 'test:e2e': 'jest' } })])).toEqual([
+      '.githooks/pre-push: birden çok komutlu kanca set -e ile başlamalı, yoksa ilk komutun hatası yutulur',
+    ]);
   });
 
   it('requires pre-push once an app has end-to-end tests, and flags a hook that is not executable', async () => {
@@ -45,7 +84,7 @@ describe('setupStep', () => {
     await chmod(join(root, '.githooks', 'commit-msg'), 0o644);
     expect(await run(root, [makeApp(join(root, 'web'), { scripts: { 'test:e2e': 'playwright test' } })])).toEqual([
       '.githooks/commit-msg: kanca çalıştırılabilir değil (chmod +x)',
-      '.githooks/pre-push: kanca yok; uçtan uca testleri (test:e2e) çağırmalı',
+      '.githooks/pre-push: kanca yok; uçtan uca testleri çalıştırmalı: bun run --cwd <uygulama> test:e2e',
     ]);
   });
 
