@@ -1,6 +1,7 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { Alias } from '#src/types';
 
 const TSCONFIG_NAME = /^tsconfig(\..+)?\.json$/;
@@ -27,7 +28,7 @@ async function tsconfigAliases(dir: string): Promise<Alias[]> {
   const names = (await readdir(dir)).filter((name) => TSCONFIG_NAME.test(name)).sort();
   const perFile = await Promise.all(
     names.map(async (name) => {
-      const config = parseJsonc(await readFile(join(dir, name), 'utf8'));
+      const config = parseJsonc(await readText(join(dir, name)));
       const options = isRecord(config) ? config['compilerOptions'] : undefined;
       const paths = isRecord(options) ? options['paths'] : undefined;
       const baseUrl = isRecord(options) && typeof options['baseUrl'] === 'string' ? options['baseUrl'] : '.';

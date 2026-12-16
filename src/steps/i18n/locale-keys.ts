@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, normalize } from 'node:path';
 import { DECLARATION_FILE, INDEX, RELATIVE } from '#src/source/known-names';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import type { Finding } from '#src/types';
 import { jsonLines } from './json-lines';
@@ -64,7 +64,7 @@ type FileResult = { messages: JsonValue; lines: Map<string, number> } | { proble
 // JSON as it is; a script through its statically read default export, or nothing when it only gathers other files.
 async function fileMessages(at: { folder: string; localesDir: string }, file: string, files: string[]): Promise<FileResult> {
   const shown = join(at.localesDir, file);
-  const text = await readFile(join(at.folder, file), 'utf8');
+  const text = await readText(join(at.folder, file));
   if (JSON_FILE.test(file)) {
     const parsed = parseJsoncChecked(text);
     return parsed.error === null

@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { jsonProblem } from '#src/source/json-check';
 import { parseJsoncChecked } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
 
 const JSON_FILE = /\.jsonc?$/;
@@ -13,7 +13,7 @@ function lineAt(text: string, offset: number): number {
 }
 
 async function problemIn(dir: string, path: string): Promise<Finding | null> {
-  const text = await readFile(join(dir, path), 'utf8');
+  const text = await readText(join(dir, path));
   if (JSONC_FILE.test(path)) {
     const { error, offset } = parseJsoncChecked(text);
     return error === null ? null : { file: path, line: lineAt(text, offset), text: `bozuk JSONC: ${error}` };

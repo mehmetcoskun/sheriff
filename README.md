@@ -191,6 +191,10 @@ Temiz kod kurallarının bir kısmı makineyle güvenilir biçimde ölçülemez:
 - panelyz şemaları;
 - iskeletin CLI ile üretilmiş olması.
 
+## Çalışma
+
+Uygulamalar ve adımlar aynı anda çalışır; dış araçlar (tsc, oxlint, prettier, vitest/jest, git) makinenin çekirdek sayısı (`os.availableParallelism()`) kadar süreçle sınırlı bir kuyruktan, dosyalar en çok 64'ü aynı anda açık olacak biçimde okunur. Bir araç 10 dakikada bitmezse durdurulur ve o adımda tek bulgu olarak "araç hatası: … zaman aşımı" görünür; süre `SHERIFF_TOOL_TIMEOUT_MINUTES` ile değiştirilebilir.
+
 ## Sınırlar (statik çözümlemenin kanıtlayamadığı)
 
 Sheriff kanıtlayamadığı şeye kırmızı demez: değeri yeniden atanan ya da yerinde değiştirilen, hesaplanan ya da izlenemeyen ifade "bilinmiyor" sayılır ve hüküm almaz. Bu yüzden şu yazım sınıfları yakalanmaz (yanlış yeşil):

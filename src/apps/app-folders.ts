@@ -1,8 +1,9 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { glob, readdir, readFile } from 'node:fs/promises';
+import { glob, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { NUL } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 
 export const ROOT_FOLDER = '.';
@@ -58,7 +59,7 @@ function uniqueByRealPath(root: string, folders: string[]): string[] {
 // Workspaces when the root declares them, otherwise every first-level folder with a package.json; the root counts when it has src/.
 export async function discoverFolders(root: string): Promise<string[]> {
   const manifestPath = join(root, 'package.json');
-  const manifest = existsSync(manifestPath) ? parseJsonc(await readFile(manifestPath, 'utf8')) : null;
+  const manifest = existsSync(manifestPath) ? parseJsonc(await readText(manifestPath)) : null;
   const patterns = workspacePatterns(manifest);
   const candidates = (patterns ? await expand(root, patterns) : await firstLevel(root)).filter((folder) => hasManifest(root, folder));
   const ignored = await gitIgnored(root, candidates);

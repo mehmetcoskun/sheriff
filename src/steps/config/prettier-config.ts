@@ -1,9 +1,9 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ObjectExpression, Statement } from 'oxc-parser';
 import { SHERIFF_PACKAGE } from '#src/source/known-names';
 import { parseText } from '#src/source/parse-source';
+import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
 import { readJsonObject } from './read-json';
 
@@ -102,6 +102,6 @@ export async function prettierConfigFindings(app: App): Promise<Finding[]> {
   const others = await otherConfigFindings(app);
   const path = join(app.dir, PRETTIER_CONFIG);
   if (!existsSync(path)) return [{ file: PRETTIER_CONFIG, text: `${PRETTIER_CONFIG} yok` }, ...others];
-  const source = parseText(PRETTIER_CONFIG, await readFile(path, 'utf8'));
+  const source = parseText(PRETTIER_CONFIG, await readText(path));
   return [...(await shapeFindings(app, shapeOf(source.program.body))), ...others];
 }

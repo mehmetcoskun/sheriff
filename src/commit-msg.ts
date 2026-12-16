@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readText } from '#src/source/read-text';
 import { commitFindings, LEADING_BLANK_LINES } from './steps/commit-rules';
 import type { Finding } from './types';
 
@@ -23,5 +23,5 @@ export function messageFindings(message: string): Finding[] {
 
 // The commit-msg hook calls this before the commit exists, with the same rules the commits step applies afterwards.
 export async function checkCommitMessage(file: string): Promise<Finding[]> {
-  return messageFindings(storedMessage(await readFile(file, 'utf8')));
+  return messageFindings(storedMessage(await readText(file)));
 }

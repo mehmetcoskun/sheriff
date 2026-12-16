@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
+import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding } from '#src/types';
 
@@ -91,7 +91,7 @@ async function hookFindings(root: string, hook: Hook, e2eDirs: string[]): Promis
   const file = `${HOOKS_DIR}/${hook.name}`;
   if (!existsSync(path)) return [{ file, text: `kanca yok; ${hook.purpose}` }];
   const findings = (statSync(path).mode & EXECUTE_BITS) === 0 ? [{ file, text: 'kanca çalıştırılabilir değil (chmod +x)' }] : [];
-  const lines = effectiveLines(await readFile(path, 'utf8'));
+  const lines = effectiveLines(await readText(path));
   const coverage = hook === PRE_PUSH ? e2eCoverageFindings(file, lines, e2eDirs) : [];
   return [...findings, ...bodyFindings(file, hook, lines), ...coverage];
 }

@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join, matchesGlob, relative } from 'node:path';
 import { workspacePatterns } from '#src/apps/app-folders';
 import { parseJsonc } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
 import { lockDifferences } from './lock-manifest';
@@ -27,7 +27,7 @@ function otherLockFindings(dir: string): Finding[] {
 async function workspaceOf(app: App, root: string): Promise<string | null> {
   const path = relative(root, app.dir);
   if (path === '' || !existsSync(join(root, 'package.json'))) return null;
-  const patterns = workspacePatterns(parseJsonc(await readFile(join(root, 'package.json'), 'utf8'))) ?? [];
+  const patterns = workspacePatterns(parseJsonc(await readText(join(root, 'package.json')))) ?? [];
   return patterns.some((pattern) => matchesGlob(path, pattern)) ? path : null;
 }
 

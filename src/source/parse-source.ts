@@ -1,6 +1,6 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseSync, type Comment, type EcmaScriptModule, type Program } from 'oxc-parser';
+import { readText } from './read-text';
 
 export type ParsedSource = {
   path: string;
@@ -55,5 +55,5 @@ export function parseText(path: string, text: string): ParsedSource {
 }
 
 export async function parseSource(dir: string, path: string): Promise<ParsedSource> {
-  return parseText(path, await readFile(join(dir, path), 'utf8'));
+  return parseText(path, await readText(join(dir, path)));
 }

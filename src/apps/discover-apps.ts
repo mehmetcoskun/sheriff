@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
-import { readdir, readFile } from 'node:fs/promises';
+import { readdir } from 'node:fs/promises';
 import { join, relative } from 'node:path';
 import { DEPENDENCY_GROUPS } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
 import { discoverFolders, listedFolders, ROOT_FOLDER } from './app-folders';
@@ -59,7 +60,7 @@ function withRouterRoot(sourceDirs: string[], router: Router | null): string[] {
 
 async function loadApp(root: string, folder: string, config: ProjectConfig): Promise<App> {
   const dir = folder === ROOT_FOLDER ? root : join(root, folder);
-  const manifest = parseJsonc(await readFile(join(dir, 'package.json'), 'utf8'));
+  const manifest = parseJsonc(await readText(join(dir, 'package.json')));
   const dependencies = isRecord(manifest) ? DEPENDENCY_GROUPS.flatMap((group) => keysOf(manifest[group])) : [];
   const candidates = withRouterRoot(SOURCE_DIRS, await detectRouter(dir, dependencies));
   const sourceDirs = candidates.filter((sourceDir) => existsSync(join(dir, sourceDir)));

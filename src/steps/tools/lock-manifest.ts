@@ -1,7 +1,7 @@
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { DEPENDENCY_GROUPS } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
 
 const ROOT_WORKSPACE = '';
@@ -18,14 +18,14 @@ function groupDifferences(group: string, manifest: Map<string, string>, locked: 
 
 // bun.lock records each workspace's dependency groups as written, so any difference means the manifest changed without bun add.
 export async function lockDifferences(lockFile: string, manifestDir: string, workspace: string): Promise<Finding[]> {
-  const lock = parseJsonc(await readFile(lockFile, 'utf8'));
+  const lock = parseJsonc(await readText(lockFile));
   // A lockfile without a workspaces table cannot be compared here; the dry run reports why.
   if (!isRecord(lock) || !isRecord(lock['workspaces'])) return [];
   const workspaces = lock['workspaces'];
   const entry = workspaces[workspace];
   const label = workspace === ROOT_WORKSPACE ? 'kök' : workspace;
   if (!isRecord(entry)) return [{ file: 'package.json', text: `bun.lock'ta bu workspace (${label}) yok; bun install ile kilit güncellenmeli` }];
-  const manifest = parseJsonc(await readFile(join(manifestDir, 'package.json'), 'utf8'));
+  const manifest = parseJsonc(await readText(join(manifestDir, 'package.json')));
   const changed = DEPENDENCY_GROUPS.flatMap((group) =>
     groupDifferences(group, versions(isRecord(manifest) ? manifest[group] : undefined), versions(entry[group])),
   );

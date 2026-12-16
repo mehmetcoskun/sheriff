@@ -1,7 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 
 const TSCONFIG_FILE = 'tsconfig.json';
 
@@ -36,7 +36,7 @@ async function collect(file: string, seen: Set<string>, graph: TsconfigGraph): P
     graph.missing.push(file);
     return;
   }
-  const config = parseJsonc(await readFile(file, 'utf8'));
+  const config = parseJsonc(await readText(file));
   const references = referencePaths(config).map((path) => referenceFile(file, path));
   if (hasOwnSources(config)) graph.projects.push({ path: file, references });
   for (const reference of references) await collect(reference, seen, graph);

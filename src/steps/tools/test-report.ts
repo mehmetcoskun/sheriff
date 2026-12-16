@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { relative } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
 
 const FAILED = 'failed';
@@ -42,7 +42,7 @@ function executedAny(result: Record<string, JsonValue>): boolean {
 
 export async function readTestReport(path: string, appDir: string): Promise<TestReport | null> {
   if (!existsSync(path)) return null;
-  const report = parseJsonc(await readFile(path, 'utf8'));
+  const report = parseJsonc(await readText(path));
   if (!isRecord(report)) return null;
   const results = listOf(report['testResults']).filter(isRecord);
   const nameOf = (result: Record<string, JsonValue>): string => relative(appDir, textOf(result['name']));

@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { Finding } from '#src/types';
 
 const CONFIG_FILE = 'sheriff.json';
@@ -32,7 +32,7 @@ function shapeProblems(config: Record<string, JsonValue>): Finding[] {
 export async function readProjectConfig(root: string): Promise<ProjectConfig> {
   const path = join(root, CONFIG_FILE);
   if (!existsSync(path)) return { apps: null, ignore: [], externalNames: [], problems: [] };
-  const { value, error } = parseJsoncChecked(await readFile(path, 'utf8'));
+  const { value, error } = parseJsoncChecked(await readText(path));
   if (error !== null || !isRecord(value)) return { apps: null, ignore: [], externalNames: [], problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
   const apps = isStringList(value['apps']) ? value['apps'] : null;
   const ignore = isStringList(value['ignore']) ? value['ignore'] : [];

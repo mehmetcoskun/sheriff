@@ -4,6 +4,7 @@ import type { Discovery } from './apps/discover-apps';
 import type { CliOptions } from './cli-options';
 import { reportProgress } from './report/progress';
 import { missingDependencies } from './source/app-bin';
+import { ToolTimeout } from './source/run-command';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
 import { setupStep } from './steps/setup/setup-step';
 import { packagesStep } from './steps/tools/packages-step';
@@ -13,10 +14,14 @@ const MS_PER_SECOND = 1000;
 
 type RunContext = { root: string; isJson: boolean };
 
+function failureText(error: unknown): string {
+  return error instanceof ToolTimeout ? `araç hatası: ${error.message}` : `denetim çalışmadı: ${String(error)}`;
+}
+
 async function runStep(step: Step, app: App, project: string, context: RunContext): Promise<StepResult> {
   reportProgress(context.isJson, { project, key: step.key, state: 'start' });
   const started = performance.now();
-  const outcome = await step.run(app, context.root).catch((error: unknown) => [{ file: '', text: `denetim çalışmadı: ${String(error)}` }]);
+  const outcome = await step.run(app, context.root).catch((error: unknown) => [{ file: '', text: failureText(error) }]);
   const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
   const result = toResult(outcome, seconds);
   reportProgress(context.isJson, { project, key: step.key, state: 'done', seconds, statuses: { [step.key]: { status: result.status, count: result.count } } });

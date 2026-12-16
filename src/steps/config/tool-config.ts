@@ -1,8 +1,8 @@
 import { existsSync, readdirSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
+import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
 import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
 import { readJsonObject } from './read-json';
@@ -45,7 +45,7 @@ async function hasJestExpoPreset(dir: string): Promise<boolean> {
   const jest = manifest?.['jest'];
   if (isRecord(jest) && jest['preset'] === JEST_EXPO) return true;
   const configs = readdirSync(dir).filter((name) => JEST_CONFIG.test(name));
-  const texts = await Promise.all(configs.map(async (name) => setsJestExpoPreset(name, await readFile(join(dir, name), 'utf8'))));
+  const texts = await Promise.all(configs.map(async (name) => setsJestExpoPreset(name, await readText(join(dir, name)))));
   return texts.includes(true);
 }
 

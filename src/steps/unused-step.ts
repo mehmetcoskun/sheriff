@@ -1,10 +1,11 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, matchesGlob } from 'node:path';
 import { withoutFiles } from '#src/source/filtered-copy';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { userIgnoredFiles } from '#src/source/project-files';
+import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
 import { exposedEnums, isExposedMember } from './exposed-enums';
@@ -95,7 +96,7 @@ function publishedNotes(published: Set<string>, findings: Finding[]): Finding[] 
 }
 
 async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]; notes: Finding[] }> {
-  const manifest = parseJsonc(await readFile(join(app.dir, 'package.json'), 'utf8'));
+  const manifest = parseJsonc(await readText(join(app.dir, 'package.json')));
   const setup = await knipSetup(app.dir, manifest, scratch);
   const argv = ['bun', packageBin('knip', 'bin/knip-bun.js'), '--reporter', 'json', '--no-progress', '--no-config-hints', ...setup.args];
   // Knip's own ignore options only hide results; a left-out file must not count as a user of what it imports.
