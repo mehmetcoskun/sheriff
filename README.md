@@ -21,6 +21,7 @@ Her uygulama için:
   - Prettier ayarı yalnız `sheriff/prettier` ya da `sheriff/prettier-tailwind`.
   - tsconfig'te `noImplicitAny` ve `strictNullChecks` açık.
   - eslint ve `expo lint` yok (ayar dosyası, paket ya da betik).
+  - Expo uygulaması geliştirme derlemesiyle çalışır (KK 10): `expo-dev-client` bağımlılığı şart; `ios`/`android` betikleri varsa `expo run:ios`/`expo run:android` olmalı (`bunx`/`npx` öneki ve ek seçenekler serbest).
   - Expo uygulamasında test yalnız jest + `jest-expo` preset (`package.json#jest` ya da jest ayar dosyası); `@testing-library/react-native` ve `vitest` paketi, `maestro/` ya da `.maestro/` klasörü kırmızı.
   - knip, jscpd ve Prettier eklentileri (`prettier-plugin-*`, `@kapsam/prettier-plugin-*`, `@prettier/plugin-*`) uygulamaya kurulmaz (knip ve eklentileri sheriff getirir, kopya kodu sheriff kendisi arar).
 - `types`: tsconfig projelerinin her biri uygulamanın kendi `tsc`'siyle. Hiçbir projeye girmeyen kaynak dosya kırmızı.

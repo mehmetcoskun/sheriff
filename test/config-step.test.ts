@@ -227,7 +227,7 @@ describe('configStep old tools', () => {
     const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
     const app = await sheriffApp(
       { 'jest.config.js': jestConfig, '.prettierrc.mjs': prettier },
-      { dependencies: ['expo', 'jest', 'jest-expo', 'eslint', 'eslint-config-expo'], scripts: { check: 'eslint . && tsc' } },
+      { dependencies: ['expo', 'expo-dev-client', 'jest', 'jest-expo', 'eslint', 'eslint-config-expo'], scripts: { check: 'eslint . && tsc' } },
     );
     expect((await run(app)).texts).toEqual([
       'eslint kullanılmaz; paket kaldırılmalı: eslint',
@@ -240,7 +240,7 @@ describe('configStep old tools', () => {
   it('accepts an Expo app whose jest uses the jest-expo preset', async () => {
     const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
     const manifest = JSON.stringify({ name: 'mobile', jest: { preset: 'jest-expo' } });
-    const app = await sheriffApp({ '.prettierrc.mjs': prettier, 'package.json': manifest }, { dependencies: ['expo', 'jest', 'jest-expo'] });
+    const app = await sheriffApp({ '.prettierrc.mjs': prettier, 'package.json': manifest }, { dependencies: ['expo', 'expo-dev-client', 'jest', 'jest-expo'] });
     expect((await run(app)).texts).toEqual([]);
   });
 
@@ -251,7 +251,7 @@ describe('configStep old tools', () => {
         '.maestro/flow.yaml': 'appId: x\n',
         '.prettierrc.mjs': "export { default } from 'sheriff/prettier-tailwind';\n",
       },
-      { dependencies: ['expo', 'jest', '@testing-library/react-native'], scripts: { lint: 'expo lint' } },
+      { dependencies: ['expo', 'expo-dev-client', 'jest', '@testing-library/react-native'], scripts: { lint: 'expo lint' } },
     );
     expect((await run(app)).texts).toEqual([
       "Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: './tailwind.config.js' olmalı",
@@ -261,6 +261,30 @@ describe('configStep old tools', () => {
       'Expo uygulamasında jest, jest-expo preset ile çalışır',
       'Maestro testi kullanılmaz',
     ]);
+  });
+});
+
+describe('Expo development build (R11.9)', () => {
+  const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
+
+  it('passes a dev client with local platform builds, in any wording of the runner and with options', async () => {
+    const scripts = { ios: 'expo run:ios', android: 'bunx expo run:android --variant release', start: 'expo start' };
+    const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'], scripts });
+    expect((await run(app)).texts).toEqual([]);
+    const withoutScripts = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'] });
+    expect((await run(withoutScripts)).texts).toEqual([]);
+  });
+
+  it('fails an Expo app without expo-dev-client and platform scripts that open Expo Go', async () => {
+    const scripts = { ios: 'expo start --ios', android: 'expo run:androidx' };
+    const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo'], scripts });
+    expect((await run(app)).texts).toEqual([
+      'Expo uygulaması geliştirme derlemesiyle çalışır: expo-dev-client bağımlılığı olmalı',
+      'ios betiği yerel derleme olmalı: expo run:ios (şu an: expo start --ios)',
+      'android betiği yerel derleme olmalı: expo run:android (şu an: expo run:androidx)',
+    ]);
+    const bare = await sheriffApp({}, { dependencies: ['react-native'], scripts });
+    expect((await run(bare)).texts).toEqual([]);
   });
 });
 

@@ -21,6 +21,10 @@ const ESLINT_PACKAGE = /^(eslint|typescript-eslint)$|^eslint-(config|plugin)-|^@
 const EXPO_FORBIDDEN = ['@testing-library/react-native', 'vitest'];
 const MAESTRO_DIRS = ['maestro', '.maestro'];
 const JEST_CONFIG = /^jest\.config\.[cm]?[jt]s$/;
+// KK 10: an Expo app runs as a development build, not in Expo Go; its platform scripts build it locally.
+const DEV_CLIENT = 'expo-dev-client';
+const PLATFORM_SCRIPTS = ['ios', 'android'];
+const RUNNER_PREFIX = String.raw`^(?:(?:bunx|npx)\s+)?expo\s+run:`;
 
 async function toolFindings(app: App): Promise<Finding[]> {
   // Sheriff itself is where these tools belong; it is known by its package name, so a copy of its commit counts too.
@@ -49,6 +53,20 @@ async function hasJestExpoPreset(dir: string): Promise<boolean> {
   return texts.includes(true);
 }
 
+function devBuildFindings(app: App): Finding[] {
+  const findings = app.dependencies.includes(DEV_CLIENT)
+    ? []
+    : [{ file: 'package.json', text: `Expo uygulaması geliştirme derlemesiyle çalışır: ${DEV_CLIENT} bağımlılığı olmalı` }];
+  const wrong = PLATFORM_SCRIPTS.filter((name) => {
+    const command = app.scripts[name];
+    return command !== undefined && !new RegExp(`${RUNNER_PREFIX}${name}(\\s|$)`).test(command.trim());
+  });
+  return [
+    ...findings,
+    ...wrong.map((name) => ({ file: 'package.json', text: `${name} betiği yerel derleme olmalı: expo run:${name} (şu an: ${app.scripts[name] ?? ''})` })),
+  ];
+}
+
 // Expo apps test logic with jest-expo only; component tests and Maestro flows are not part of the setup.
 async function expoFindings(app: App): Promise<Finding[]> {
   if (!app.dependencies.includes('expo')) return [];
@@ -57,7 +75,7 @@ async function expoFindings(app: App): Promise<Finding[]> {
   const hasWrongJestPreset = app.dependencies.includes('jest') && !(await hasJestExpoPreset(app.dir));
   if (hasWrongJestPreset) findings.push({ file: 'package.json', text: 'Expo uygulamasında jest, jest-expo preset ile çalışır' });
   const maestro = MAESTRO_DIRS.filter((name) => existsSync(join(app.dir, name)));
-  return [...findings, ...maestro.map((name) => ({ file: name, text: 'Maestro testi kullanılmaz' }))];
+  return [...findings, ...maestro.map((name) => ({ file: name, text: 'Maestro testi kullanılmaz' })), ...devBuildFindings(app)];
 }
 
 export async function toolConfigFindings(app: App): Promise<Finding[]> {
