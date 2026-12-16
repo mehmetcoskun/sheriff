@@ -5,6 +5,9 @@ import { field, isNode, nameOf, walk, type AstNode } from './walk';
 const REACT_PACKAGE = /^(react|preact\/compat)$/;
 const CREATE_ELEMENT = 'createElement';
 const JSX_NODES = new Set(['JSXElement', 'JSXFragment']);
+const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+// Where a function is kept to be called later: its own declaration, a named constant, an object member or an assignment.
+const HOLDERS = new Set(['VariableDeclarator', 'Property', 'MethodDefinition', 'PropertyDefinition', 'AssignmentExpression']);
 
 // Names a file reaches React's createElement under: the named import (aliased too) and the default or namespace object.
 export type ReactElementNames = { calls: Set<string>; namespaces: Set<string> };
@@ -33,11 +36,20 @@ function isElementCall(node: AstNode, ancestors: AstNode[], names: ReactElementN
   return isMember && reaches(field(callee, 'object'), names.namespaces, ancestors);
 }
 
-// Evidence that a function renders: JSX or a call of React's createElement anywhere in its body.
+// An element inside a helper the function only keeps (`const label = () => <b />`) is the helper's, not the function's; one in a callback it hands on (`items.map(…)`, `useMemo(…)`) is its own.
+function isInKeptFunction(ancestors: AstNode[]): boolean {
+  const nested = ancestors.findIndex((ancestor, position) => position > 0 && FUNCTIONS.has(ancestor.type));
+  const inner = ancestors[nested];
+  if (!inner) return false;
+  const parent = ancestors[nested - 1];
+  return inner.type === 'FunctionDeclaration' || (parent !== undefined && HOLDERS.has(parent.type));
+}
+
+// Evidence that a function renders: JSX or a call of React's createElement in its body, outside helpers it only keeps.
 export function rendersElement(fn: AstNode, names: ReactElementNames): boolean {
   let isFound = false;
   walk(fn, (node, ancestors) => {
-    isFound ||= JSX_NODES.has(node.type) || isElementCall(node, ancestors, names);
+    isFound ||= (JSX_NODES.has(node.type) || isElementCall(node, ancestors, names)) && !isInKeptFunction(ancestors);
   });
   return isFound;
 }

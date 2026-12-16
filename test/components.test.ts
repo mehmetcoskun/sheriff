@@ -84,6 +84,12 @@ describe('componentFindings evidence and React aliases (review 5)', () => {
     ]);
   });
 
+  it('does not take the JSX of a helper a function only keeps as its own, but does a callback it hands on (review 7)', () => {
+    expect(textsOf('src/price.tsx', ['export function Price() { const label = () => <div />; return 10; }'])).toEqual([]);
+    const memo = ["import { useMemo } from 'react';", 'export function Panel() { const body = useMemo(() => <div />, []); return body; }'];
+    expect(textsOf('src/other.tsx', memo)).toEqual(['Panel bileşeni panel.tsx dosyasında durmalı']);
+  });
+
   it('follows React names imported under another name', () => {
     const based = ["import { Component as Base } from 'react';", 'export class Panel extends Base {}'];
     expect(textsOf('src/x.tsx', based)).toEqual(['Panel bileşeni panel.tsx dosyasında durmalı']);
