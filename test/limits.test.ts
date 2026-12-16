@@ -1,4 +1,4 @@
-import { chmod } from 'node:fs/promises';
+import { chmod, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { runChecks } from '#src/run-checks';
@@ -9,6 +9,8 @@ import { EXECUTABLE, makeApp, makeProject } from './fixture';
 
 const SLOW_MS = 20;
 const QUICK_TIMEOUT_MS = 200;
+// Well under the 30 s the worker sleeps and the 5 s grace period: the group really closed.
+const CLOSED_WITHIN_MS = 2000;
 const TIMEOUT_VARIABLE = 'SHERIFF_TOOL_TIMEOUT_MINUTES';
 // A jest that never finishes on its own.
 const HUNG_JEST = '#!/bin/sh\nsleep 30\n';
@@ -36,6 +38,16 @@ describe('bounded concurrency and tool timeouts (3.1)', () => {
     const queue = limiter(1);
     await expect(queue(() => Promise.reject(new Error('broken')))).rejects.toThrow('broken');
     expect(await queue(() => Promise.resolve('next'))).toBe('next');
+  });
+
+  it('stops every process a timed-out tool started, and only then gives its place back', async () => {
+    const dir = await makeProject({});
+    const pidFile = join(dir, 'worker.pid');
+    const started = performance.now();
+    await expect(runCommand(['sh', '-c', `sleep 30 & echo $! > ${pidFile}; wait`], dir, { timeoutMs: QUICK_TIMEOUT_MS })).rejects.toBeInstanceOf(ToolTimeout);
+    expect(performance.now() - started).toBeLessThan(CLOSED_WITHIN_MS);
+    const worker = Number((await readFile(pidFile, 'utf8')).trim());
+    expect(() => process.kill(worker, 0)).toThrow();
   });
 
   it('stops a tool that runs past its time as a tool error, and lets one within it finish', async () => {

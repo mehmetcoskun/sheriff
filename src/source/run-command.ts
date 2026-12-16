@@ -9,6 +9,9 @@ const MS_PER_MINUTE = 60_000;
 const DEFAULT_TIMEOUT_MINUTES = 10;
 // `SHERIFF_TOOL_TIMEOUT_MINUTES=20` gives a slow machine more time; the default stops a hung tool long before CI would.
 const TIMEOUT_VARIABLE = 'SHERIFF_TOOL_TIMEOUT_MINUTES';
+const CLOSE_GRACE_MS = 5000;
+// The exit codes a shell gives a run stopped by these signals (128 + the signal number).
+const SIGNAL_EXIT = { SIGINT: 130, SIGTERM: 143 };
 
 type CommandOptions = { env?: Record<string, string>; input?: string; timeoutMs?: number };
 
@@ -23,12 +26,44 @@ function defaultTimeout(): number {
   return (Number.isFinite(minutes) && minutes > 0 ? minutes : DEFAULT_TIMEOUT_MINUTES) * MS_PER_MINUTE;
 }
 
+// Process groups still running; a run that ends or is interrupted takes them down, since a group of its own no longer hears the terminal's Ctrl-C.
+const groups = new Set<number>();
+let isGuarded = false;
+
+function killGroup(pid: number): void {
+  try {
+    process.kill(-pid, 'SIGKILL');
+  } catch {
+    // The group is already gone.
+  }
+}
+
+function guardGroups(): void {
+  if (isGuarded) return;
+  isGuarded = true;
+  process.once('exit', () => groups.forEach(killGroup));
+  for (const signal of ['SIGINT', 'SIGTERM'] as const)
+    process.once(signal, () => {
+      groups.forEach(killGroup);
+      process.exit(SIGNAL_EXIT[signal]);
+    });
+}
+
 function started(argv: string[], cwd: string, options: CommandOptions): Promise<CommandOutput> {
   const [command = '', ...args] = argv;
   const timeoutMs = options.timeoutMs ?? defaultTimeout();
+  guardGroups();
   return new Promise((resolve, reject) => {
     const stdin = options.input === undefined ? 'ignore' : 'pipe';
-    const child = spawn(command, args, { cwd, env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', ...options.env }, stdio: [stdin, 'pipe', 'pipe'] });
+    // A group of its own, so a timeout stops the workers and shells a tool starts too, not only the tool.
+    const child = spawn(command, args, {
+      cwd,
+      detached: true,
+      env: { ...process.env, FORCE_COLOR: '0', NO_COLOR: '1', ...options.env },
+      stdio: [stdin, 'pipe', 'pipe'],
+    });
+    const pid = child.pid;
+    if (pid !== undefined) groups.add(pid);
     // A command may exit before reading its input; the exit code already says what happened.
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(options.input);
@@ -40,18 +75,31 @@ function started(argv: string[], cwd: string, options: CommandOptions): Promise<
       output.push(chunk.toString());
     });
     child.stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
+    let timedOut: ToolTimeout | null = null;
+    let grace: NodeJS.Timeout | undefined;
+    const finish = (code: number | null): void => {
+      clearTimeout(timer);
+      clearTimeout(grace);
+      if (pid !== undefined) groups.delete(pid);
+      if (timedOut) reject(timedOut);
+      else resolve({ code: code ?? FAILED_TO_START, stdout: stdout.join(''), output: output.join('') });
+    };
     const timer = setTimeout(() => {
-      child.kill('SIGKILL');
-      reject(new ToolTimeout(`${argv.join(' ')} ${String(timeoutMs / MS_PER_MINUTE)} dakikada bitmedi (zaman aşımı)`));
+      timedOut = new ToolTimeout(`${argv.join(' ')} ${String(timeoutMs / MS_PER_MINUTE)} dakikada bitmedi (zaman aşımı)`);
+      if (pid !== undefined) killGroup(pid);
+      // The queue place is given back once the group has closed its output; one that escaped the group is cut off after a grace period.
+      grace = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        finish(null);
+      }, CLOSE_GRACE_MS);
     }, timeoutMs);
     child.on('error', (error) => {
       clearTimeout(timer);
+      if (pid !== undefined) groups.delete(pid);
       resolve({ code: FAILED_TO_START, stdout: '', output: String(error) });
     });
-    child.on('close', (code) => {
-      clearTimeout(timer);
-      resolve({ code: code ?? FAILED_TO_START, stdout: stdout.join(''), output: output.join('') });
-    });
+    child.on('close', finish);
   });
 }
 
