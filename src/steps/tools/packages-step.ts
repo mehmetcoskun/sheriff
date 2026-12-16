@@ -16,6 +16,7 @@ const LOCKFILE_UNREADABLE = /failed to parse lockfile/;
 const NEEDS_REGISTRY = /failed to resolve|ConnectionRefused|error downloading/i;
 // Nothing listens on the discard port, so the check never goes to the network.
 const UNREACHABLE_REGISTRY = 'http://127.0.0.1:9/';
+const UNVERIFIED = 'bun.lock doğrulanamadı: bun, kilitte olmayan bir paket için kayıt deposuna gitmek istedi (bun install ile kilidi tamamlayın):';
 const LOCK_MISMATCH = 'bun.lock package.json ile uyuşmuyor; paketleri bun add / bun remove ile değiştirip bun install çalıştırın.';
 
 function otherLockFindings(dir: string): Finding[] {
@@ -30,14 +31,31 @@ async function workspaceOf(app: App, root: string): Promise<string | null> {
   return patterns.some((pattern) => matchesGlob(path, pattern)) ? path : null;
 }
 
+// The line that names what bun went looking for.
+function registryLine(output: string): string {
+  return (
+    output
+      .split('\n')
+      .find((line) => NEEDS_REGISTRY.test(line))
+      ?.trim() ?? ''
+  );
+}
+
+// What the dry run's output proves: a lockfile bun cannot read, one that differs from the manifest, or only that the check could not finish.
+export function dryRunFindings(code: number, output: string): Finding[] {
+  // A lockfile bun cannot parse also makes it say the lockfile changed; the parse error is the real cause.
+  if (LOCKFILE_UNREADABLE.test(output)) return tail(output);
+  if (LOCKFILE_CHANGED.test(output)) return [{ file: 'package.json', text: LOCK_MISMATCH }];
+  // Reaching for the registry proves nothing was found offline, not that the manifest changed; the check says it could not finish.
+  if (NEEDS_REGISTRY.test(output)) return [{ file: BUN_LOCK, text: `${UNVERIFIED} ${registryLine(output)}` }];
+  return code === 0 ? [] : tail(output);
+}
+
 // Scripts never run during the check; the dry run only compares the manifest with the lockfile.
 async function dryRun(dir: string): Promise<Finding[]> {
   const argv = ['bun', 'install', '--frozen-lockfile', '--dry-run', '--ignore-scripts', `--registry=${UNREACHABLE_REGISTRY}`];
   const { code, output } = await runCommand(argv, dir);
-  // A lockfile bun cannot parse also makes it say the lockfile changed; the parse error is the real cause.
-  if (LOCKFILE_UNREADABLE.test(output)) return tail(output);
-  if (LOCKFILE_CHANGED.test(output) || NEEDS_REGISTRY.test(output)) return [{ file: 'package.json', text: LOCK_MISMATCH }];
-  return code === 0 ? [] : tail(output);
+  return dryRunFindings(code, output);
 }
 
 // The offline comparison names the edited dependency; the dry run then catches what it cannot see, like a broken lockfile.

@@ -2,7 +2,7 @@ import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
-import { packagesStep } from '#src/steps/tools/packages-step';
+import { dryRunFindings, packagesStep } from '#src/steps/tools/packages-step';
 import { makeApp, makeProject } from './fixture';
 
 const LOCAL_PACKAGE = (name: string): string => JSON.stringify({ name, version: '1.0.0' });
@@ -76,5 +76,19 @@ describe('packagesStep', () => {
     expect(await packagesStep.run(makeApp(join(root, 'apps', 'web'), { dependencies: ['b'] }), root)).toEqual([
       { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): dependencies.b' },
     ]);
+  });
+});
+
+describe('dryRunFindings', () => {
+  it('tells a lockfile mismatch from a check that could not reach a verdict', () => {
+    const registry = 'Resolving dependencies\nerror: ConnectionRefused downloading package manifest left-pad\nerror: left-pad@1.3.0 failed to resolve';
+    expect(dryRunFindings(1, registry)).toEqual([
+      {
+        file: 'bun.lock',
+        text: 'bun.lock doğrulanamadı: bun, kilitte olmayan bir paket için kayıt deposuna gitmek istedi (bun install ile kilidi tamamlayın): error: ConnectionRefused downloading package manifest left-pad',
+      },
+    ]);
+    expect(dryRunFindings(1, 'error: lockfile had changes, but lockfile is frozen')[0]?.file).toBe('package.json');
+    expect(dryRunFindings(0, 'Checked 3 installs across 4 packages (no changes)')).toEqual([]);
   });
 });
