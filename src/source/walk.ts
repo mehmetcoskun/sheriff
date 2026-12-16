@@ -1,0 +1,31 @@
+export type AstNode = { type: string; start: number; end: number };
+
+function isNode(value: unknown): value is AstNode {
+  return (
+    typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string' && 'start' in value && typeof value.start === 'number'
+  );
+}
+
+function children(node: AstNode): AstNode[] {
+  return Object.values(node).flatMap((value: unknown) => {
+    if (Array.isArray(value)) return value.filter(isNode);
+    return isNode(value) ? [value] : [];
+  });
+}
+
+// oxc's Visitor gives no parents; checks that judge a node by where it sits walk the tree themselves.
+export function walk(root: AstNode, visit: (node: AstNode, ancestors: AstNode[]) => void): void {
+  const ancestors: AstNode[] = [];
+  const step = (node: AstNode): void => {
+    visit(node, ancestors);
+    ancestors.push(node);
+    for (const child of children(node)) step(child);
+    ancestors.pop();
+  };
+  step(root);
+}
+
+// The value a property holds, read from a node the walker passed without narrowing its type.
+export function field(node: AstNode, key: string): unknown {
+  return Object.entries(node).find(([name]) => name === key)?.[1];
+}

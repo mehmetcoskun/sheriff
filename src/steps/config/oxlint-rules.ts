@@ -16,7 +16,6 @@ const CORE_RULES = new Set([
   'typescript/no-non-null-assertion',
   'typescript/consistent-type-assertions',
   'eslint/no-nested-ternary',
-  'eslint/no-magic-numbers',
   'eslint/max-lines',
   'eslint/max-lines-per-function',
   'eslint/complexity',
@@ -26,7 +25,7 @@ const CORE_RULES = new Set([
   'typescript/ban-ts-comment',
 ]);
 // Sheriff checks these itself with the AST; an oxlint setting would only hide that they moved.
-const MANAGED_RULES = new Set(['eslint/max-params', 'eslint/id-length']);
+const MANAGED_RULES = new Set(['eslint/max-params', 'eslint/id-length', 'eslint/no-magic-numbers']);
 // Keys that only add to what the profile sets; they are listed as the app's own choices.
 const NOTED_KEYS = ['plugins', 'jsPlugins', 'env', 'globals', 'settings'];
 const ALL_FILES = 'tüm dosyalar';

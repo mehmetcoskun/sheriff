@@ -93,7 +93,7 @@ describe('configStep oxlint', () => {
 });
 
 describe('configStep oxlint limits', () => {
-  it('fails a core rule missing from the profile when turned off, a wider allow list and a lowered category', async () => {
+  it('fails a core rule turned off, any magic-number setting under either plugin name and a lowered category', async () => {
     const config = {
       extends: [PROFILE],
       categories: { correctness: 'off', pedantic: 'warn' },
@@ -102,7 +102,7 @@ describe('configStep oxlint limits', () => {
     const { texts, notes } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }));
     expect(texts).toEqual([
       'çekirdek kural gevşetilemez: typescript/ban-ts-comment (tüm dosyalar)',
-      'çekirdek kural gevşetilemez: typescript/no-magic-numbers (tüm dosyalar)',
+      'sheriff bu kuralı kendisi denetler, ayarı kaldır: typescript/no-magic-numbers (tüm dosyalar)',
       'kategori gevşetilemez: correctness = "off"',
     ]);
     expect(notes).toEqual(['istisna: kategori pedantic = "warn"']);

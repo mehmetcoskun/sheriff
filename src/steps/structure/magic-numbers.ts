@@ -1,19 +1,16 @@
-import { Visitor, type Expression, type Statement } from 'oxc-parser';
+import type { Statement } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 import { TEST_CODE_FILE } from '#src/source/test-files';
+import { field, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const ALLOWED = new Set([-1, 0, 1, 2]);
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
+const WRAPPERS = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'UnaryExpression']);
+const RADIX_FUNCTIONS = new Set(['parseInt']);
+const RADIX_ARGUMENT = 1;
 
 type Range = { start: number; end: number };
-
-function numberOf(node: Expression): number | null {
-  if (node.type === 'Literal' && typeof node.value === 'number') return node.value;
-  if (node.type === 'UnaryExpression' && node.operator === '-' && node.argument.type === 'Literal' && typeof node.argument.value === 'number')
-    return -node.argument.value;
-  return null;
-}
 
 // A module-level UPPER_SNAKE constant is the named home the rule asks for, so numbers inside it are its point.
 function namedConstantRanges(body: Statement[]): Range[] {
@@ -28,23 +25,51 @@ function namedConstantRanges(body: Statement[]): Range[] {
   });
 }
 
-// oxlint's no-magic-numbers skips object values and JSX attributes; these are the places a bare number hides most often.
+function signedValue(node: AstNode, parent: AstNode | undefined): number | null {
+  const value = field(node, 'value');
+  if (node.type !== 'Literal' || typeof value !== 'number') return null;
+  return parent?.type === 'UnaryExpression' && field(parent, 'operator') === '-' ? -value : value;
+}
+
+function nameOf(node: unknown): string {
+  return typeof node === 'object' && node !== null && 'name' in node && typeof node.name === 'string' ? node.name : '';
+}
+
+// `parseInt` and `Number.parseInt` alike: a plain call names the function, a member call names its property.
+function calleeName(call: AstNode): string {
+  const callee = field(call, 'callee');
+  if (typeof callee !== 'object' || callee === null) return '';
+  return 'property' in callee ? nameOf(callee.property) : nameOf(callee);
+}
+
+// The place a number is used, once parentheses, casts and its sign are looked through.
+function usage(node: AstNode, ancestors: AstNode[]): { holder: AstNode | undefined; value: AstNode } {
+  let value = node;
+  let index = ancestors.length - 1;
+  while (index >= 0 && WRAPPERS.has(ancestors[index]?.type ?? '')) value = ancestors[index--] ?? value;
+  return { holder: ancestors[index], value };
+}
+
+function isExempt(node: AstNode, ancestors: AstNode[]): boolean {
+  if (ancestors.some((ancestor) => ancestor.type === 'TSLiteralType' || ancestor.type === 'TSEnumMember')) return true;
+  const { holder, value } = usage(node, ancestors);
+  if (!holder) return false;
+  if (holder.type === 'VariableDeclarator') return field(holder, 'init') === value;
+  if (holder.type === 'PropertyDefinition') return field(holder, 'readonly') === true && field(holder, 'value') === value;
+  const args = field(holder, 'arguments');
+  return holder.type === 'CallExpression' && RADIX_FUNCTIONS.has(calleeName(holder)) && Array.isArray(args) && args[RADIX_ARGUMENT] === value;
+}
+
+// The only magic-number check: oxlint's rule cannot leave numbers in object types alone, and skips object values and JSX attributes.
 export function magicNumberFindings(source: ParsedSource): Finding[] {
   if (TEST_CODE_FILE.test(source.path)) return [];
   const named = namedConstantRanges(source.program.body);
   const findings: Finding[] = [];
-  const check = (value: Expression): void => {
-    const number = numberOf(value);
-    if (number === null || ALLOWED.has(number) || named.some((range) => value.start >= range.start && value.end <= range.end)) return;
-    findings.push({ file: source.path, line: source.lineOf(value.start), text: `sihirli sayı ${number}; adı olan bir sabite (UPPER_SNAKE) taşınmalı` });
-  };
-  new Visitor({
-    ObjectExpression(node) {
-      for (const property of node.properties) if (property.type === 'Property') check(property.value);
-    },
-    JSXAttribute(node) {
-      if (node.value?.type === 'JSXExpressionContainer' && node.value.expression.type !== 'JSXEmptyExpression') check(node.value.expression);
-    },
-  }).visit(source.program);
+  walk(source.program, (node, ancestors) => {
+    const number = signedValue(node, ancestors.at(-1));
+    if (number === null || ALLOWED.has(number) || named.some((range) => node.start >= range.start && node.end <= range.end) || isExempt(node, ancestors))
+      return;
+    findings.push({ file: source.path, line: source.lineOf(node.start), text: `sihirli sayı ${number}; adı olan bir sabite (UPPER_SNAKE) taşınmalı` });
+  });
   return findings;
 }

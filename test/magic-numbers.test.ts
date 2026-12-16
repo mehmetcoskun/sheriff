@@ -34,4 +34,39 @@ describe('magicNumberFindings', () => {
       linesOf('src/types.ts', ['export enum Size { Small = 10 }', 'export type Box = { width: 40 };', 'export const box: { width: 40 } | null = null;']),
     ).toEqual([]);
   });
+
+  it('fails what oxlint used to catch: defaults, class fields, array elements, indexes, call arguments and arithmetic', () => {
+    const lines = [
+      'export function page(size = 10) { return size; }',
+      'export class Box { width = 40; }',
+      'export const pair = [3, 4];',
+      'export const third = pair[3];',
+      'setTimeout(() => undefined, 500);',
+      'export const half = pair.length * 0.5;',
+    ];
+    expect(linesOf('src/box.ts', lines)).toEqual([1, 2, 3, 3, 4, 5, 6]);
+  });
+
+  it('sees through parentheses, casts and satisfies', () => {
+    const lines = ['export const delays = { first: (100), second: 200 as const, third: 300 satisfies number };'];
+    expect(linesOf('src/delays.ts', lines)).toEqual([1, 1, 1]);
+  });
+
+  it('allows a variable initialised with the number, a readonly class field, an enum, the parseInt radix and every type position', () => {
+    const lines = [
+      'export const timeout = 5000;',
+      'export class Box { readonly width = 40; }',
+      'export enum Size { Small = 10, Large = -20 }',
+      "export const parsed = parseInt('7', 10) + Number.parseInt('8', 16);",
+      'export type Shape = { size: 5; pair: [3, 4]; at: (x: 9) => -7 };',
+      'export interface Panel { width: 7 }',
+      'export const shape = { size: 5 } as unknown as Shape;',
+    ];
+    expect(linesOf('src/shapes.ts', lines)).toEqual([7]);
+  });
+
+  it('skips every kind of test code, helper folders included', () => {
+    for (const path of ['src/a.test.ts', 'src/a.spec.tsx', 'test/helper.ts', 'src/__tests__/a.ts', 'test/a.e2e-spec.ts'])
+      expect(linesOf(path, ['export const sample = { timeout: 500 };'])).toEqual([]);
+  });
 });
