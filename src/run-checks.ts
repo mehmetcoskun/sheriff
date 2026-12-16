@@ -1,9 +1,9 @@
+import { join, relative } from 'node:path';
 import type { Discovery } from './apps/discover-apps';
 import type { CliOptions } from './cli-options';
 import { reportProgress } from './report/progress';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
 import { setupStep } from './steps/setup/setup-step';
-import { stagingStep } from './steps/staging-step';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
@@ -42,21 +42,25 @@ function discoveryStep(problems: Finding[]): Step {
   return { key: 'discovery', title: 'Uygulamalar bulundu, sheriff.json geçerli', run: () => Promise.resolve(problems) };
 }
 
-export async function runChecks(root: string, discovery: Discovery, options: CliOptions): Promise<Report> {
+// In hook mode the apps are checked in a snapshot of the commit while git metadata stays in the repository.
+export type Roots = { repo: string; apps: string };
+
+export async function runChecks(roots: Roots, discovery: Discovery, options: CliOptions): Promise<Report> {
   const { only, isJson } = options;
-  const context = { root, isJson };
+  const root = roots.repo;
+  const appContext = { root: roots.apps, isJson };
+  const toRepo = (dir: string): string => join(root, relative(roots.apps, dir));
   const apps = discovery.apps.filter((app) => !only || app.name === only);
-  const hookSteps = options.isHook ? [stagingStep] : [];
-  const repoSteps = [discoveryStep(discovery.problems), setupStep(discovery.apps), ...hookSteps, ...REPO_STEPS];
+  const repoSteps = [discoveryStep(discovery.problems), setupStep(discovery.apps.map((app) => ({ ...app, dir: toRepo(app.dir) }))), ...REPO_STEPS];
   const projects = [...apps.map((app) => app.name), REPO_PROJECT];
   reportProgress(isJson, { projects });
-  const appResults = await Promise.all(apps.map(async (app) => [app.name, await runSteps(APP_STEPS, app, app.name, context)] as const));
-  const repoResults = await runSteps(repoSteps, repoApp(root), REPO_PROJECT, context);
+  const appResults = await Promise.all(apps.map(async (app) => [app.name, await runSteps(APP_STEPS, app, app.name, appContext)] as const));
+  const repoResults = await runSteps(repoSteps, repoApp(root), REPO_PROJECT, { root, isJson });
   return {
     root,
     ranAt: new Date().toISOString(),
     projects,
-    paths: Object.fromEntries([...apps.map((app) => [app.name, app.dir]), [REPO_PROJECT, root]]),
+    paths: Object.fromEntries([...apps.map((app) => [app.name, toRepo(app.dir)]), [REPO_PROJECT, root]]),
     steps: Object.fromEntries([...APP_STEPS, ...repoSteps].map((step) => [step.key, step.title])),
     results: { ...Object.fromEntries(appResults), [REPO_PROJECT]: repoResults },
   };

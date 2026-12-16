@@ -195,6 +195,14 @@ describe('configStep tsconfig', () => {
 });
 
 describe('configStep old tools', () => {
+  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip and jscpd', async () => {
+    const tools = { dependencies: ['knip', 'jscpd'] };
+    const sheriffCopy = await sheriffApp({ 'package.json': JSON.stringify({ name: 'sheriff' }) }, tools);
+    expect((await run(sheriffCopy)).texts).toEqual([]);
+    const shop = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, tools);
+    expect((await run(shop)).texts).toEqual(['knip uygulamaya kurulmaz; sheriff kendisi getirir', 'jscpd uygulamaya kurulmaz; sheriff kendisi getirir']);
+  });
+
   it('fails eslint packages and scripts, and a jest-expo preset that is only a comment', async () => {
     const jestConfig = "// preset: 'jest-expo'\nmodule.exports = { preset: 'react-native' };\n";
     const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";

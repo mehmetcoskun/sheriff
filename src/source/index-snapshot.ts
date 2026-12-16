@@ -1,0 +1,65 @@
+import { appendFile, copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { dirname, join, resolve } from 'node:path';
+import { NUL } from './known-names';
+import { runCommand } from './run-command';
+
+const TRAILING_SLASH = /\/$/;
+const GLOB_SPECIAL = /[*?[\]\\!#]/g;
+
+async function git(argv: string[], cwd: string): Promise<string> {
+  const { code, stdout, output } = await runCommand(['git', ...argv], cwd);
+  if (code !== 0) throw new Error(`git ${argv.join(' ')}: ${output.trim()}`);
+  return stdout.trim();
+}
+
+// Git sets these for its hooks; left in place they would point every tool and test the check starts at this repository.
+const HOOK_GIT_VARIABLES = ['GIT_INDEX_FILE', 'GIT_DIR', 'GIT_WORK_TREE', 'GIT_PREFIX', 'GIT_COMMON_DIR', 'GIT_OBJECT_DIRECTORY'];
+
+// Git hands a hook the index of the commit being made (a temporary one for `commit -a` or `commit <path>`); it is read once, then cleared.
+export function takeHookIndex(root: string): string | null {
+  const fromHook = process.env['GIT_INDEX_FILE'];
+  for (const name of HOOK_GIT_VARIABLES) delete process.env[name];
+  return fromHook ? resolve(root, fromHook) : null;
+}
+
+// Ignored files never get checked, but tools need them: node_modules, generated type stubs, build output of references.
+async function linkIgnored(root: string, snapshot: string): Promise<void> {
+  const listed = await git(['ls-files', '-z', '--others', '--ignored', '--exclude-standard', '--directory'], root);
+  const entries = listed
+    .split(NUL)
+    .filter(Boolean)
+    .map((entry) => entry.replace(TRAILING_SLASH, ''));
+  for (const entry of entries) {
+    await mkdir(dirname(join(snapshot, entry)), { recursive: true });
+    await symlink(join(root, entry), join(snapshot, entry));
+  }
+  // A pattern like `.expo/` matches only folders, and a link is a file to git, so each link is excluded by its exact path.
+  const exclude = entries.map((entry) => `/${entry.replace(GLOB_SPECIAL, '\\$&')}`).join('\n');
+  await appendFile(join(snapshot, '.git', 'info', 'exclude'), `\n${exclude}\n`);
+}
+
+// A repository of its own, borrowing the real objects, so every git call of the steps sees exactly the commit's files.
+async function buildSnapshot(root: string, snapshot: string, hookIndex: string | null): Promise<void> {
+  const gitDir = resolve(root, await git(['rev-parse', '--absolute-git-dir'], root));
+  const commonDir = resolve(root, await git(['rev-parse', '--git-common-dir'], root));
+  await git(['init', '-q'], snapshot);
+  await writeFile(join(snapshot, '.git', 'objects', 'info', 'alternates'), `${join(commonDir, 'objects')}\n`);
+  await copyFile(hookIndex ?? join(gitDir, 'index'), join(snapshot, '.git', 'index'));
+  const { code, output } = await runCommand(['git', 'checkout-index', '--all', '--force'], snapshot, {
+    env: { GIT_INDEX_FILE: join(snapshot, '.git', 'index') },
+  });
+  if (code !== 0) throw new Error(`git checkout-index: ${output.trim()}`);
+  await linkIgnored(root, snapshot);
+}
+
+// The staged tree is what gets committed; unstaged edits and untracked files neither block the commit nor hide its problems.
+export async function withIndexSnapshot<Result>(root: string, hookIndex: string | null, run: (snapshot: string) => Promise<Result>): Promise<Result> {
+  const snapshot = await mkdtemp(join(tmpdir(), 'sheriff-index-'));
+  try {
+    await buildSnapshot(root, snapshot, hookIndex);
+    return await run(snapshot);
+  } finally {
+    await rm(snapshot, { recursive: true, force: true });
+  }
+}

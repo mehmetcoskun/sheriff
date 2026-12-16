@@ -1,9 +1,10 @@
 #!/usr/bin/env bun
 import { discoverApps } from './apps/discover-apps';
-import { checkAppName, parseOptions, UsageError } from './cli-options';
+import { checkAppName, parseOptions, UsageError, type CliOptions } from './cli-options';
 import { checkCommitMessage } from './commit-msg';
 import { formatReport } from './report/print-report';
-import { hasFailure, runChecks } from './run-checks';
+import { hasFailure, runChecks, type Roots } from './run-checks';
+import { takeHookIndex, withIndexSnapshot } from './source/index-snapshot';
 
 const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] [--hook] | sheriff commit-msg <dosya>';
 const COMMIT_MSG = 'commit-msg';
@@ -22,12 +23,18 @@ async function main(): Promise<number> {
   if (command === COMMIT_MSG) return commitMsg(rest);
   const options = parseOptions(process.argv.slice(2));
   const root = process.cwd();
-  const discovery = await discoverApps(root);
+  const hookIndex = takeHookIndex(root);
+  if (options.isHook) return withIndexSnapshot(root, hookIndex, (snapshot) => checkAndReport({ repo: root, apps: snapshot }, options));
+  return checkAndReport({ repo: root, apps: root }, options);
+}
+
+async function checkAndReport(roots: Roots, options: CliOptions): Promise<number> {
+  const discovery = await discoverApps(roots.apps);
   checkAppName(
     options.only,
     discovery.apps.map((app) => app.name),
   );
-  const report = await runChecks(root, discovery, options);
+  const report = await runChecks(roots, discovery, options);
   process.stdout.write(options.isJson ? `${JSON.stringify(report)}\n` : formatReport(report, options.isQuiet));
   return hasFailure(report) ? 1 : 0;
 }

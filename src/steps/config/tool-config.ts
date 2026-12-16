@@ -1,8 +1,8 @@
-import { existsSync, readdirSync, realpathSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
-import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { App, Finding } from '#src/types';
 import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
 import { readJsonObject } from './read-json';
@@ -17,9 +17,9 @@ const EXPO_FORBIDDEN = ['@testing-library/react-native', 'vitest'];
 const MAESTRO_DIRS = ['maestro', '.maestro'];
 const JEST_CONFIG = /^jest\.config\.[cm]?[jt]s$/;
 
-function toolFindings(app: App): Finding[] {
-  // Sheriff itself is where these tools belong.
-  if (realpathSync(app.dir) === realpathSync(SHERIFF_ROOT)) return [];
+async function toolFindings(app: App): Promise<Finding[]> {
+  // Sheriff itself is where these tools belong; it is known by its package name, so a copy of its commit counts too.
+  if ((await readJsonObject(join(app.dir, 'package.json')))?.['name'] === SHERIFF_PACKAGE) return [];
   const installed = app.dependencies.filter((name) => SHERIFF_TOOLS.has(name) || PRETTIER_PLUGIN.test(name));
   return installed.map((name) => ({ file: 'package.json', text: `${name} uygulamaya kurulmaz; sheriff kendisi getirir` }));
 }
@@ -56,5 +56,5 @@ async function expoFindings(app: App): Promise<Finding[]> {
 }
 
 export async function toolConfigFindings(app: App): Promise<Finding[]> {
-  return [...toolFindings(app), ...eslintFindings(app), ...(await expoFindings(app))];
+  return [...(await toolFindings(app)), ...eslintFindings(app), ...(await expoFindings(app))];
 }
