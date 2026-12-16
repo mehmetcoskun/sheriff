@@ -70,11 +70,14 @@ function started(argv: string[], cwd: string, options: CommandOptions): Promise<
     // Both streams go into one log as they arrive, so an error reads beside the line that led to it.
     const stdout: string[] = [];
     const output: string[] = [];
-    child.stdout?.on('data', (chunk: Buffer) => {
-      stdout.push(chunk.toString());
-      output.push(chunk.toString());
+    // A character split across two chunks (`ü` is two bytes) is decoded whole, not as two replacement marks.
+    child.stdout?.setEncoding('utf8');
+    child.stderr?.setEncoding('utf8');
+    child.stdout?.on('data', (chunk: string) => {
+      stdout.push(chunk);
+      output.push(chunk);
     });
-    child.stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
+    child.stderr?.on('data', (chunk: string) => output.push(chunk));
     let timedOut: ToolTimeout | null = null;
     let grace: NodeJS.Timeout | undefined;
     const finish = (code: number | null): void => {

@@ -123,6 +123,11 @@ describe('tool errors and their log (3.2)', () => {
     expect((await runCommand(['sh', '-c', script], '.')).output).toBe('one\ntwo\nthree\n');
   });
 
+  it('decodes a character whose bytes arrive in two chunks (review 15)', async () => {
+    const split = String.raw`printf '\303'; sleep 0.1; printf '\274\n'`;
+    expect(await runCommand(['sh', '-c', split], '.')).toEqual({ code: 0, stdout: 'ü\n', output: 'ü\n' });
+  });
+
   it('shows a tool error as its last lines, each cut short', () => {
     const lines = Array.from({ length: 40 }, (_unused, line) => `line ${String(line)}`);
     const [error] = tail([...lines, 'x'.repeat(400)].join('\n'), 'knip çalışmadı');
