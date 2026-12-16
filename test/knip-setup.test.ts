@@ -41,12 +41,38 @@ describe('knip setting (review 8)', () => {
   });
 });
 
+describe('knip dependency exceptions in workspaces', () => {
+  it('lists an ignoreDependencies entry of a workspace with its name', async () => {
+    const config = JSON.stringify({ ignoreDependencies: ['top'], workspaces: { '.': { ignoreDependencies: ['runtime-loaded'] } } });
+    const dir = await makeProject(files({ 'knip.json': config }));
+    const outcome = await unusedStep.run(makeApp(dir), dir);
+    expect(Array.isArray(outcome) || 'reason' in outcome ? [] : outcome.notes.map((note) => note.text)).toEqual(
+      expect.arrayContaining(['knip istisnası (ignoreDependencies): top', 'knip istisnası (ignoreDependencies, workspace .): runtime-loaded']),
+    );
+  });
+});
+
 describe('unused exports that leave the app (review 8, R6.2)', () => {
-  it('excepts files a conditional or string exports field publishes, and members of an enum registered with GraphQL', async () => {
-    const manifest = JSON.stringify({ name: 'x', type: 'module', exports: { '.': { import: './src/index.ts', types: './src/index.ts' } } });
-    const kinds = "export enum Kind { A = 'A', B = 'B' }\nregisterEnumType(Kind, { name: 'Kind' });";
-    const index = "import { Kind } from './kind';\nexport const first = Kind.A;\nexport const second = 2;";
-    const dir = await makeProject({ 'package.json': manifest, 'src/index.ts': index, 'src/kind.ts': kinds });
-    expect(findingsOf(await unusedStep.run(makeApp(dir), dir))).toEqual([]);
+  const PUBLISHED = JSON.stringify({
+    name: 'x',
+    type: 'module',
+    dependencies: { '@nestjs/graphql': '1.0.0' },
+    exports: { '.': { import: './src/index.ts', types: './src/index.ts' } },
+  });
+  const INDEX = "import { Kind } from './kind';\nexport const first = Kind.A;\nexport const second = 2;";
+  const ENUM = "export enum Kind { A = 'A', B = 'B' }";
+  const findingsWith = async (register: string, call = 'register(Kind);'): Promise<string[]> => {
+    const dir = await makeProject({ 'package.json': PUBLISHED, 'src/index.ts': INDEX, 'src/kind.ts': `${register}\n${ENUM}\n${call}` });
+    return findingsOf(await unusedStep.run(makeApp(dir), dir)).map((finding) => `${finding.file} ${finding.text}`);
+  };
+
+  it('excepts files a conditional or string exports field publishes, and members of an enum registered with GraphQL under any name', async () => {
+    expect(await findingsWith("import { registerEnumType as register } from '@nestjs/graphql';")).toEqual([]);
+    expect(await findingsWith("import * as graphql from '@nestjs/graphql';", "graphql.registerEnumType(Kind, { name: 'Kind' });")).toEqual([]);
+  });
+
+  it('does not take a local function named registerEnumType for Nest GraphQL', async () => {
+    const local = "import { Int } from '@nestjs/graphql';\nconst registerEnumType = (kind: object): object => [kind, Int];";
+    expect(await findingsWith(local, 'registerEnumType(Kind);')).toEqual(['src/kind.ts kullanılmayan enum üyesi: Kind.B']);
   });
 });

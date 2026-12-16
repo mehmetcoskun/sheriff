@@ -93,7 +93,13 @@ async function ownConfig(appDir: string, manifest: JsonValue): Promise<Own> {
 // R6.2: a package the app loads at run time is excepted in its own knip setting, and the report says so.
 function exceptionNotes(own: Own): Finding[] {
   if (own === null || 'problem' in own) return [];
-  return listOf(own.config[IGNORED_DEPENDENCIES]).map((name) => ({ file: own.file, text: `knip istisnası (ignoreDependencies): ${shown(name)}` }));
+  const workspaces = isRecord(own.config[WORKSPACES]) ? Object.entries(own.config[WORKSPACES]) : [];
+  const parts: [string, JsonValue][] = [['', own.config], ...workspaces.map(([name, part]): [string, JsonValue] => [`, workspace ${name}`, part])];
+  return parts.flatMap(([where, part]) =>
+    isRecord(part)
+      ? listOf(part[IGNORED_DEPENDENCIES]).map((name) => ({ file: own.file, text: `knip istisnası (ignoreDependencies${where}): ${shown(name)}` }))
+      : [],
+  );
 }
 
 // The app may keep its own knip setting (R1.4); sheriff's ignores and includeEntryExports (R2.12) are added to it in a copy outside the app.
