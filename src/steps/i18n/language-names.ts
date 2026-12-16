@@ -20,8 +20,10 @@ function languageOf(value: unknown): string | null {
   }
 }
 
+// A code written as a string, in JSX also inside braces: `value="tr"`, `value={'tr'}`.
 function isCodeOf(value: unknown, code: string): boolean {
-  return isNode(value) && languageOf(field(value, 'value')) === code;
+  const inner = isNode(value) && value.type === 'JSXExpressionContainer' ? field(value, 'expression') : value;
+  return isNode(inner) && languageOf(field(inner, 'value')) === code;
 }
 
 function hasCodeEntry(entries: unknown, code: string, valueKey: string): boolean {
@@ -50,8 +52,12 @@ function elementHasCode(node: AstNode, ancestors: AstNode[], code: string): bool
 }
 
 // A language's own name is kept only where it is paired with the language's code: in an object or a picker element beside the code, keyed by it, or chosen by comparing with it.
-export function isLanguageName(text: string, node: AstNode, ancestors: AstNode[]): boolean {
+export function isLanguageName(text: string, written: AstNode, around: AstNode[]): boolean {
   const code = ENDONYMS.get(text.toLocaleLowerCase(TURKISH));
+  // `{'Türkçe'}` in JSX stands where its braces stand.
+  const isWrapped = around.at(-1)?.type === 'JSXExpressionContainer';
+  const node = isWrapped ? (around.at(-1) ?? written) : written;
+  const ancestors = isWrapped ? around.slice(0, -1) : around;
   const parent = ancestors.at(-1);
   if (code === undefined || !parent) return false;
   if (parent.type === 'ConditionalExpression') return field(parent, 'test') !== node && comparesWith(field(parent, 'test'), code);

@@ -75,6 +75,9 @@ describe('turkishTextFindings language pickers (review 10)', () => {
       "export const D = { country: 'tr', title: 'Türkçe' };",
       "export const e = (prefix: string) => (prefix + 'tr' ? 'Türkçe' : 'English');",
       'export const F = () => <option value="en">Türkçe</option>;',
+      "export const G = () => <option value={'tr'}>Türkçe</option>;",
+      'export const H = () => <option value="tr">{\'Türkçe\'}</option>;',
+      "export const I = () => <Item value={'tr'} label={'Türkçe'} />;",
     ];
     expect(linesOf('src/a.tsx', source)).toEqual([4, 5, 6]);
   });
