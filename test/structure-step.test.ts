@@ -15,6 +15,17 @@ describe('structureStep', () => {
     ]);
   });
 
+  it('reads JavaScript and ESM/CommonJS TypeScript modules as well', async () => {
+    const dir = await makeProject({
+      'src/a-script.js': 'export const total = (x) => x;\n',
+      'src/b-view.jsx': 'export const view = (v) => v;\n',
+      'src/c-module.mts': 'export const module = (m: number) => m;\n',
+      'src/d-common.cts': 'export const common = (n: number) => n;\n',
+    });
+    const files = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir)).map((finding) => finding.file);
+    expect(files).toEqual(['src/a-script.js', 'src/b-view.jsx', 'src/c-module.mts', 'src/d-common.cts']);
+  });
+
   it('leaves component rules out of apps without React', async () => {
     const dir = await makeProject({ 'src/server.tsx': 'export function Server() { return null; }\nexport function Other() { return null; }\n' });
     expect(await structureStep.run(makeApp(dir, { hasReact: false }), dir)).toEqual([]);

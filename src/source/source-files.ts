@@ -1,7 +1,8 @@
 import type { App } from '#src/types';
 import { projectFiles } from './project-files';
 
-const SOURCE_FILE = /\.tsx?$/;
+// Every module the parser reads: TypeScript, JavaScript and their ESM/CommonJS variants.
+const SOURCE_FILE = /\.[cm]?[jt]sx?$/;
 
 // Paths come back relative to the app folder, e.g. `src/routes/index.tsx`.
 export async function sourceFiles(app: App): Promise<string[]> {
