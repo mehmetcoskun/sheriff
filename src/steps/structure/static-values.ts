@@ -23,8 +23,11 @@ function initialValue(node: AstNode, file: CodeFile, index: CodeIndex): Located 
   const declaration = declarationOf({ node, file }, index);
   const id = declaration ? field(declaration.node, 'id') : null;
   const init = declaration ? field(declaration.node, 'init') : null;
-  const isPlain = declaration?.node.type === 'VariableDeclarator' && isNode(id) && id.type === 'Identifier' && isNode(init);
-  return declaration && isPlain && isNode(init) && !writtenDeclarations(index).has(declaration.node) ? { node: init, file: declaration.file } : null;
+  if (!declaration || writtenDeclarations(index).has(declaration.node)) return null;
+  // A function declared by name stands for itself: `useFactory: createSettings`, `queryFn: fetchUsers`.
+  if (declaration.node.type === 'FunctionDeclaration') return declaration;
+  const isPlain = declaration.node.type === 'VariableDeclarator' && isNode(id) && id.type === 'Identifier' && isNode(init);
+  return isPlain && isNode(init) ? { node: init, file: declaration.file } : null;
 }
 
 function identifierValue(node: AstNode, context: Context): Result {

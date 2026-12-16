@@ -112,6 +112,20 @@ describe('migration settings followed across files and values (R10.0, R10.2, rev
       '2 migration yok: TypeORM ayarında dolu migrations alanı',
     ]);
   });
+
+  it('reads the settings type under an import alias, and a factory declared as a named function (review 13)', () => {
+    const aliased = ["import type { DataSourceOptions as Options } from 'typeorm';", "export const options: Options = { migrations: ['m/*.js'] };"];
+    expect(textsOf(aliased)).toEqual(['2 migration yok: TypeORM ayarında dolu migrations alanı']);
+    const named = [
+      "import { TypeOrmModule } from '@nestjs/typeorm';",
+      'function settings() {',
+      '  return { synchronize: false, migrationsRun: true };',
+      '}',
+      'export const db = TypeOrmModule.forRootAsync({ useFactory: settings });',
+    ];
+    expect(textsOf(named)).toEqual(['5 migration yok: TypeORM ayarında migrationsRun']);
+    expect(textsOf([...named, 'export const reset = () => { settings = () => ({}); };'])).toEqual([]);
+  });
 });
 
 describe('migration files and scripts (R3.11, R9.2)', () => {

@@ -257,3 +257,20 @@ describe('duplicate queries: one entry of a key table (review 13)', () => {
     expect(await run({ 'src/use-a.ts': spread, 'src/use-b.ts': keyed("['users']") })).toEqual([]);
   });
 });
+
+describe('duplicate queries: a queryFn declared as a named function (review 13)', () => {
+  it('follows the function to the document it sends', async () => {
+    const file = (name: string, id: number): string[] => [
+      IMPORT,
+      "import { graphql } from '@/gql';",
+      "import { CUSTOMERS } from './documents';",
+      `function load${name}() {`,
+      `  return request(CUSTOMERS, { id: ${String(id)} });`,
+      '}',
+      `export const use${name} = () => useQuery({ queryKey: ['c', '${name}'], queryFn: load${name} });`,
+    ];
+    const documents = ["import { graphql } from '@/gql';", 'export const CUSTOMERS = graphql(`query Customers { customers { id } }`);'];
+    expect(await run({ 'src/documents.ts': documents, 'src/use-a.ts': file('A', 1), 'src/use-b.ts': file('B', 1) })).toHaveLength(1);
+    expect(await run({ 'src/documents.ts': documents, 'src/use-a.ts': file('A', 1), 'src/use-b.ts': file('B', 2) })).toEqual([]);
+  });
+});

@@ -128,13 +128,20 @@ function moduleSettings(call: AstNode, ancestors: AstNode[], file: CodeFile, ind
   return [options, ...fromFactory].filter((found): found is Located => found !== null);
 }
 
+// The name the package exports a type under: `orm.DataSourceOptions`, or `Options` imported as `DataSourceOptions as Options`.
+function exportedName(typeName: AstNode, ancestors: AstNode[]): string | null {
+  if (typeName.type === 'TSQualifiedName') return nameOf(child(typeName, 'right'));
+  const local = nameOf(typeName);
+  return local === null ? null : (importOf(local, ancestors)?.imported ?? local);
+}
+
 // A declaration typed with TypeORM's or Nest's settings type, written on the name or with `satisfies` / `as`.
 function isTypedSetting(node: AstNode, ancestors: AstNode[]): boolean {
   const init = child(node, 'init');
   const annotation =
     child(child(child(node, 'id'), 'typeAnnotation'), 'typeAnnotation') ?? (init && TYPE_WRAPPERS.has(init.type) ? child(init, 'typeAnnotation') : null);
   const typeName = annotation?.type === 'TSTypeReference' ? child(annotation, 'typeName') : null;
-  const written = typeName ? nameOf(typeName.type === 'TSQualifiedName' ? child(typeName, 'right') : typeName) : null;
+  const written = typeName ? exportedName(typeName, ancestors) : null;
   const from = written === null ? undefined : OPTIONS_TYPES.get(written);
   return from !== undefined && written !== null && isPackageName(typeName, written, ancestors, from);
 }
