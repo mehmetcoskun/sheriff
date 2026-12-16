@@ -109,3 +109,24 @@ describe('i18nStep partly traced keys (review 8)', () => {
     ]);
   });
 });
+
+describe('i18nStep translate functions under other names (review 8)', () => {
+  it('follows a renamed t with its namespace and keyPrefix, an alias of i18n.t, and the ns option and Trans ns', async () => {
+    const source = [
+      "import { useTranslation } from 'react-i18next';",
+      'export function Page() {',
+      "  const { t: other } = useTranslation('common', { keyPrefix: 'kp' });",
+      '  const { t: plain } = useTranslation();',
+      '  const say = i18n.t;',
+      "  return [other('inner'), plain('common:ns.key'), say('top'), plain('items', { ns: 'cart' }), <Trans ns=\"cart\" i18nKey=\"title\" />];",
+      '}',
+    ].join('\n');
+    const messages = { common: JSON.stringify({ kp: { inner: 'A' }, ns: { key: 'B' } }), cart: JSON.stringify({ items: 'C', title: 'D' }) };
+    const files = {
+      'src/locales/tr/common.json': messages.common,
+      'src/locales/tr/cart.json': messages.cart,
+      'src/locales/tr/index.json': JSON.stringify({ top: 'E', items: 'F' }),
+    };
+    expect(await run({ ...files, 'src/page.tsx': source })).toEqual([{ file: 'src/locales/tr/index.json', line: 1, text: 'kullanılmayan çeviri: items' }]);
+  });
+});
