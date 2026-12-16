@@ -1,29 +1,34 @@
-import type { ParsedSource } from '#src/source/parse-source';
-import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
+import { callersOf, declarationOf, isDeclaration, type CodeIndex, type Located } from './code-index';
 
-// What the names of one file stand for, as far as a translation key can travel through them.
-export type FileFacts = {
-  constants: Map<string, AstNode>;
-  // Local import name to the name the other module exports.
-  imports: Map<string, string>;
-  // An identifier that is a callback parameter, to the collection the callback walks.
-  iterated: Map<number, AstNode>;
-  // An identifier that reads a parameter, to the arguments the function's callers in this file pass there.
-  parameters: Map<number, AstNode[]>;
-  app: Map<string, Located>;
+// The values an expression can take, each where it is written; `isOpen` when some path could not be followed to its source.
+export type Values = { found: Located[]; isOpen: boolean };
+// What a walk carries: the app's code and the nodes already on the path, so a cycle ends.
+export type Flow = { index: CodeIndex; seen: Set<AstNode> };
+
+const TRANSPARENT: Record<string, string> = {
+  ParenthesizedExpression: 'expression',
+  TSAsExpression: 'expression',
+  TSSatisfiesExpression: 'expression',
+  TSNonNullExpression: 'expression',
+  JSXExpressionContainer: 'expression',
+  AwaitExpression: 'argument',
 };
-// A value node together with the file it is written in, so its own names resolve there.
-export type Located = { node: AstNode; facts: FileFacts };
-// Constants each file exports by name, so `t(PLAN_LABEL_KEY[plan])` reaches the object in another file.
-type AppConstants = Map<string, Located>;
-
-const TRANSPARENT = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'JSXExpressionContainer']);
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const BRANCHES: Record<string, string[]> = { ConditionalExpression: ['consequent', 'alternate'], LogicalExpression: ['left', 'right'] };
 const ITERATORS = new Set(['map', 'forEach', 'flatMap', 'filter', 'find', 'some', 'every']);
+// List methods whose result holds entries of the list itself, and those that give back one of its entries.
+const KEEPING = new Set(['filter', 'slice', 'toSorted', 'toReversed', 'sort', 'reverse', 'concat']);
+const PICKING = new Set(['find', 'findLast', 'at']);
+const MAP = 'map';
+const FLAT_MAP = 'flatMap';
+const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+const CLOSED: Values = { found: [], isOpen: false };
+const OPEN: Values = { found: [], isOpen: true };
 
 export function unwrapped(node: AstNode): AstNode {
-  const inner = field(node, 'expression');
-  return TRANSPARENT.has(node.type) && isNode(inner) ? unwrapped(inner) : node;
+  const key = TRANSPARENT[node.type];
+  const inner = key === undefined ? null : field(node, key);
+  return isNode(inner) ? unwrapped(inner) : node;
 }
 
 export function children(node: AstNode, key: string): AstNode[] {
@@ -31,101 +36,196 @@ export function children(node: AstNode, key: string): AstNode[] {
   return Array.isArray(value) ? value.filter(isNode) : [];
 }
 
-function constantsOf(source: ParsedSource): Map<string, AstNode> {
-  const constants = new Map<string, AstNode>();
-  walk(source.program, (node) => {
-    if (node.type !== 'VariableDeclaration' || field(node, 'kind') !== 'const') return;
-    for (const declarator of children(node, 'declarations')) {
-      const id = field(declarator, 'id');
-      const init = field(declarator, 'init');
-      if (isNode(id) && id.type === 'Identifier' && isNode(init)) constants.set(nameOf(id) ?? '', init);
-    }
-  });
-  return constants;
+function joined(all: Values[]): Values {
+  return { found: all.flatMap((values) => values.found), isOpen: all.some((values) => values.isOpen) };
 }
 
-function importsOf(source: ParsedSource): Map<string, string> {
-  const entries = source.module.staticImports.flatMap((entry) => entry.entries);
-  return new Map(
-    entries.flatMap((entry) => (entry.importName.kind === 'Name' && entry.importName.name ? [[entry.localName.value, entry.importName.name]] : [])),
+const step = (flow: Flow, node: AstNode): Flow => ({ index: flow.index, seen: new Set([...flow.seen, node]) });
+
+function entryValues(entries: AstNode[]): AstNode[] {
+  return entries.flatMap((entry) => [entry.type === 'SpreadElement' ? entry : field(entry, 'value')].filter(isNode));
+}
+
+// The entries of a holder: an array's elements, an object's values, a JSX element's attributes; spreads are opened.
+export function elementsOf(holder: Located, flow: Flow): Values {
+  const { node, file, items } = holder;
+  if (items) return items;
+  const parts = [...children(node, 'elements'), ...entryValues(children(node, 'properties')), ...entryValues(children(node, 'attributes'))];
+  return joined(
+    parts.map((part) => {
+      const argument = part.type === 'SpreadElement' || part.type === 'JSXSpreadAttribute' ? field(part, 'argument') : null;
+      if (!isNode(argument)) return valuesOf({ node: part, file }, flow);
+      return joined(valuesOf({ node: argument, file }, flow).found.map((inner) => elementsOf(inner, flow)));
+    }),
   );
 }
 
-// `ITEMS.map((item) => t(item.title))`: every read of `item` stands for an element of ITEMS.
-function iteratedOf(source: ParsedSource): Map<number, AstNode> {
-  const bound = new Map<string, AstNode>();
-  walk(source.program, (node) => {
-    const callee = field(node, 'callee');
-    if (node.type !== 'CallExpression' || !isNode(callee) || callee.type !== 'MemberExpression') return;
-    const collection = field(callee, 'object');
-    const [callback] = children(node, 'arguments');
-    const [param] = callback ? children(callback, 'params') : [];
-    if (ITERATORS.has(nameOf(field(callee, 'property')) ?? '') && isNode(collection) && param?.type === 'Identifier')
-      bound.set(nameOf(param) ?? '', collection);
-  });
-  const iterated = new Map<number, AstNode>();
-  walk(source.program, (node) => {
-    const collection = node.type === 'Identifier' ? bound.get(nameOf(node) ?? '') : undefined;
-    if (collection) iterated.set(node.start, collection);
-  });
-  return iterated;
+// One named entry of a holder: an object's property, a JSX attribute, an array's numbered element.
+function entryOf(holder: Located, name: string, flow: Flow): Values {
+  const { node, file } = holder;
+  const named = [...children(node, 'properties'), ...children(node, 'attributes')].filter(
+    (entry) => nameOf(field(entry, 'key') ?? field(entry, 'name')) === name,
+  );
+  const element = node.type === 'ArrayExpression' ? children(node, 'elements')[Number(name)] : undefined;
+  const values = [...named.flatMap((entry) => [field(entry, 'value')].filter(isNode)), ...(element ? [element] : [])];
+  if (holder.items) return holder.items;
+  // A spread may hold the name without showing it: `<Group {...props} />`.
+  const spreads = [...children(node, 'properties'), ...children(node, 'attributes')].flatMap((entry) =>
+    entry.type.includes('Spread') ? [field(entry, 'argument')].filter(isNode) : [],
+  );
+  const inherited = values.length > 0 ? [] : spreads.map((spread) => valuesOf({ node: spread, file }, flow));
+  const throughSpreads = inherited.map((inner) => joined([{ found: [], isOpen: inner.isOpen }, ...inner.found.map((found) => entryOf(found, name, flow))]));
+  return joined([...throughSpreads, ...values.map((value) => valuesOf({ node: value, file }, flow))]);
 }
 
-function functionName(fn: AstNode, parent: AstNode | undefined): string | null {
-  const own = nameOf(field(fn, 'id'));
-  if (own !== null) return own;
-  return parent?.type === 'VariableDeclarator' ? nameOf(field(parent, 'id')) : null;
+function staticName(member: AstNode): string | null {
+  const property = field(member, 'property');
+  if (!isNode(property)) return null;
+  if (field(member, 'computed') !== true) return nameOf(property);
+  const literal = field(property, 'value');
+  return property.type === 'Literal' && (typeof literal === 'string' || typeof literal === 'number') ? String(literal) : null;
 }
 
-// `function save(failureKey) { t(failureKey) }` and `save('a.failed')` in the same file: the read stands for every argument passed there.
-function parametersOf(source: ParsedSource): Map<number, AstNode[]> {
-  const calls = new Map<string, AstNode[]>();
-  walk(source.program, (node) => {
-    const callee = field(node, 'callee');
-    const name = node.type === 'CallExpression' && isNode(callee) ? nameOf(callee) : null;
-    if (name !== null) calls.set(name, [...(calls.get(name) ?? []), node]);
-  });
-  const parameters = new Map<number, AstNode[]>();
-  walk(source.program, (node, ancestors) => {
-    if (node.type !== 'Identifier') return;
-    const index = ancestors.findLastIndex(
-      (ancestor) => FUNCTIONS.has(ancestor.type) && children(ancestor, 'params').some((param) => nameOf(param) === nameOf(node)),
-    );
-    const fn = ancestors[index];
-    const name = fn ? functionName(fn, ancestors[index - 1]) : null;
-    if (!fn || name === null) return;
-    const position = children(fn, 'params').findIndex((param) => nameOf(param) === nameOf(node));
-    parameters.set(
-      node.start,
-      (calls.get(name) ?? []).flatMap((call) => [children(call, 'arguments')[position]].filter(isNode)),
-    );
-  });
-  return parameters;
+// `labels.a`, `labels['a']` and `list[0]` read one entry; any other index may read every entry.
+function memberValues(at: Located, flow: Flow): Values {
+  const object = field(at.node, 'object');
+  if (!isNode(object)) return OPEN;
+  const name = staticName(at.node);
+  const holders = valuesOf({ node: object, file: at.file }, flow);
+  const parts = holders.found.map((holder) => (name === null ? elementsOf(holder, flow) : entryOf(holder, name, flow)));
+  return joined([{ found: [], isOpen: holders.isOpen }, ...parts]);
 }
 
-function fileFacts(source: ParsedSource, app: AppConstants): FileFacts {
-  return { constants: constantsOf(source), imports: importsOf(source), iterated: iteratedOf(source), parameters: parametersOf(source), app };
+// `({ item })` and `({ item: entry })` bind a name to one key of the object passed in.
+function bindsByKey(param: AstNode, name: string): string | null {
+  const pattern = param.type === 'AssignmentPattern' ? field(param, 'left') : param;
+  if (!isNode(pattern) || pattern.type !== 'ObjectPattern') return null;
+  const entry = children(pattern, 'properties').find((property) => nameOf(field(property, 'value')) === name);
+  return entry ? nameOf(field(entry, 'key')) : null;
 }
 
-function exportedConstants(source: ParsedSource): string[] {
-  return source.program.body.flatMap((statement) => {
-    const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : null;
-    if (declaration?.type !== 'VariableDeclaration' || declaration.kind !== 'const') return [];
-    return declaration.declarations.flatMap((declarator) => (declarator.id.type === 'Identifier' ? [declarator.id.name] : []));
-  });
+function paramName(param: AstNode): string | null {
+  return nameOf(param.type === 'AssignmentPattern' ? field(param, 'left') : param);
 }
 
-// Every file's facts, with exported constants shared app-wide; the same app map is filled in place so files can reach each other.
-export function appFacts(sources: ParsedSource[]): Map<string, FileFacts> {
-  const app: AppConstants = new Map();
-  const perFile = new Map<string, FileFacts>();
-  for (const source of sources) {
-    const facts = fileFacts(source, app);
-    perFile.set(source.path, facts);
-    for (const name of exportedConstants(source)) {
-      const init = facts.constants.get(name);
-      if (init) app.set(name, { node: init, facts });
+// `({ isOpen, ...props })`: the rest stands for the object passed in, less the keys named before it.
+function isRestOf(pattern: AstNode, name: string): boolean {
+  return (
+    pattern.type === 'ObjectPattern' &&
+    children(pattern, 'properties').some((entry) => entry.type === 'RestElement' && nameOf(field(entry, 'argument')) === name)
+  );
+}
+
+function callerArguments(fn: Located, position: number, flow: Flow): Values {
+  const callers = callersOf(fn.node, flow.index);
+  if (callers.length === 0) return OPEN;
+  return joined(
+    callers.map((caller) => {
+      // A JSX element hands its attributes over as the first parameter.
+      if (caller.node.type === 'JSXOpeningElement') return position === 0 ? { found: [caller], isOpen: false } : OPEN;
+      const argument = children(caller.node, 'arguments')[position];
+      return argument ? valuesOf({ node: argument, file: caller.file }, flow) : CLOSED;
+    }),
+  );
+}
+
+// The collection a callback walks (`ITEMS.map((item) => …)`), or null when the function is not such a callback.
+function iteratedCollection(fn: Located): AstNode | null {
+  const parent = fn.file.parents.get(fn.node);
+  const callee = parent?.type === 'CallExpression' ? field(parent, 'callee') : null;
+  if (!isNode(callee) || callee.type !== 'MemberExpression' || !ITERATORS.has(nameOf(field(callee, 'property')) ?? '')) return null;
+  const object = field(callee, 'object');
+  return isNode(object) ? object : null;
+}
+
+// Where a parameter's value comes from: the collection a callback walks, or what every caller of the function passes.
+function parameterValues(fn: Located, name: string, flow: Flow): Values {
+  const params = children(fn.node, 'params');
+  const position = params.findIndex((param) => paramName(param) === name || bindsByKey(param, name) !== null || isRestOf(param, name));
+  const param = params[position];
+  if (!param) return OPEN;
+  const collection = position === 0 ? iteratedCollection(fn) : null;
+  const sources = collection
+    ? joined(valuesOf({ node: collection, file: fn.file }, flow).found.map((holder) => elementsOf(holder, flow)))
+    : callerArguments(fn, position, flow);
+  const key = bindsByKey(param, name);
+  if (key === null) return sources;
+  return joined([{ found: [], isOpen: sources.isOpen }, ...sources.found.map((holder) => entryOf(holder, key, flow))]);
+}
+
+function declaredValues(declaration: Located, name: string, flow: Flow): Values {
+  const { node, file } = declaration;
+  if (!isDeclaration(node)) return valuesOf(declaration, flow);
+  if (FUNCTIONS.has(node.type)) return parameterValues(declaration, name, flow);
+  const init = node.type === 'VariableDeclarator' ? field(node, 'init') : null;
+  const id = field(node, 'id');
+  if (!isNode(init) || !isNode(id)) return OPEN;
+  if (id.type === 'Identifier' || isRestOf(id, name)) return valuesOf({ node: init, file }, flow);
+  const key = bindsByKey(id, name);
+  if (key === null) return OPEN;
+  const holders = valuesOf({ node: init, file }, flow);
+  return joined([{ found: [], isOpen: holders.isOpen }, ...holders.found.map((holder) => entryOf(holder, key, flow))]);
+}
+
+function collectReturns(node: AstNode, returns: AstNode[]): void {
+  for (const value of Object.values(node)) {
+    const nested: unknown[] = Array.isArray(value) ? value : [value];
+    for (const child of nested.filter(isNode)) {
+      if (FUNCTIONS.has(child.type)) continue;
+      const argument = child.type === 'ReturnStatement' ? field(child, 'argument') : null;
+      if (isNode(argument)) returns.push(argument);
+      collectReturns(child, returns);
     }
   }
-  return perFile;
+}
+
+function functionReturns(fn: Located, flow: Flow): Values {
+  const body = field(fn.node, 'body');
+  if (isNode(body) && body.type !== 'BlockStatement') return valuesOf({ node: body, file: fn.file }, flow);
+  const returns: AstNode[] = [];
+  if (isNode(body)) collectReturns(body, returns);
+  return joined(returns.map((value) => valuesOf({ node: value, file: fn.file }, flow)));
+}
+
+const isList = (found: Located): boolean => found.items !== undefined || found.node.type === 'ArrayExpression';
+
+// `list.filter(…)` keeps the entries of the list, `list.map(fn)` makes a list of what fn returns, `list.flatMap(fn)` flattens it.
+function listCall(at: Located, method: string, list: AstNode, flow: Flow): Values {
+  const holders = valuesOf({ node: list, file: at.file }, flow);
+  if (KEEPING.has(method)) return holders;
+  if (PICKING.has(method)) return joined([{ found: [], isOpen: holders.isOpen }, ...holders.found.map((holder) => elementsOf(holder, flow))]);
+  const [callback] = children(at.node, 'arguments');
+  if (!callback || !FUNCTIONS.has(callback.type) || (method !== MAP && method !== FLAT_MAP)) return OPEN;
+  const returned = functionReturns({ node: callback, file: at.file }, flow);
+  const items =
+    method === MAP ? returned : joined(returned.found.map((found) => (isList(found) ? elementsOf(found, flow) : { found: [found], isOpen: false })));
+  return { found: [{ node: at.node, file: at.file, items: joined([items, { found: [], isOpen: returned.isOpen }]) }], isOpen: false };
+}
+
+// What a call gives back: the returned values of the function it reaches, or what a list method makes of its list.
+function returnedValues(at: Located, flow: Flow): Values {
+  const callee = field(at.node, 'callee');
+  if (!isNode(callee)) return OPEN;
+  const object = callee.type === 'MemberExpression' ? field(callee, 'object') : null;
+  if (isNode(object)) return listCall(at, nameOf(field(callee, 'property')) ?? '', object, flow);
+  const declaration = callee.type === 'Identifier' ? declarationOf({ node: callee, file: at.file }, flow.index) : null;
+  const fn = declaration?.node.type === 'VariableDeclarator' ? field(declaration.node, 'init') : declaration?.node;
+  if (!declaration || !isNode(fn) || !FUNCTIONS.has(fn.type)) return OPEN;
+  return functionReturns({ node: fn, file: declaration.file }, flow);
+}
+
+// Every value an expression can stand for, followed through names, members, branches, parameters and calls.
+export function valuesOf(at: Located, flow: Flow): Values {
+  if (flow.seen.has(at.node)) return CLOSED;
+  const next = step(flow, at.node);
+  const node = unwrapped(at.node);
+  const branches = BRANCHES[node.type];
+  if (branches) return joined(branches.flatMap((key) => [field(node, key)].filter(isNode)).map((part) => valuesOf({ node: part, file: at.file }, next)));
+  if (node.type === 'Identifier') {
+    const declaration = declarationOf({ node, file: at.file }, flow.index);
+    return declaration ? declaredValues(declaration, nameOf(node) ?? '', next) : OPEN;
+  }
+  if (node.type === 'MemberExpression') return memberValues({ node, file: at.file }, next);
+  if (node.type === 'CallExpression') return returnedValues({ node, file: at.file }, next);
+  return { found: [{ node, file: at.file }], isOpen: false };
 }

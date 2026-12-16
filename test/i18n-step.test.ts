@@ -31,7 +31,7 @@ describe('i18nStep', () => {
       'src/cart.ts': "export const a = [t('cart.title'), t('cart.missing')];",
     });
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
-      { file: '', text: 'çeviri dosyasında yok: cart.missing' },
+      { file: 'src/cart.ts', line: 1, text: 'çeviri dosyasında yok: cart.missing' },
       { file: '', text: 'kullanılmayan çeviri: cart.stale' },
     ]);
   });
@@ -75,7 +75,7 @@ describe('i18nStep translation files (R1.12)', () => {
     });
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
       { file: 'src/locales/tr.ts', text: 'çeviri dosyası statik okunamıyor: CallExpression statik bir metin değil' },
-      { file: '', text: 'çeviri dosyasında yok: title' },
+      { file: 'src/a.ts', line: 1, text: 'çeviri dosyasında yok: title' },
     ]);
   });
 });
@@ -102,7 +102,10 @@ describe('i18nStep key usages (2.15)', () => {
   it('stops at constants that refer to each other', async () => {
     const source = ['const first = second;', 'const second = first;', 'export const text = t(first);'].join('\n');
     const dir = await makeProject({ 'src/locales/tr.json': JSON.stringify({ a: 'A' }), 'src/a.ts': source });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: a' }]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
+      { file: '', text: 'kullanılmayan çeviri: a' },
+      { file: 'src/a.ts', line: 3, text: 'çeviri anahtarı statik izlenemiyor' },
+    ]);
   });
 
   it('follows a key through a parameter, an imported constant and only the property t() reads', async () => {
@@ -116,14 +119,20 @@ describe('i18nStep key usages (2.15)', () => {
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([]);
   });
 
-  it('counts the values of a property that an unresolved t() call reads, as for a prop or a function result', async () => {
+  it('follows a field to the data a component or a function is given, and shows a call it cannot follow', async () => {
     const dir = await makeProject({
-      'src/locales/tr.json': JSON.stringify({ nav: { home: 'Ana' }, status: { on: 'Açık' }, spare: 'Boş' }),
-      'src/nav.ts': "export const NAV = [{ to: '/', labelKey: 'nav.home' }];",
+      'src/locales/tr.json': JSON.stringify({ nav: { home: 'Ana' }, status: { on: 'Açık' }, label: { other: 'Diğer' } }),
+      'src/nav.ts': "export const NAV = [{ to: '/', labelKey: 'nav.home' }, { to: '/x', labelKey: 'nav.ghost' }];",
       'src/link.tsx': 'export const NavLink = ({ item }: { item: { labelKey: string } }) => <a>{t(item.labelKey)}</a>;',
+      'src/menu.tsx': "import { NAV } from './nav';\nimport { NavLink } from './link';\nexport const Menu = () => NAV.map((item) => <NavLink item={item} />);",
       'src/tone.ts': "export function tone() { return { key: 'status.on' }; }\nexport const shown = () => t(tone().key);",
+      'src/other.ts': "const unrelated = { labelKey: 'label.other' };\nexport const read = (entry: { labelKey: string }) => t(entry.labelKey);",
     });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: spare' }]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
+      { file: 'src/link.tsx', line: 1, text: 'çeviri dosyasında yok: nav.ghost' },
+      { file: '', text: 'kullanılmayan çeviri: label.other' },
+      { file: 'src/other.ts', line: 2, text: 'çeviri anahtarı statik izlenemiyor' },
+    ]);
   });
 
   it('leaves a translation file sheriff.json ignores out, like every other step does', async () => {

@@ -1,9 +1,10 @@
 import { parseSource } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
+import { moduleResolver } from '#src/steps/structure/module-resolver';
 import type { App, Finding, Step } from '#src/types';
-import { appFacts } from './key-sources';
-import { collectFieldKeys, collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
+import { codeIndex } from './code-index';
+import { collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
 import { localeKeys } from './locale-keys';
 import { baseKey, countedFindings, parityFindings } from './plurals';
 
@@ -11,12 +12,8 @@ import { baseKey, countedFindings, parityFindings } from './plurals';
 async function appUsages(app: App): Promise<KeyUsages> {
   const usages = emptyUsages();
   const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app.dir, path)));
-  const facts = appFacts(sources);
-  for (const source of sources) {
-    const own = facts.get(source.path);
-    if (own) collectKeyUsages(source, own, usages);
-  }
-  if (usages.fields.size > 0) for (const source of sources) collectFieldKeys(source, usages);
+  const index = codeIndex(sources, app.aliases, moduleResolver(app.dir));
+  for (const file of index.files.values()) collectKeyUsages(file, index, usages);
   return usages;
 }
 
@@ -24,14 +21,17 @@ function keyFindings(keys: Set<string>, usages: KeyUsages): Finding[] {
   const baseKeys = new Set([...keys].map(baseKey));
   // The full key first: `t('reason_other')` names a key of its own before it is read as a plural form.
   const isPresent = (key: string): boolean => keys.has(key) || baseKeys.has(key);
-  const missing = [...usages.used].filter((key) => !isPresent(key)).map((key) => ({ file: '', text: `çeviri dosyasında yok: ${key}` }));
+  const missing = [...usages.used]
+    .filter(([key]) => !isPresent(key))
+    .map(([key, site]) => ({ file: site.file, line: site.line, text: `çeviri dosyasında yok: ${key}` }));
   const isUsed = (key: string): boolean => {
     const base = baseKey(key);
-    const isNamed = usages.used.has(key) || usages.used.has(base) || usages.fieldValues.has(key) || usages.fieldValues.has(base);
-    return isNamed || [...usages.dynamic].some((prefix) => base.startsWith(prefix));
+    return usages.used.has(key) || usages.used.has(base) || [...usages.dynamic.keys()].some((prefix) => base.startsWith(prefix));
   };
   const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', text: `kullanılmayan çeviri: ${key}` }));
-  return [...missing, ...unused];
+  // A key whose source could not be followed is shown at its call, so a check that could not be made is never a silent pass.
+  const open = usages.open.map((site) => ({ file: site.file, line: site.line, text: 'çeviri anahtarı statik izlenemiyor' }));
+  return [...missing, ...unused, ...open];
 }
 
 export const i18nStep: Step = {
