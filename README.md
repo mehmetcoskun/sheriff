@@ -195,10 +195,14 @@ Temiz kod kurallarının bir kısmı makineyle güvenilir biçimde ölçülemez:
 
 Sheriff kanıtlayamadığı şeye kırmızı demez: değeri yeniden atanan ya da yerinde değiştirilen, hesaplanan ya da izlenemeyen ifade "bilinmiyor" sayılır ve hüküm almaz. Bu yüzden şu yazım sınıfları yakalanmaz (yanlış yeşil):
 
-- **Çalışma anında oluşan değer:** fonksiyon dönüşü, parametre, ortam değişkeni (`process.env.X`), `Date.now()`, `Math.random()`, `new Date()`; bunlardan kurulan `queryKey`, sabit ya da TypeORM ayarı.
+- **Çalışma anında oluşan değer:** her fonksiyon çağrısı ve `new` (aynı kodla yapılan çağrı da: `COUNTRIES.map(…)`, `new QueryClient()`), parametre, ortam ve küresel okuma (`process.env.X`, `import.meta.env.X`, `window.location`), `Date.now()`; bunlardan kurulan `queryKey`, sabit ya da TypeORM ayarı. İki dosyada aynı çağrıyla kurulan aynı adlı sabit bu yüzden yakalanmaz.
 - **Yazılan bağ:** yeniden atanan `let`, yerinde değiştirilen nesne ya da dizi (`push`, `Object.assign`, `delete` …); başka bir fonksiyona verilip orada değiştirilen değer de izlenmez, o değerin tanımı ise yazılmamış sayılır.
-- **Okunamayan yayma ya da hesaplanan anahtar:** `{ ...seçenekler() }`, `{ [ad]: … }` (`ad` statik değilse); arkasından gelen girdiler yine okunur.
+- **Okunamayan yayma ya da hesaplanan anahtar:** `{ ...seçenekler() }`, `{ [ad]: … }` (`ad` statik değilse); arkasından gelen girdiler yine okunur (`queryKey`, TypeORM ayarı, çeviri seçeneği), tekrar eden sabitin değeri ise bütünüyle bilinmiyor olur.
 - **Dinamik modül yolu:** değişken içeren `import()` / `require()`; paket dışı alias'la çözülemeyen yol.
 - **Kabuk betiğinde açılım:** değişken (`$CMD migration:run`), alt kabuk ve başka dosyadan çalıştırılan betik okunmaz.
 - **Biçimlenmiş kopya:** Prettier'in farklı böldüğü aynı ifade (bkz. `duplicates`).
-- **Türkçe ad:** Türkçeye özgü harf taşımayan Türkçe ad (`hesapla`, `Sepet`).
+- **Türkçe ad ve metin:** Türkçeye özgü harf taşımayan Türkçe ad (`hesapla`, `Sepet`) ve sabit metin (`'Kapat'`, `'Pzt'`).
+- **Tekrar eden sabitin kapsamı:** yalnız UPPER_SNAKE adlı, modül düzeyi `const` sayılır; camelCase sabit (`const defaultPageSize = 25`) ve fonksiyon içindeki sabit sayılmaz.
+- **Uygulamalar arası tekrar:** kopya kod da tekrar eden sabit de uygulama içinde aranır; iki uygulamanın aynı `SECOND_MS`'i ya da aynı dosyası yakalanmaz.
+- **Yerel tip takma adı:** `type Options = DataSourceOptions` ile yazılan TypeORM ayarı tanınmaz (`import { DataSourceOptions as Options }` tanınır).
+- **İzlenemeyen çeviri seçeneği:** `t('items', opts)` gibi okunamayan seçenekle yapılan çağrıda düz anahtar ya da herhangi bir çoğul biçim yeter; çoğul biçimlerin tamlığı denetlenmez.
