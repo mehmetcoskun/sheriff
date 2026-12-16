@@ -54,6 +54,9 @@ async function stepSeen(report: string, key: string): Promise<{ status: string; 
 
 const formatSeen = (report: string): Promise<{ status: string; files: string[] }> => stepSeen(report, 'format');
 
+// 0.003 minutes is 180 ms: far below the slow git's second, far above a timer's delay.
+const SLOW_GIT_TIMEOUT_MINUTES = 0.003;
+
 describe('hook mode checks the commit, not the working tree', () => {
   it('turns on with --hook or inside a git hook', () => {
     delete process.env['GIT_INDEX_FILE'];
@@ -120,7 +123,12 @@ describe('hook mode setup and failures', () => {
 
   it('reports a git timeout while finding the apps or building the snapshot as a tool error in valid JSON (review 15)', async () => {
     const { dir } = await hookedRepo();
-    const env = { SHERIFF_TOOL_TIMEOUT_MINUTES: '0.000001' };
+    // A git that takes a second to start, so the timeout fires first however loaded the machine is.
+    const realGit = (await runCommand(['sh', '-c', 'command -v git'], dir)).stdout.trim();
+    const slowBin = await mkdtemp(join(tmpdir(), 'slow-git-'));
+    await writeFile(join(slowBin, 'git'), `#!/bin/sh\nsleep 1\nexec ${realGit} "$@"\n`);
+    await chmod(join(slowBin, 'git'), EXECUTABLE);
+    const env = { SHERIFF_TOOL_TIMEOUT_MINUTES: String(SLOW_GIT_TIMEOUT_MINUTES), PATH: `${slowBin}:${process.env['PATH'] ?? ''}` };
     const plain = await runCommand(['bun', CLI, '--json'], dir, { env });
     expect([plain.code, JSON.parse(plain.stdout).results.repo.discovery]).toEqual([
       1,
