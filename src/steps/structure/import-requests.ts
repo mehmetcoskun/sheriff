@@ -1,10 +1,11 @@
 import type { ParsedSource } from '#src/source/parse-source';
-import { isShadowed } from '#src/source/scopes';
+import { bindingOf, isShadowed } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 
 export type ImportSite = { request: string; start: number };
 
 const MOCK_OBJECTS = new Set(['vi', 'jest']);
+const MOCK_PACKAGES = new Set(['vitest', '@jest/globals', 'bun:test']);
 const MOCK_METHODS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock', 'requireActual', 'requireMock', 'createMockFromModule']);
 const REQUIRE = 'require';
 const REQUIRE_METHODS = new Set(['resolve']);
@@ -56,8 +57,9 @@ function staticString(value: unknown): string | null {
 function memberName(callee: AstNode): { object: string; property: string } | null {
   if (callee.type !== 'MemberExpression') return null;
   const property = field(callee, 'computed') === true ? staticString(field(callee, 'property')) : nameOf(field(callee, 'property'));
-  const object = field(callee, 'object');
-  if (property === null || !isNode(object)) return null;
+  const wrapped = field(callee, 'object');
+  const object = isNode(wrapped) ? unwrapped(wrapped) : null;
+  if (property === null || object === null) return null;
   if (object.type === 'Identifier') return { object: nameOf(object) ?? '', property };
   const meta = object.type === 'MetaProperty' ? nameOf(field(object, 'meta')) : null;
   return meta === null ? null : { object: meta, property };
@@ -70,7 +72,7 @@ function moduleCallee(callee: AstNode): string | null {
   if (!member) return null;
   if (member.object === REQUIRE) return REQUIRE_METHODS.has(member.property) ? REQUIRE : null;
   if (member.object === META_OBJECT) return GLOB_METHODS.has(member.property) ? META_OBJECT : null;
-  return MOCK_OBJECTS.has(member.object) && MOCK_METHODS.has(member.property) ? member.object : null;
+  return MOCK_METHODS.has(member.property) ? member.object : null;
 }
 
 // import.meta.glob takes one pattern or a list of them, each possibly negated with `!`.
@@ -82,10 +84,23 @@ function callRequests(argument: unknown): string[] {
   return request === null ? [] : [request];
 }
 
+// `vi` as the runner's global or imported from it, under any name; a local object called `vi` is something else.
+function isMockObject(name: string, ancestors: AstNode[]): boolean {
+  const binding = bindingOf(name, ancestors);
+  if (binding === null) return MOCK_OBJECTS.has(name);
+  const imported = binding.statement.type === 'ImportDeclaration' ? nameOf(field(binding.declaration, 'imported')) : null;
+  return MOCK_PACKAGES.has(nameOf(field(binding.statement, 'source')) ?? '') && MOCK_OBJECTS.has(imported ?? '');
+}
+
+function isModuleCall(name: string, ancestors: AstNode[]): boolean {
+  if (name === META_OBJECT) return true;
+  return name === REQUIRE ? !isShadowed(name, ancestors) : isMockObject(name, ancestors);
+}
+
 function callSites(node: AstNode, ancestors: AstNode[]): string[] {
   const callee = field(node, 'callee');
   const name = isNode(callee) ? moduleCallee(unwrapped(callee)) : null;
-  if (name === null || (name !== META_OBJECT && isShadowed(name, ancestors))) return [];
+  if (name === null || !isModuleCall(name, ancestors)) return [];
   const args = field(node, 'arguments');
   return callRequests(Array.isArray(args) ? args[0] : undefined);
 }

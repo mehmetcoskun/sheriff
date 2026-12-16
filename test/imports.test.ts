@@ -97,3 +97,16 @@ describe('importFindings on paths the code fixes before it runs (review 5)', () 
     expect(texts).toEqual(['aynı klasör ./ ile yazılmalı: @/pages/c yerine ./c']);
   });
 });
+
+describe('importFindings on mock calls by binding (review 6)', () => {
+  it('reads a parenthesized vi and an imported alias, but not a local object called vi', () => {
+    const lines = [
+      "import { vi as mocker } from 'vitest';",
+      "(vi).mock('../api');",
+      "mocker.mock('../store');",
+      'const local = { mock: (path: string) => path };',
+      "export function run() { const vi = local; vi.mock('../other'); }",
+    ];
+    expect(importFindings(parse('src/renderer/src/pages/home.ts', lines), ALIASES).map((finding) => finding.line)).toEqual([2, 3]);
+  });
+});
