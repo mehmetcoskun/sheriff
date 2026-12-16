@@ -1,12 +1,5 @@
-import {
-  Visitor,
-  type BindingPattern,
-  type CallExpression,
-  type Expression,
-  type ForStatementInit,
-  type ForStatementLeft,
-  type ParamPattern,
-} from 'oxc-parser';
+import { Visitor, type CallExpression, type Expression, type ForStatementInit, type ForStatementLeft, type ParamPattern } from 'oxc-parser';
+import { patternBindings, type Binding } from '#src/source/bindings';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
 
@@ -22,20 +15,6 @@ const REDUCE = 'reduce';
 const ARRAY = 'Array';
 const FROM = 'from';
 const REDUCE_INDEX = 2;
-
-type Binding = { name: string; start: number };
-
-function patternBindings(pattern: BindingPattern | ParamPattern | null): Binding[] {
-  if (!pattern) return [];
-  if (pattern.type === 'Identifier') return [{ name: pattern.name, start: pattern.start }];
-  if (pattern.type === 'AssignmentPattern') return patternBindings(pattern.left);
-  if (pattern.type === 'RestElement') return patternBindings(pattern.argument);
-  if (pattern.type === 'ArrayPattern') return pattern.elements.flatMap((element) => patternBindings(element));
-  if (pattern.type === 'ObjectPattern')
-    return pattern.properties.flatMap((property) => patternBindings(property.type === 'RestElement' ? property : property.value));
-  if (pattern.type === 'TSParameterProperty') return patternBindings(pattern.parameter);
-  return [];
-}
 
 function calleeName(callee: Expression): string {
   if (callee.type === 'Identifier') return callee.name;

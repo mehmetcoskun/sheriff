@@ -13,8 +13,8 @@ function commentGroups(source: ParsedSource): Comment[][] {
   for (const comment of source.comments) {
     const group = groups.at(-1);
     const previous = group?.at(-1);
-    const joins = previous?.type === 'Line' && comment.type === 'Line' && ONLY_SPACE.test(source.text.slice(previous.end, comment.start));
-    if (group && joins) group.push(comment);
+    const isJoined = previous?.type === 'Line' && comment.type === 'Line' && ONLY_SPACE.test(source.text.slice(previous.end, comment.start));
+    if (group && isJoined) group.push(comment);
     else groups.push([comment]);
   }
   return groups;

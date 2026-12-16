@@ -41,10 +41,10 @@ async function dryRun(dir: string): Promise<Finding[]> {
 }
 
 // The offline comparison names the edited dependency; the dry run then catches what it cannot see, like a broken lockfile.
-export async function lockFindings(dir: string, needsLock: boolean): Promise<Finding[]> {
+export async function lockFindings(dir: string, isLockRequired: boolean): Promise<Finding[]> {
   const others = otherLockFindings(dir);
   const lockFile = join(dir, BUN_LOCK);
-  if (!existsSync(lockFile)) return needsLock ? [...others, { file: BUN_LOCK, text: 'bun.lock yok; paketler bun add ile kurulmalı' }] : others;
+  if (!existsSync(lockFile)) return isLockRequired ? [...others, { file: BUN_LOCK, text: 'bun.lock yok; paketler bun add ile kurulmalı' }] : others;
   const differences = await lockDifferences(lockFile, dir, '').catch(() => []);
   return [...others, ...(differences.length > 0 ? differences : await dryRun(dir))];
 }

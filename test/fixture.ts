@@ -44,7 +44,7 @@ const LINKED_TOOLS = ['.bin', 'vitest', 'typescript'];
 
 // Steps that run an app's own tools find them in node_modules; sheriff's copies stand in, but caches stay in the fixture's own folder.
 export async function linkTools(dir: string): Promise<void> {
-  await mkdir(join(dir, 'node_modules'));
+  await mkdir(join(dir, 'node_modules'), { recursive: true });
   await Promise.all(LINKED_TOOLS.map((name) => symlink(join(SHERIFF_MODULES, name), join(dir, 'node_modules', name))));
 }
 

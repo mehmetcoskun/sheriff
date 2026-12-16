@@ -1,11 +1,10 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join, parse, relative, resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
+import { checkedConfig } from '#src/apps/checked-config';
 import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-projects';
 import { appBin } from '#src/source/app-bin';
 import { projectFiles } from '#src/source/project-files';
-import { runCommand, type CommandOutput } from '#src/source/run-command';
+import { runCommand } from '#src/source/run-command';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
 import type { App, Step } from '#src/types';
 import { located, matches, tail, unique } from './tool-output';
@@ -15,19 +14,6 @@ const TSC_ERROR = /^(\S+?)\((\d+),\d+\): error (.*)$/;
 
 // Incremental builds are turned off so the check writes no .tsbuildinfo into the app.
 const TSC_FLAGS = ['--noEmit', '--pretty', 'false', '--incremental', 'false', '--composite', 'false', '--listFiles'];
-
-// A project with references would read its neighbours' build output; an overlay without references reads their source, whose folders lie outside the project's own rootDir.
-async function checkedConfig(app: App, project: TsconfigProject, check: (config: string) => Promise<CommandOutput>): Promise<CommandOutput> {
-  if (project.references.length === 0) return check(project.path);
-  const dir = await mkdtemp(join(tmpdir(), 'sheriff-tsconfig-'));
-  try {
-    const compilerOptions = { rootDir: parse(app.dir).root };
-    await writeFile(join(dir, 'tsconfig.json'), JSON.stringify({ extends: join(app.dir, project.path), compilerOptions, references: [] }));
-    return await check(join(dir, 'tsconfig.json'));
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
 
 async function checkProject(tsc: string, app: App, project: TsconfigProject): Promise<ProjectRun> {
   const { code, output } = await checkedConfig(app, project, (config) => runCommand([tsc, ...TSC_FLAGS, '-p', config], app.dir));

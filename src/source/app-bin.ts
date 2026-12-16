@@ -2,10 +2,18 @@ import { existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
 // An app may use its own copy of a tool or the one hoisted to the project root, so the search stops at the root.
-export function appBin(appDir: string, root: string, name: string): string | null {
+function findUp(appDir: string, root: string, path: string): string | null {
   for (let dir = appDir; ; dir = dirname(dir)) {
-    const candidate = join(dir, 'node_modules', '.bin', name);
+    const candidate = join(dir, 'node_modules', path);
     if (existsSync(candidate)) return candidate;
     if (relative(root, dir) === '' || dir === dirname(dir)) return null;
   }
+}
+
+export function appBin(appDir: string, root: string, name: string): string | null {
+  return findUp(appDir, root, join('.bin', name));
+}
+
+export function appPackage(appDir: string, root: string, name: string): string | null {
+  return findUp(appDir, root, name);
 }
