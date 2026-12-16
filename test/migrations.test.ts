@@ -1,41 +1,84 @@
 import { describe, expect, it } from 'vitest';
-import { migrationAppFindings, migrationSourceFindings } from '#src/steps/structure/migrations';
+import { migrationAppFindings } from '#src/steps/structure/migration-scripts';
+import { migrationSourceFindings } from '#src/steps/structure/migrations';
 import { makeApp, parse } from './fixture';
 
-const textsOf = (path: string, lines: string[]): string[] =>
-  migrationSourceFindings(parse(path, lines)).map((finding) => `${String(finding.line)} ${finding.text}`);
+const textsOf = (lines: string[]): string[] =>
+  migrationSourceFindings(parse('src/data-source.ts', lines)).map((finding) => `${String(finding.line)} ${finding.text}`);
+const ORM = "import { DataSource } from 'typeorm';";
 
-describe('migrations (R1.13, R3.11)', () => {
-  it('fails a class implementing MigrationInterface, code in a migrations folder and a filled TypeORM migrations setting', () => {
-    const migration = [
-      "import type { MigrationInterface } from 'typeorm';",
-      'export class AddUsers1700000000000 implements MigrationInterface {',
-      '  up(): void {}',
-      '}',
-    ];
-    expect(textsOf('src/db/add-users.ts', migration)).toEqual(['2 migration yok: MigrationInterface uygulayan sınıf']);
-    expect(migrationSourceFindings(parse('src/migrations/seed.ts', ['export const a = 1;']))).toEqual([
-      { file: 'src/migrations/seed.ts', text: 'migration yok: migrations klasöründe kod' },
+describe('migrations in code (R1.13, R9.2)', () => {
+  it('fails a class implementing MigrationInterface under any import name or through the namespace', () => {
+    expect(textsOf(["import type { MigrationInterface as M } from 'typeorm';", 'export class X implements M {}'])).toEqual([
+      '2 migration yok: MigrationInterface uygulayan sınıf',
     ]);
-    const setting = ["export const source = new DataSource({ type: 'postgres', entities: [User], migrations: ['dist/migrations/*.js'] });"];
-    expect(textsOf('src/data-source.ts', setting)).toEqual(['1 migration yok: TypeORM ayarında dolu migrations alanı']);
+    expect(textsOf(["import * as orm from 'typeorm';", 'export class X implements orm.MigrationInterface {}'])).toEqual([
+      '2 migration yok: MigrationInterface uygulayan sınıf',
+    ]);
+    expect(textsOf(['interface MigrationInterface { up(): void }', 'export class X implements MigrationInterface { up(): void {} }'])).toEqual([]);
   });
 
-  it('passes an empty migrations setting, a migrations key outside TypeORM and a data transfer tool', () => {
-    expect(textsOf('src/data-source.ts', ["export const a = { type: 'postgres', entities: [User], migrations: [] };"])).toEqual([]);
-    expect(textsOf('src/plan.ts', ["export const plan = { migrations: ['users', 'orders'], dryRun: true };"])).toEqual([]);
-    expect(textsOf('src/migrate-rows.ts', ['export class Migrator {}'])).toEqual([]);
+  it('fails a DataSource, Nest module or typed setting that loads or runs migrations, through spreads and constants', () => {
+    expect(textsOf([ORM, "export const source = new DataSource({ type: 'postgres', migrations: [Init] });"])).toEqual([
+      '2 migration yok: TypeORM ayarında dolu migrations alanı',
+    ]);
+    expect(
+      textsOf([ORM, "const base = { migrations: ['dist/migrations/*.js'] };", "export const source = new DataSource({ type: 'postgres', ...base });"]),
+    ).toEqual(['3 migration yok: TypeORM ayarında dolu migrations alanı']);
+    const nest = [
+      "import { TypeOrmModule } from '@nestjs/typeorm';",
+      'export const db = TypeOrmModule.forRootAsync({ useFactory: () => ({ synchronize: false, migrationsRun: true }) });',
+    ];
+    expect(textsOf(nest)).toEqual(['2 migration yok: TypeORM ayarında migrationsRun']);
+    const typed = [
+      "import type { DataSourceOptions } from 'typeorm';",
+      "export const options: DataSourceOptions = { type: 'postgres', migrations: ['m/*.js'] };",
+    ];
+    expect(textsOf(typed)).toEqual(['2 migration yok: TypeORM ayarında dolu migrations alanı']);
   });
 
-  it('fails SQL files and migration scripts, but not a script that only starts with migrate', () => {
-    const app = makeApp('/app', {
-      name: 'migrator',
-      scripts: { migrate: 'bun src/cli.ts', 'migration:run': 'typeorm migration:run', build: 'tsc && typeorm migration:generate x' },
-    });
-    expect(migrationAppFindings(app, ['src/cli.ts', 'db/schema.sql'])).toEqual([
+  it('passes empty or switched-off migrations and a migrations key outside TypeORM', () => {
+    expect(textsOf([ORM, 'export const source = new DataSource({ entities: [], migrations: [] as const, migrationsRun: false });'])).toEqual([]);
+    expect(textsOf(["export const transfer = { subscribers: [], migrations: ['move'] };"])).toEqual([]);
+  });
+});
+
+describe('migration files and scripts (R3.11, R9.2)', () => {
+  const database = { dependencies: ['typeorm'] };
+
+  it('fails files of a migrations folder, the app root’s included, and SQL files in a database app', () => {
+    const app = makeApp('/app', database);
+    expect(migrationAppFindings(app, ['migrations/1.ts', 'src/db/migrations/2.ts', 'db/schema.sql', 'src/migrations.ts'])).toEqual([
       { file: 'db/schema.sql', text: 'migration yok: SQL dosyası' },
-      { file: 'package.json', text: 'migration yok: migration:run betiği' },
-      { file: 'package.json', text: 'migration yok: build betiği' },
+      { file: 'migrations/1.ts', text: 'migration yok: migrations klasöründe dosya' },
+      { file: 'src/db/migrations/2.ts', text: 'migration yok: migrations klasöründe dosya' },
+    ]);
+  });
+
+  it('leaves a client’s state migrations alone, but not its SQL files', () => {
+    const app = makeApp('/app', { dependencies: ['react', 'zustand'], scripts: { 'migration:demo': 'node x.js' } });
+    expect(migrationAppFindings(app, ['src/store/migrations/version-two.ts', 'seed.sql'])).toEqual([{ file: 'seed.sql', text: 'migration yok: SQL dosyası' }]);
+  });
+
+  it('fails scripts named for migrations or running a migration tool, not other text that mentions one', () => {
+    const scripts = {
+      migrate: 'bun src/cli.ts',
+      'migration:run': 'typeorm migration:run',
+      build: 'tsc && bunx typeorm-ts-node-commonjs migration:generate x',
+      deploy: 'DATABASE_URL=x npx prisma migrate deploy',
+      knex: 'knex migrate:latest',
+      drizzle: 'drizzle-kit generate',
+      cli: 'node ./node_modules/typeorm/cli.js migration:show',
+      test: 'echo migration:demo && vitest',
+      seed: 'bun run prisma db seed',
+    };
+    expect(migrationAppFindings(makeApp('/app', { ...database, name: 'api', scripts }), []).map((finding) => finding.text)).toEqual([
+      'migration yok: migration:run betiği',
+      'migration yok: build betiği',
+      'migration yok: deploy betiği',
+      'migration yok: knex betiği',
+      'migration yok: drizzle betiği',
+      'migration yok: cli betiği',
     ]);
   });
 });
