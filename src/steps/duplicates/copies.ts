@@ -21,10 +21,10 @@ function isConsistent(pairs: Map<string, string>, back: Map<string, string>, lef
   });
 }
 
-// A pair already matching on the line before belongs to a copy reported there.
-function isContinuation(at: Place, of: Place): boolean {
-  if (at.index === 0 || of.index === 0) return false;
-  return shapeAt(at, -1) === shapeAt(of, -1);
+// A pair belongs to the copy starting a line earlier only when that copy runs on through it; a renaming the line before breaks (`go(a)` beside `go(c)`, then `a` for `b`) leaves this start a copy of its own.
+function isContinuation(at: Place, of: Place, length: number): boolean {
+  if (at.index === 0 || of.index === 0 || shapeAt(at, -1) !== shapeAt(of, -1)) return false;
+  return runLength({ file: at.file, index: at.index - 1 }, { file: of.file, index: of.index - 1 }) > length;
 }
 
 // How far the two places run on together; within one file the earlier copy must end before the later begins.
@@ -68,9 +68,8 @@ function pairCopies(group: Place[], minLines: number): Copy[] {
   const copies: Copy[] = [];
   group.forEach((at, position) => {
     for (const of of group.slice(0, position)) {
-      if (isContinuation(at, of)) continue;
       const length = runLength(at, of);
-      if (length >= minLines) copies.push({ at, of, length });
+      if (length >= minLines && !isContinuation(at, of, length)) copies.push({ at, of, length });
     }
   });
   return copies;

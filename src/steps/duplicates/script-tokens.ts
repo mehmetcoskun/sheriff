@@ -67,7 +67,8 @@ function sourceFacts(source: ParsedSource): { literals: Range[]; locals: Map<num
     const name = node.type === 'Identifier' ? nameOf(node) : null;
     if (name === null || isKey(node, ancestors.at(-1))) return;
     const binding = bindingOf(name, ancestors);
-    if (binding && binding.scopes.at(-1)?.type !== 'Program') locals.set(node.start, name);
+    // A local is known by its declaration, so two block-scoped `x` in one function are two names, as `x` and `y` would be.
+    if (binding && binding.scopes.at(-1)?.type !== 'Program') locals.set(node.start, `${name}@${String(binding.declaration.start)}`);
   });
   return { literals, locals };
 }

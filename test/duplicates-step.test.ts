@@ -248,3 +248,29 @@ describe('findCopies order and partners (R8.3)', () => {
     expect(described(findCopies([...shared, ...pair], SIX.length)).filter((copy) => copy.startsWith('y.ts'))).toEqual(['y.ts:1 18 x.ts:1']);
   });
 });
+
+describe('duplicatesStep renaming against the line before and by declaration (review 11)', () => {
+  const calls = (first: string, rest: string): string[] => [`  go(${first});`, ...[1, 2, 3, 4, 5, 6].map((count) => `  go(${rest}, ${String(count)});`)];
+  const twice = (name: string, first: string, rest: string): string =>
+    [`export function ${name}(a: number, b: number, c: number) {`, ...calls(first, rest), '}'].join('\n');
+
+  it('starts a copy after a line whose renaming the rest breaks', async () => {
+    expect(await texts({ 'src/first.ts': twice('first', 'a', 'a'), 'src/second.ts': twice('second', 'c', 'b') })).toEqual([
+      'src/second.ts:3 6 satır src/first.ts:3 ile aynı',
+    ]);
+  });
+
+  it('maps two block-scoped locals of one name to two names on the other side', async () => {
+    const blocks = (name: string, one: string, two: string): string =>
+      [
+        `export function ${name}(rows: number[]) {`,
+        `  { const ${one} = rows[0] ?? 0; rows.push(${one}); rows.push(${one} + 1); }`,
+        `  { const ${two} = rows[1] ?? 0; rows.push(${two}); rows.push(${two} + 1); }`,
+        ...SIX,
+        '}',
+      ].join('\n');
+    expect(await texts({ 'src/first.ts': blocks('first', 'x', 'x'), 'src/second.ts': blocks('second', 'y', 'z') })).toEqual([
+      'src/second.ts:2 8 satır src/first.ts:2 ile aynı',
+    ]);
+  });
+});
