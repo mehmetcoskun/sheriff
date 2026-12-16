@@ -51,6 +51,27 @@ describe('sheriff CLI', () => {
     expect(JSON.parse(stdout).results.repo.discovery).toMatchObject({ status: 'fail', items: [{ file: 'sheriff.json' }] });
   });
 
+  it('runs types, lint, format and tests itself, with no scripts in the app', async () => {
+    const tsconfig = { compilerOptions: { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [] }, include: ['src'] };
+    const root = await makeProject({
+      'web/package.json': JSON.stringify({ name: 'web', devDependencies: { vitest: '5' } }),
+      'web/.oxlintrc.json': JSON.stringify({ extends: ['../node_modules/sheriff/oxlint.node.json'] }),
+      'web/tsconfig.json': `${JSON.stringify(tsconfig, null, 2)}\n`,
+      'web/.prettierrc.mjs': "export { default } from 'sheriff/prettier';\n",
+      'web/src/total.ts': 'export const total: number = "one";\n',
+      'web/src/run.ts': 'async function load(): Promise<void> {}\nload();\nexport const done = true;\n',
+      'web/src/sum.test.ts': "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1 + 1).toBe(3);\n});\n",
+    });
+    await linkTools(root);
+    await linkSheriff(root);
+    const results = JSON.parse((await runCommand(['bun', CLI, '--json', 'web'], root)).stdout).results.web;
+    expect(results.types.items).toEqual([{ file: 'src/total.ts', line: 1, text: "TS2322: Type 'string' is not assignable to type 'number'." }]);
+    expect(results.lint.items).toContainEqual(expect.objectContaining({ file: 'src/run.ts', line: 2, text: expect.stringContaining('no-floating-promises') }));
+    expect(results.format.items).toContainEqual({ file: 'src/total.ts', text: 'prettier biçiminde değil' });
+    expect(results.format.items).not.toContainEqual(expect.objectContaining({ file: 'src/sum.test.ts' }));
+    expect(results.tests).toMatchObject({ status: 'fail', items: [{ file: 'src/sum.test.ts' }] });
+  });
+
   it('prints only failing steps with --quiet', async () => {
     const root = await makeProject({ 'web/package.json': JSON.stringify({ name: 'web' }), 'web/src/BadName.ts': 'export const a = 1;\n' });
     const { stdout } = await runCommand(['bun', CLI, '--quiet'], root);
