@@ -6,7 +6,7 @@ import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
 import { discoverFolders, listedFolders, ROOT_FOLDER } from './app-folders';
-import { readProjectConfig } from './project-config';
+import { readProjectConfig, type ProjectConfig } from './project-config';
 
 const SOURCE_DIRS = ['src', 'test'];
 // Expo Router keeps its screens in a root app/ folder, which is source like src/.
@@ -39,7 +39,7 @@ function appId(folder: string): string {
   return folder === REPO_ID ? `./${REPO_ID}` : folder;
 }
 
-async function loadApp(root: string, folder: string, ignore: string[]): Promise<App> {
+async function loadApp(root: string, folder: string, config: ProjectConfig): Promise<App> {
   const dir = folder === ROOT_FOLDER ? root : join(root, folder);
   const manifest = parseJsonc(await readFile(join(dir, 'package.json'), 'utf8'));
   const dependencies = isRecord(manifest) ? DEPENDENCY_GROUPS.flatMap((group) => keysOf(manifest[group])) : [];
@@ -53,7 +53,8 @@ async function loadApp(root: string, folder: string, ignore: string[]): Promise<
     dependencies,
     localesDir: await findLocales(dir, sourceDirs),
     aliases: await detectAliases(dir, manifest),
-    ignore,
+    ignore: config.ignore,
+    externalNames: config.externalNames,
     scripts: isRecord(manifest) ? stringsOf(manifest['scripts']) : {},
   };
 }
@@ -61,7 +62,7 @@ async function loadApp(root: string, folder: string, ignore: string[]): Promise<
 export async function discoverApps(root: string): Promise<Discovery> {
   const config = await readProjectConfig(root);
   const listed = config.apps ? listedFolders(root, config.apps) : { present: await discoverFolders(root), missing: [] };
-  const apps = await Promise.all(listed.present.map((folder) => loadApp(root, folder, config.ignore)));
+  const apps = await Promise.all(listed.present.map((folder) => loadApp(root, folder, config)));
   const missing = listed.missing.map((folder) => ({ file: 'sheriff.json', text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
   const none = apps.length === 0 ? [{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
   return { apps, problems: [...config.problems, ...missing, ...none] };

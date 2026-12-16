@@ -6,9 +6,9 @@ import { parseSource, type ParsedSource, type Position } from '#src/source/parse
 import { projectFiles } from '#src/source/project-files';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
 import type { Finding, Step } from '#src/types';
-import { booleanCandidates, destructuredKeys, forwardedMembers, forwardSites, type Candidate } from './boolean-candidates';
+import { booleanCandidates, destructuredKeys, forwardSites, type Candidate } from './boolean-candidates';
 import { mirroredNames } from './forwarded-names';
-import { lookupTypes, MEMBER_QUERY, ORIGIN_QUERY, TARGET_QUERY, TYPE_QUERY, type Answer, type QueryKind, type TypeQuery } from './type-lookup';
+import { lookupTypes, ORIGIN_QUERY, TARGET_QUERY, TYPE_QUERY, type Answer, type Lookup, type QueryKind, type TypeQuery } from './type-lookup';
 
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 const NULLISH = new Set(['undefined', 'null']);
@@ -21,16 +21,30 @@ function isBooleanType(type: string): boolean {
   return parts.length > 0 && parts.every((part) => BOOLEAN_PARTS.has(part));
 }
 
-function fileQueries(appDir: string, source: ParsedSource): TypeQuery[] {
-  const file = join(appDir, source.path);
-  const candidates = booleanCandidates(source);
-  const keys = destructuredKeys(source);
-  const members = forwardedMembers(source);
-  const sites = forwardSites(source, new Set([...candidates, ...keys, ...members].map((candidate) => candidate.name)));
-  const query =
-    (kind: QueryKind) =>
-    (candidate: Candidate): TypeQuery => ({ ...candidate, kind, file });
-  return [...candidates.map(query(TYPE_QUERY)), ...sites.map(query(TARGET_QUERY)), ...keys.map(query(ORIGIN_QUERY)), ...members.map(query(MEMBER_QUERY))];
+type FileNames = { source: ParsedSource; candidates: Candidate[]; keys: Candidate[] };
+
+// A name may be declared in one file and handed on in another, so forwarding sites are looked for under every candidate name of the app.
+function appQueries(appDir: string, sources: ParsedSource[], externalNames: Set<string>): TypeQuery[] {
+  const perFile: FileNames[] = sources.map((source) => ({ source, candidates: booleanCandidates(source, externalNames), keys: destructuredKeys(source) }));
+  const names = new Set(perFile.flatMap(({ candidates, keys }) => [...candidates, ...keys].map((candidate) => candidate.name)));
+  return perFile.flatMap(({ source, candidates, keys }) => {
+    const file = join(appDir, source.path);
+    const query =
+      (kind: QueryKind) =>
+      (candidate: Candidate): TypeQuery => ({ ...candidate, kind, file });
+    return [...candidates.map(query(TYPE_QUERY)), ...forwardSites(source, names).map(query(TARGET_QUERY)), ...keys.map(query(ORIGIN_QUERY))];
+  });
+}
+
+// Exceptions the app chose stay visible beside the result, as do files the checker never saw.
+function notesOf(appDir: string, externalNames: string[], lookup: Pick<Lookup, 'unchecked' | 'unmatched'>): Finding[] {
+  const external = externalNames.map((name) => ({ file: 'sheriff.json', text: `externalNames ile muaf (dış protokol adı): ${name}` }));
+  const outside = lookup.unchecked.map((file) => ({ file: relative(appDir, file), text: 'hiçbir tsconfig projesinde değil; evet/hayır adları denetlenemedi' }));
+  const unmatched = lookup.unmatched.map((query) => ({
+    file: relative(appDir, query.file),
+    text: `tip denetleyicisi adı bulamadı, denetlenemedi: ${query.name}`,
+  }));
+  return [...external, ...outside, ...unmatched];
 }
 
 function toFinding(appDir: string, positions: Map<string, (offset: number) => Position>, answer: Answer): Finding {
@@ -51,17 +65,18 @@ export const booleanNamesStep: Step = {
     const typescriptDir = appPackage(app.dir, root, 'typescript');
     if (!typescriptDir) return { reason: 'typescript kurulu değil' };
     const appDir = realpathSync(app.dir);
+    const externalNames = new Set(app.externalNames);
     const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
-    const queries = sources.flatMap((source) => fileQueries(appDir, source));
-    if (queries.length === 0) return [];
-    const { answers, problem } = await lookupTypes(app, graph.projects, typescriptDir, queries);
+    const queries = appQueries(appDir, sources, externalNames);
+    const lookup: Lookup =
+      queries.length === 0 ? { answers: [], problem: null, unchecked: [], unmatched: [] } : await lookupTypes(app, graph.projects, typescriptDir, queries);
+    const { answers, problem } = lookup;
     // A chain of hand-offs may pass through a local prop that is not boolean itself, such as a checkbox's `boolean | 'indeterminate'`.
-    const named = answers.filter((answer) => answer.kind === TYPE_QUERY);
-    const ofKind = (kind: QueryKind): Answer[] => answers.filter((answer) => answer.kind === kind);
-    const mirrored = mirroredNames(named, ofKind(TARGET_QUERY), [...ofKind(ORIGIN_QUERY), ...ofKind(MEMBER_QUERY)]);
-    const booleans = named.filter((answer) => typeof answer.type === 'string' && isBooleanType(answer.type));
+    const mirrored = mirroredNames(answers);
+    const booleans = answers.filter((answer) => answer.kind === TYPE_QUERY && typeof answer.type === 'string' && isBooleanType(answer.type));
     const positions = new Map(sources.map((source) => [join(appDir, source.path), source.at]));
     const findings = booleans.filter((answer) => !mirrored.has(answer)).map((answer) => toFinding(appDir, positions, answer));
-    return problem === null ? findings : [...findings, { file: 'tsconfig.json', text: `tip denetleyicisi çalışmadı: ${problem}` }];
+    if (problem !== null) findings.push({ file: 'tsconfig.json', text: `tip denetleyicisi çalışmadı: ${problem}` });
+    return { findings, notes: notesOf(appDir, app.externalNames, lookup) };
   },
 };

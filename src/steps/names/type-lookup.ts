@@ -7,22 +7,25 @@ import type { App } from '#src/types';
 export const TYPE_QUERY = 'type';
 export const TARGET_QUERY = 'target';
 export const ORIGIN_QUERY = 'origin';
-export const MEMBER_QUERY = 'member';
-export type QueryKind = typeof TYPE_QUERY | typeof TARGET_QUERY | typeof ORIGIN_QUERY | typeof MEMBER_QUERY;
-export type TypeQuery = { kind: QueryKind; file: string; name: string; start: number };
+export type QueryKind = typeof TYPE_QUERY | typeof TARGET_QUERY | typeof ORIGIN_QUERY;
+export type TypeQuery = { kind: QueryKind; file: string; name: string; start: number; end: number };
 export type Target = { file: string; end: number };
-export type Answer = TypeQuery & { type?: string | null; targets?: Target[] };
-export type Lookup = { answers: Answer[]; problem: string | null };
+// targets: where a forwarded or destructured name lands; sources: what a forwarded value was declared as; inherited: the member a declaration restates.
+export type Answer = TypeQuery & { type?: string | null; targets?: Target[]; sources?: Target[]; inherited?: Target[] };
+// Files no tsconfig project holds cannot be judged; they are named instead of silently dropped.
+export type Lookup = { answers: Answer[]; problem: string | null; unchecked: string[]; unmatched: TypeQuery[] };
 
 // A failing checker prints its stack last; the head of a long output says nothing about why.
 const PROBLEM_LINES = 5;
 const WORKER = fileURLToPath(new URL('type-names-worker.mjs', import.meta.url));
 
-type RawAnswer = Answer & { isFound: boolean };
+type RawAnswer = Answer & { isFound: boolean; isInProgram?: boolean };
 
 function isRawAnswer(value: unknown): value is RawAnswer {
   if (typeof value !== 'object' || value === null) return false;
-  return 'kind' in value && 'file' in value && 'name' in value && 'start' in value && 'isFound' in value && typeof value.isFound === 'boolean';
+  return (
+    'kind' in value && 'file' in value && 'name' in value && 'start' in value && 'end' in value && 'isFound' in value && typeof value.isFound === 'boolean'
+  );
 }
 
 function parseAnswers(stdout: string): RawAnswer[] | null {
@@ -47,13 +50,17 @@ async function lookupProject(app: App, project: TsconfigProject, typescriptDir: 
 // A file belongs to the first project whose program holds it; the next project is asked only about what is left.
 export async function lookupTypes(app: App, projects: TsconfigProject[], typescriptDir: string, queries: TypeQuery[]): Promise<Lookup> {
   const answers: Answer[] = [];
-  let pending = queries;
+  const seen = new Set<string>();
+  let pending: RawAnswer[] = queries.map((query) => ({ ...query, isFound: false }));
   for (const project of projects) {
     if (pending.length === 0) break;
     const result = await lookupProject(app, project, typescriptDir, pending);
-    if (typeof result === 'string') return { answers, problem: `${project.path}: ${result}` };
+    if (typeof result === 'string') return { answers, problem: `${project.path}: ${result}`, unchecked: [], unmatched: [] };
     answers.push(...result.filter((answer) => answer.isFound));
     pending = result.filter((answer) => !answer.isFound);
+    for (const answer of pending) if (answer.isInProgram === true) seen.add(answer.file);
   }
-  return { answers, problem: null };
+  // A file some program held but whose name was not found points at a position mismatch, not a missing project.
+  const unmatched = pending.filter((query) => seen.has(query.file));
+  return { answers, problem: null, unchecked: [...new Set(pending.filter((query) => !seen.has(query.file)).map((query) => query.file))], unmatched };
 }

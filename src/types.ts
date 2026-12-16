@@ -24,6 +24,8 @@ export type App = {
   localesDir: string | null;
   aliases: Alias[];
   ignore: string[];
+  // Names sheriff.json says mirror an outside protocol, such as a JSON field another system defines.
+  externalNames: string[];
   scripts: Record<string, string>;
 };
 

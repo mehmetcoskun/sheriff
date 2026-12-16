@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { booleanNamesStep } from '#src/steps/names/boolean-names-step';
+import type { StepOutcome } from '#src/types';
 import { findingsOf, linkTools, makeApp, makeProject } from './fixture';
 
 const TSCONFIG = JSON.stringify({
@@ -13,7 +14,7 @@ const LIBRARY = [
   'declare global { namespace JSX { interface Element {} interface IntrinsicElements { button: { disabled?: boolean } } } }',
 ].join('\n');
 
-async function namesIn(files: Record<string, string>): Promise<string[]> {
+async function outcomeOf(files: Record<string, string>, externalNames: string[] = []): Promise<StepOutcome> {
   const dir = await makeProject({
     'tsconfig.json': TSCONFIG,
     'node_modules/ui-lib/package.json': '{"name":"ui-lib","types":"index.d.ts"}',
@@ -21,8 +22,13 @@ async function namesIn(files: Record<string, string>): Promise<string[]> {
     ...files,
   });
   await linkTools(dir);
-  const outcome = await booleanNamesStep.run(makeApp(dir), dir);
-  return findingsOf(outcome).map((finding) => `${finding.file}:${finding.line ?? 0} ${finding.text.split('ad: ')[1]?.split(';')[0] ?? finding.text}`);
+  return booleanNamesStep.run(makeApp(dir, { externalNames }), dir);
+}
+
+async function namesIn(files: Record<string, string>, externalNames: string[] = []): Promise<string[]> {
+  return findingsOf(await outcomeOf(files, externalNames)).map(
+    (finding) => `${finding.file}:${finding.line ?? 0} ${finding.text.split('ad: ')[1]?.split(';')[0] ?? finding.text}`,
+  );
 }
 
 describe('booleanNamesStep', () => {
@@ -84,5 +90,56 @@ describe('booleanNamesStep', () => {
   it('does not apply without a TypeScript project', async () => {
     const dir = await makeProject({ 'src/a.js': 'export const loading = false;\n' });
     expect(await booleanNamesStep.run(makeApp(dir), dir)).toEqual({ reason: 'TypeScript projesi yok' });
+  });
+});
+
+describe('booleanNamesStep exemptions (review 4)', () => {
+  it('follows the symbol, so a same-named unrelated binding in the file is not exempted', async () => {
+    const lines = [
+      "import { Root } from 'ui-lib';",
+      'export function Pick({ checked, onChange }: { checked: boolean; onChange: (value: boolean) => void }) {',
+      '  return <Root checked={checked} label={String(((checked: boolean) => checked)(true))} />;',
+      '}',
+    ];
+    expect(await namesIn({ 'src/pick.tsx': lines.join('\n') })).toEqual(['src/pick.tsx:3 checked']);
+    const renamed = ["import { Root } from 'ui-lib';", 'export function Pick({ chosen }: { chosen: boolean }) { return <Root checked={chosen} />; }'];
+    expect(await namesIn({ 'src/pick.tsx': renamed.join('\n') })).toEqual(['src/pick.tsx:2 chosen']);
+  });
+
+  it('checks each class member against what the class implements, and judges _fields and quoted keys too', async () => {
+    const lines = [
+      "import type { Toggle } from 'ui-lib';",
+      'export class Store implements Toggle { active = false; ready = true; _open = true; }',
+      "export interface Props { 'visible': boolean }",
+    ];
+    expect(await namesIn({ 'src/a.ts': lines.join('\n') })).toEqual(['src/a.ts:2 ready', 'src/a.ts:2 _open', 'src/a.ts:3 visible']);
+  });
+
+  it('keeps HTML boolean attribute names and asChild for component props, and names listed in externalNames', async () => {
+    const props = 'export interface ButtonProps { disabled?: boolean; asChild?: boolean; required: boolean; fromMe: boolean }';
+    expect(await namesIn({ 'src/button.tsx': props, 'src/model.ts': props.replace('ButtonProps', 'Model') }, ['fromMe'])).toEqual([
+      'src/model.ts:1 disabled',
+      'src/model.ts:1 asChild',
+      'src/model.ts:1 required',
+    ]);
+    const outcome = await outcomeOf({ 'src/a.ts': 'export const fromMe = true;' }, ['fromMe']);
+    expect(outcome).toEqual({ findings: [], notes: [{ file: 'sheriff.json', text: 'externalNames ile muaf (dış protokol adı): fromMe' }] });
+  });
+
+  it('names the files no tsconfig project holds instead of passing them silently', async () => {
+    const tsconfig = JSON.stringify({ compilerOptions: { strict: true, noEmit: true, types: [] }, include: ['src'], exclude: ['src/legacy'] });
+    const outcome = await outcomeOf({ 'tsconfig.json': tsconfig, 'src/legacy/a.ts': 'export const loading = false;' });
+    expect(outcome).toEqual({ findings: [], notes: [{ file: 'src/legacy/a.ts', text: 'hiçbir tsconfig projesinde değil; evet/hayır adları denetlenemedi' }] });
+  });
+
+  it('finds a decorated parameter by its name and follows a value handed on with a ?? fallback', async () => {
+    const lines = [
+      "import { field } from 'ui-lib';",
+      'declare function Arg(): (target: object, key: string, index: number) => void;',
+      'export class Resolver { run(@Arg() active: boolean) { return active; } }',
+      'export const open = (options: { nullable?: boolean }) => field({ nullable: options.nullable ?? false });',
+    ];
+    const outcome = await outcomeOf({ 'src/a.ts': lines.join('\n') });
+    expect(outcome).toEqual({ findings: [expect.objectContaining({ file: 'src/a.ts', line: 3, column: 36 })], notes: [] });
   });
 });

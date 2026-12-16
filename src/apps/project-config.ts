@@ -5,13 +5,13 @@ import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-j
 import type { Finding } from '#src/types';
 
 const CONFIG_FILE = 'sheriff.json';
-const KNOWN_KEYS = new Set(['$schema', 'apps', 'ignore']);
-const LIST_KEYS = ['apps', 'ignore'];
+const KNOWN_KEYS = new Set(['$schema', 'apps', 'ignore', 'externalNames']);
+const LIST_KEYS = ['apps', 'ignore', 'externalNames'];
 
 // Generated code follows its generator's conventions, not ours.
 export const GENERATED_IGNORE = ['**/gql/**', '**/*.gen.ts', '**/*.d.ts'];
 
-export type ProjectConfig = { apps: string[] | null; ignore: string[]; problems: Finding[] };
+export type ProjectConfig = { apps: string[] | null; ignore: string[]; externalNames: string[]; problems: Finding[] };
 
 function isStringList(value: JsonValue | undefined): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -30,10 +30,12 @@ function shapeProblems(config: Record<string, JsonValue>): Finding[] {
 // A typo in sheriff.json would otherwise quietly fall back to defaults and check less than intended.
 export async function readProjectConfig(root: string): Promise<ProjectConfig> {
   const path = join(root, CONFIG_FILE);
-  if (!existsSync(path)) return { apps: null, ignore: GENERATED_IGNORE, problems: [] };
+  if (!existsSync(path)) return { apps: null, ignore: GENERATED_IGNORE, externalNames: [], problems: [] };
   const { value, error } = parseJsoncChecked(await readFile(path, 'utf8'));
-  if (error !== null || !isRecord(value)) return { apps: null, ignore: GENERATED_IGNORE, problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
+  if (error !== null || !isRecord(value))
+    return { apps: null, ignore: GENERATED_IGNORE, externalNames: [], problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
   const apps = isStringList(value['apps']) ? value['apps'] : null;
   const ignore = isStringList(value['ignore']) ? value['ignore'] : [];
-  return { apps, ignore: [...GENERATED_IGNORE, ...ignore], problems: shapeProblems(value) };
+  const externalNames = isStringList(value['externalNames']) ? value['externalNames'] : [];
+  return { apps, ignore: [...GENERATED_IGNORE, ...ignore], externalNames, problems: shapeProblems(value) };
 }

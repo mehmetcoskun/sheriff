@@ -51,7 +51,18 @@ async function runSteps(steps: Step[], app: App, project: string, context: RunCo
 }
 
 function repoApp(root: string): App {
-  return { name: REPO_PROJECT, dir: root, sourceDirs: [], hasReact: false, dependencies: [], localesDir: null, aliases: [], ignore: [], scripts: {} };
+  return {
+    name: REPO_PROJECT,
+    dir: root,
+    sourceDirs: [],
+    hasReact: false,
+    dependencies: [],
+    localesDir: null,
+    aliases: [],
+    ignore: [],
+    externalNames: [],
+    scripts: {},
+  };
 }
 
 // Discovery problems are reported like any other step, so a missing app turns the run red instead of shrinking it.

@@ -1,66 +1,88 @@
-import { Visitor, type BindingPattern, type Class, type MemberExpression, type ParamPattern, type PropertyKey } from 'oxc-parser';
+import { Visitor, type BindingPattern, type ParamPattern, type PropertyKey } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 
-export type Candidate = { name: string; start: number };
+export type Candidate = { name: string; start: number; end: number };
 
-const BOOLEAN_NAME = /^(is|has|can)[A-Z]|^(IS|HAS|CAN)_|^_/;
-const LOCAL_SOURCE = /^[.#/~]|^@\//;
+// A leading underscore marks a private or unused name, not a yes/no question, so `_isOpen` passes and `_active` does not.
+const BOOLEAN_NAME = /^_*(is|has|can)[A-Z]|^_*(IS|HAS|CAN)_|^_$/;
+const COMPONENT_FILE = /\.[jt]sx$/;
+const UNUSED_PARAM = /^_/;
+// HTML's own boolean attributes and Radix's asChild: a component prop under these names keeps the platform's name (R4.3).
+const PLATFORM_PROPS = new Set([
+  'allowFullScreen',
+  'async',
+  'autoFocus',
+  'autoPlay',
+  'checked',
+  'controls',
+  'default',
+  'defaultChecked',
+  'defer',
+  'disabled',
+  'formNoValidate',
+  'hidden',
+  'inert',
+  'itemScope',
+  'loop',
+  'multiple',
+  'muted',
+  'noModule',
+  'noValidate',
+  'open',
+  'playsInline',
+  'readOnly',
+  'required',
+  'reversed',
+  'selected',
+  'asChild',
+]);
+
+// An identifier's span may take in its type annotation, so the name ends where its text does.
+const at = (name: string, node: { start: number }): Candidate => ({ name, start: node.start, end: node.start + name.length });
+const quoted = (name: string, node: { start: number; end: number }): Candidate => ({ name, start: node.start, end: node.end });
 
 // A shorthand key in a destructuring keeps the name its source type gave; only a name chosen here counts.
-function chosenBindings(pattern: BindingPattern | ParamPattern | null): Candidate[] {
+function chosenBindings(pattern: BindingPattern | ParamPattern | null, text: string): Candidate[] {
   if (!pattern) return [];
-  if (pattern.type === 'Identifier') return [{ name: pattern.name, start: pattern.start }];
-  if (pattern.type === 'AssignmentPattern') return chosenBindings(pattern.left);
-  if (pattern.type === 'RestElement') return chosenBindings(pattern.argument);
-  if (pattern.type === 'ArrayPattern') return pattern.elements.flatMap((element) => chosenBindings(element));
-  if (pattern.type === 'TSParameterProperty') return chosenBindings(pattern.parameter);
+  // A decorated parameter's span starts at its first decorator; the name comes after the last one.
+  if (pattern.type === 'Identifier') return [at(pattern.name, { start: text.indexOf(pattern.name, pattern.decorators?.at(-1)?.end ?? pattern.start) })];
+  if (pattern.type === 'AssignmentPattern') return chosenBindings(pattern.left, text);
+  if (pattern.type === 'RestElement') return chosenBindings(pattern.argument, text);
+  if (pattern.type === 'ArrayPattern') return pattern.elements.flatMap((element) => chosenBindings(element, text));
+  if (pattern.type === 'TSParameterProperty') return chosenBindings(pattern.parameter, text);
   if (pattern.type !== 'ObjectPattern') return [];
   return pattern.properties.flatMap((property) => {
-    if (property.type === 'RestElement') return chosenBindings(property);
-    return property.shorthand ? [] : chosenBindings(property.value);
+    if (property.type === 'RestElement') return chosenBindings(property, text);
+    return property.shorthand ? [] : chosenBindings(property.value, text);
   });
 }
 
+// `'visible': boolean` names a member as much as `visible: boolean` does.
 function keyCandidate(key: PropertyKey, isComputed: boolean): Candidate[] {
-  return !isComputed && key.type === 'Identifier' ? [{ name: key.name, start: key.start }] : [];
+  if (isComputed) return [];
+  if (key.type === 'Identifier') return [at(key.name, key)];
+  return key.type === 'Literal' && typeof key.value === 'string' ? [quoted(key.value, key)] : [];
 }
 
-// A class that implements a library's type keeps the member names that type dictates.
-function implementsExternal(node: Class, externals: Set<string>): boolean {
-  return (node.implements ?? []).some((clause) => clause.expression.type === 'Identifier' && externals.has(clause.expression.name));
-}
-
-function externalNames(source: ParsedSource): Set<string> {
-  const names = new Set<string>();
-  for (const statement of source.program.body) {
-    if (statement.type !== 'ImportDeclaration' || LOCAL_SOURCE.test(statement.source.value)) continue;
-    for (const specifier of statement.specifiers) names.add(specifier.local.name);
-  }
-  return names;
-}
-
-// Every name the code chooses that the type checker may find boolean; names already shaped like a yes/no are left out.
-export function booleanCandidates(source: ParsedSource): Candidate[] {
+// Every name the code chooses that the type checker may find boolean; names already shaped like a yes/no, or kept from elsewhere, are left out.
+export function booleanCandidates(source: ParsedSource, externalNames: Set<string>): Candidate[] {
   const candidates: Candidate[] = [];
-  const externals = externalNames(source);
-  const skipped = new Set<number>();
-  const params = (list: ParamPattern[]): number => candidates.push(...list.flatMap(chosenBindings));
-  const members = (node: Class): void => {
-    if (implementsExternal(node, externals)) node.body.body.forEach((member) => skipped.add(member.start));
-  };
+  const isComponentFile = COMPONENT_FILE.test(source.path);
+  // `_flag` is the unused-parameter convention; only parameters may use it.
+  const params = (list: ParamPattern[]): number =>
+    candidates.push(...list.flatMap((param) => chosenBindings(param, source.text)).filter((param) => !UNUSED_PARAM.test(param.name)));
   new Visitor({
-    VariableDeclarator: (node) => candidates.push(...chosenBindings(node.id)),
+    VariableDeclarator: (node) => candidates.push(...chosenBindings(node.id, source.text)),
     FunctionDeclaration: (node) => params(node.params),
     FunctionExpression: (node) => params(node.params),
     ArrowFunctionExpression: (node) => params(node.params),
-    ClassDeclaration: members,
-    ClassExpression: members,
-    PropertyDefinition(node) {
-      if (!skipped.has(node.start)) candidates.push(...keyCandidate(node.key, node.computed));
+    PropertyDefinition: (node) => candidates.push(...keyCandidate(node.key, node.computed)),
+    TSPropertySignature(node) {
+      const keys = keyCandidate(node.key, node.computed);
+      candidates.push(...(isComponentFile ? keys.filter((key) => !PLATFORM_PROPS.has(key.name)) : keys));
     },
-    TSPropertySignature: (node) => candidates.push(...keyCandidate(node.key, node.computed)),
   }).visit(source.program);
-  return candidates.filter((candidate) => !BOOLEAN_NAME.test(candidate.name));
+  return candidates.filter((candidate) => !BOOLEAN_NAME.test(candidate.name) && !externalNames.has(candidate.name));
 }
 
 // Places a name is handed on under the same name: a JSX attribute or an object key, whose receiving property the checker can name.
@@ -68,10 +90,10 @@ export function forwardSites(source: ParsedSource, names: Set<string>): Candidat
   const sites: Candidate[] = [];
   new Visitor({
     JSXAttribute(node) {
-      if (node.name.type === 'JSXIdentifier' && names.has(node.name.name)) sites.push({ name: node.name.name, start: node.name.start });
+      if (node.name.type === 'JSXIdentifier' && names.has(node.name.name)) sites.push(at(node.name.name, node.name));
     },
     Property(node) {
-      if (!node.computed && node.key.type === 'Identifier' && names.has(node.key.name)) sites.push({ name: node.key.name, start: node.key.start });
+      if (!node.computed && node.key.type === 'Identifier' && names.has(node.key.name)) sites.push(at(node.key.name, node.key));
     },
   }).visit(source.program);
   return sites;
@@ -83,31 +105,9 @@ export function destructuredKeys(source: ParsedSource): Candidate[] {
   new Visitor({
     ObjectPattern(node) {
       for (const property of node.properties) {
-        if (property.type !== 'RestElement' && property.shorthand && property.key.type === 'Identifier')
-          keys.push({ name: property.key.name, start: property.key.start });
+        if (property.type !== 'RestElement' && property.shorthand && property.key.type === 'Identifier') keys.push(at(property.key.name, property.key));
       }
     },
   }).visit(source.program);
   return keys;
-}
-
-function sameNameMember(value: MemberExpression, name: string): Candidate[] {
-  if (value.computed || value.property.type !== 'Identifier' || value.property.name !== name) return [];
-  return [{ name, start: value.property.start }];
-}
-
-// `useSSL: config.useSSL` hands on a property under its own name: the checker can tell where that property was declared.
-export function forwardedMembers(source: ParsedSource): Candidate[] {
-  const members: Candidate[] = [];
-  new Visitor({
-    JSXAttribute(node) {
-      const expression = node.value?.type === 'JSXExpressionContainer' ? node.value.expression : null;
-      if (node.name.type === 'JSXIdentifier' && expression?.type === 'MemberExpression') members.push(...sameNameMember(expression, node.name.name));
-    },
-    Property(node) {
-      if (!node.computed && node.key.type === 'Identifier' && node.value.type === 'MemberExpression')
-        members.push(...sameNameMember(node.value, node.key.name));
-    },
-  }).visit(source.program);
-  return members;
 }

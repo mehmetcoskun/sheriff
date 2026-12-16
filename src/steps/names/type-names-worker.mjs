@@ -7,15 +7,13 @@ const FIRST_NATIVE_MAJOR = 7;
 const TYPE = 'type';
 const real = (file) => (existsSync(file) ? realpathSync(file) : file);
 const ORIGIN = 'origin';
-const MEMBER = 'member';
 
-// The identifier a query names: same text, ending where the name ends (TypeScript counts leading trivia into pos).
+// The node a query names: same text, ending where the name ends (TypeScript counts leading trivia into pos).
 function findIdentifier(root, query) {
-  const end = query.start + query.name.length;
   let found = null;
   const visit = (node) => {
-    if (found || node.pos > end || node.end < end) return;
-    if (node.end === end && node.text === query.name) found = node;
+    if (found || node.pos > query.end || node.end < query.end) return;
+    if (node.end === query.end && node.text === query.name) found = node;
     else node.forEachChild(visit);
   };
   root.forEachChild(visit);
@@ -31,14 +29,54 @@ function holderType(checker, node, kind) {
   return type ? checker.getNonNullableType(type) : undefined;
 }
 
+// Wrappers that hand a value on unchanged: a JSX expression container, parentheses, `x!`, `x as T`, and the value side of `x ?? fallback`.
+function unwrapped(value) {
+  if (value.expression && !value.name && !value.arguments) return unwrapped(value.expression);
+  return value.left && value.operatorToken ? unwrapped(value.left) : value;
+}
+
+// What a forwarded value reads: `{ open }`, `open: state.open` and `open={open}` name the declaration the value comes from.
+function valueSymbol(checker, key) {
+  const holder = key.parent;
+  if (!holder || holder.name !== key) return undefined;
+  if (holder.initializer) {
+    const value = unwrapped(holder.initializer);
+    return checker.getSymbolAtLocation(value.name ?? value);
+  }
+  // Only an object literal's shorthand has a value symbol; a bare JSX attribute such as `<input disabled />` has none.
+  try {
+    return checker.getShorthandAssignmentValueSymbol(holder);
+  } catch {
+    return undefined;
+  }
+}
+
+// A class or interface member that restates a member of what it implements or extends keeps that member's name.
+function inheritedDeclarations(checker, node) {
+  const member = node.parent;
+  const owner = member?.name === node ? member.parent : undefined;
+  const clauses = owner?.heritageClauses ?? [];
+  return clauses.flatMap((clause) =>
+    (clause.types ?? []).flatMap((typeNode) => {
+      const type = checker.getTypeAtLocation(typeNode);
+      return type ? (checker.getPropertyOfType(type, node.text)?.declarations ?? []) : [];
+    }),
+  );
+}
+
 function answer(checker, node, query, declarationTarget) {
   if (query.kind === TYPE) {
     const type = checker.getTypeAtLocation(node);
-    return { type: type ? checker.typeToString(type) : null };
+    return { type: type ? checker.typeToString(type) : null, inherited: inheritedDeclarations(checker, node).map(declarationTarget) };
   }
-  const holder = query.kind === MEMBER ? undefined : holderType(checker, node, query.kind);
-  const property = query.kind === MEMBER ? checker.getSymbolAtLocation(node) : holder && checker.getPropertyOfType(holder, node.text);
-  return { targets: (property?.declarations ?? []).map(declarationTarget) };
+  const holder = holderType(checker, node, query.kind);
+  const property = holder && checker.getPropertyOfType(holder, node.text);
+  const targets = (property?.declarations ?? []).map(declarationTarget);
+  if (query.kind === ORIGIN) return { targets };
+  // Only a value handed on under its own name mirrors the receiver; `shouldCreate={shouldCreateOrganization}` renames it.
+  const value = valueSymbol(checker, node);
+  const sources = value?.name === node.text ? (value.declarations ?? []) : [];
+  return { targets, sources: sources.map(declarationTarget) };
 }
 
 // A program names its files through the folder it was opened from, which may be a symlink; sheriff asks by real path.
@@ -83,7 +121,8 @@ try {
   const answers = input.queries.map((query) => {
     const source = program.sourceOf(query.file);
     const node = source ? findIdentifier(source, query) : null;
-    return node ? { ...query, isFound: true, ...answer(program.checker, node, query, program.declarationTarget) } : { ...query, isFound: false };
+    if (node) return { ...query, isFound: true, ...answer(program.checker, node, query, program.declarationTarget) };
+    return { ...query, isFound: false, isInProgram: source !== undefined };
   });
   process.stdout.write(JSON.stringify({ answers }));
 } finally {

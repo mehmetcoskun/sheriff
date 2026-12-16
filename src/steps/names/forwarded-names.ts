@@ -1,36 +1,29 @@
-import type { Answer, Target } from './type-lookup';
+import { ORIGIN_QUERY, TARGET_QUERY, TYPE_QUERY, type Answer, type Target } from './type-lookup';
 
 const LIBRARY_FILE = /\/node_modules\/|\.d\.[cm]?ts$/;
 
-const keyOf = (file: string, end: number): string => `${file.toLowerCase()}:${end}`;
-const declarationKey = (answer: Answer): string => keyOf(answer.file, answer.start + answer.name.length);
-const nameKey = (answer: Answer): string => `${answer.file}\n${answer.name}`;
+const keyOf = (target: Target): string => `${target.file.toLowerCase()}:${target.end}`;
+const ownKey = (answer: Answer): string => keyOf({ file: answer.file, end: answer.end });
 
-function groupTargets(answers: Answer[]): Map<string, Target[]> {
-  const grouped = new Map<string, Target[]>();
-  for (const answer of answers) grouped.set(nameKey(answer), [...(grouped.get(nameKey(answer)) ?? []), ...(answer.targets ?? [])]);
-  return grouped;
+function reachesMirror(targets: Target[] | undefined, mirrored: Set<string>): boolean {
+  return (targets ?? []).some((target) => LIBRARY_FILE.test(target.file) || mirrored.has(keyOf(target)));
 }
 
-// Names a file hands on to a library's property, or to a declaration already known to mirror one.
-function forwardingNames(forwards: Map<string, Target[]>, mirroredKeys: Set<string>): Set<string> {
-  const names = new Set<string>();
-  for (const [name, targets] of forwards) {
-    if (targets.some((target) => LIBRARY_FILE.test(target.file) || mirroredKeys.has(keyOf(target.file, target.end)))) names.add(name);
+// One round: a value handed to a mirroring property mirrors too, and so does the prop a mirroring binding was destructured from.
+function spread(answers: Answer[], mirrored: Set<string>): void {
+  for (const answer of answers) {
+    if (answer.kind === TARGET_QUERY && reachesMirror(answer.targets, mirrored)) for (const source of answer.sources ?? []) mirrored.add(keyOf(source));
+    if (answer.kind === ORIGIN_QUERY && mirrored.has(ownKey(answer))) for (const target of answer.targets ?? []) mirrored.add(keyOf(target));
+    if (answer.kind === TYPE_QUERY && reachesMirror(answer.inherited, mirrored)) mirrored.add(ownKey(answer));
   }
-  return names;
 }
 
-// A name handed on under the same name to a library's property mirrors that library's API, and so does the declared prop it was destructured from.
-export function mirroredNames(named: Answer[], forwards: Answer[], origins: Answer[]): Set<Answer> {
-  const forwardTargets = groupTargets(forwards);
-  const originTargets = groupTargets(origins);
-  const mirroredKeys = new Set<string>();
-  for (let size = -1; size !== mirroredKeys.size;) {
-    size = mirroredKeys.size;
-    const names = forwardingNames(forwardTargets, mirroredKeys);
-    for (const origin of [...names].flatMap((name) => originTargets.get(name) ?? [])) mirroredKeys.add(keyOf(origin.file, origin.end));
-    for (const answer of named.filter((candidate) => names.has(nameKey(candidate)))) mirroredKeys.add(declarationKey(answer));
+// A declaration keeps a library's name when its value reaches a library property under that name (linked by symbol) or restates an inherited library member.
+export function mirroredNames(answers: Answer[]): Set<Answer> {
+  const mirrored = new Set<string>();
+  for (let size = -1; size !== mirrored.size;) {
+    size = mirrored.size;
+    spread(answers, mirrored);
   }
-  return new Set(named.filter((answer) => mirroredKeys.has(declarationKey(answer))));
+  return new Set(answers.filter((answer) => answer.kind === TYPE_QUERY && mirrored.has(ownKey(answer))));
 }
