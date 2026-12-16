@@ -59,4 +59,9 @@ describe('formatStep', () => {
     await writeFile(join(dir, 'src', 'b.ts'), 'export const b = "x"\n');
     expect(await formatStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/b.ts', text: 'prettier biçiminde değil' }]);
   });
+
+  it('ignores an .editorconfig that would change indentation', async () => {
+    const dir = await makeProject({ ...CONFIG, '.editorconfig': '[*]\nindent_style = tab\n', 'src/a.ts': 'export function a(): number {\n  return 1;\n}\n' });
+    expect(await formatStep.run(makeApp(dir), dir)).toEqual([]);
+  });
 });

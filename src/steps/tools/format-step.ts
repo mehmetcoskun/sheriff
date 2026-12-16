@@ -10,8 +10,8 @@ const PRETTIER_ERROR = /^\[error\] ([^\s:]+\.\w+): (.*)$/;
 const NOT_FORMATTED = /(^|\/)(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$|\.d\.ts$/;
 
 async function checkChunk(dir: string, files: string[]): Promise<Finding[]> {
-  // An app's own .prettierignore could hide files; sheriff's file list already holds the only exclusions.
-  const argv = ['bun', packageBin('prettier', 'bin/prettier.cjs'), '--check', '--ignore-unknown', '--ignore-path', devNull, ...files];
+  // An app's own .prettierignore could hide files and its .editorconfig could change indentation; sheriff's settings and file list decide alone.
+  const argv = ['bun', packageBin('prettier', 'bin/prettier.cjs'), '--check', '--ignore-unknown', '--no-editorconfig', '--ignore-path', devNull, ...files];
   const { code, output } = await runCommand(argv, dir);
   if (code === 0) return [];
   const unformatted = matches(output, PRETTIER_WARNING, (match) => ({ file: match[1] ?? '', text: 'prettier biçiminde değil' }));
