@@ -69,3 +69,31 @@ describe('componentFindings', () => {
     );
   });
 });
+
+describe('componentFindings evidence and React aliases (review 5)', () => {
+  const textsOf = (path: string, lines: string[]): string[] => findings(parse(path, lines)).map((finding) => finding.text);
+
+  it('needs rendering evidence before a PascalCase function counts as a component', () => {
+    expect(textsOf('src/price.tsx', ['export function Price(amount: number) { return amount * 2; }', 'export const Total = () => <b />;'])).toEqual([
+      'Total bileşeni total.tsx dosyasında durmalı',
+    ]);
+    const typed = ["import type { ReactNode } from 'react';", 'export function Slot(): ReactNode { return null; }'];
+    expect(textsOf('src/other.tsx', typed)).toEqual(['Slot bileşeni slot.tsx dosyasında durmalı']);
+    expect(textsOf('src/built.tsx', ["import { createElement } from 'react';", "export const Made = () => createElement('div');"])).toEqual([
+      'Made bileşeni made.tsx dosyasında durmalı',
+    ]);
+  });
+
+  it('follows React names imported under another name', () => {
+    const based = ["import { Component as Base } from 'react';", 'export class Panel extends Base {}'];
+    expect(textsOf('src/x.tsx', based)).toEqual(['Panel bileşeni panel.tsx dosyasında durmalı']);
+    const cached = ["import { memo as cache } from 'react';", 'export default cache(function Panel() { return null; });'];
+    expect(textsOf('src/x.tsx', cached)).toEqual(['Panel bileşeni panel.tsx dosyasında durmalı']);
+  });
+
+  it('counts an unnamed default beside a named component as two, through parentheses', () => {
+    expect(textsOf('src/page.tsx', ['export const Page = () => <div />;', 'export default (() => <div />);'])).toEqual([
+      'bir dosyada birden çok dışa açık bileşen: Page, adsız default bileşen',
+    ]);
+  });
+});

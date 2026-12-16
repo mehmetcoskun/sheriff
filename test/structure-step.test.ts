@@ -27,7 +27,7 @@ describe('structureStep', () => {
   });
 
   it('leaves component rules out of apps without React', async () => {
-    const dir = await makeProject({ 'src/server.tsx': 'export function Server() { return null; }\nexport function Other() { return null; }\n' });
+    const dir = await makeProject({ 'src/server.tsx': 'export function Server() { return <div />; }\nexport function Other() { return <div />; }\n' });
     expect(findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir))).toEqual([]);
   });
 

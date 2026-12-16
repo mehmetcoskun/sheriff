@@ -43,9 +43,9 @@ describe('hookFindings', () => {
   });
 
   it('fails a component and a hook exported from the same file', () => {
-    const source = parse('src/cart-view.tsx', ['export function CartView() { return null; }', 'export const useCartView = () => 1;']);
+    const source = parse('src/cart-view.tsx', ['export function CartView() { return <div />; }', 'export const useCartView = () => 1;']);
     expect(hookFindings(source)).toEqual([{ file: 'src/cart-view.tsx', text: 'bileşen ve hook aynı dosyadan dışa açılmaz: CartView, useCartView' }]);
-    const jsx = parse('src/cart-view.jsx', ['export function CartView() { return null; }', 'export const useCartView = () => 1;']);
+    const jsx = parse('src/cart-view.jsx', ['export function CartView() { return <div />; }', 'export const useCartView = () => 1;']);
     expect(hookFindings(jsx)).toEqual([{ file: 'src/cart-view.jsx', text: 'bileşen ve hook aynı dosyadan dışa açılmaz: CartView, useCartView' }]);
   });
 });
