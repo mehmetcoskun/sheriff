@@ -18,7 +18,6 @@ const CORE_RULES = new Set([
   'eslint/no-nested-ternary',
   'eslint/id-length',
   'eslint/no-magic-numbers',
-  'typescript/no-magic-numbers',
   'eslint/max-lines',
   'eslint/max-lines-per-function',
   'eslint/complexity',

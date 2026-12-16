@@ -23,13 +23,10 @@
         "properties": "never"
       }
     ],
-    "typescript/no-magic-numbers": [
+    "eslint/no-magic-numbers": [
       "error",
       {
         "ignore": [-1, 0, 1, 2],
-        "ignoreArrayIndexes": true,
-        "ignoreDefaultValues": true,
-        "ignoreClassFieldInitialValues": true,
         "ignoreEnums": true,
         "ignoreNumericLiteralTypes": true,
         "ignoreReadonlyClassProperties": true,
@@ -78,7 +75,7 @@
     {
       "files": ["**/*.test.ts", "**/*.spec.ts", "**/*.test.tsx", "**/*.e2e-spec.ts", "**/test/**"],
       "rules": {
-        "typescript/no-magic-numbers": "off",
+        "eslint/no-magic-numbers": "off",
         "eslint/max-lines-per-function": "off",
         "eslint/max-lines": [
           "error",

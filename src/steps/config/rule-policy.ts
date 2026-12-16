@@ -4,6 +4,8 @@ export type Looseness = 'same' | 'tighter' | 'looser';
 
 const SEVERITIES: Record<string, string> = { '2': 'error', deny: 'error', error: 'error', '1': 'warn', warn: 'warn', '0': 'off', allow: 'off', off: 'off' };
 const PLUGIN_ALIASES: Record<string, string> = { '@typescript-eslint': 'typescript', 'import-x': 'import' };
+// oxlint runs these under the eslint name, so both spellings are one rule.
+const RULE_ALIASES: Record<string, string> = { 'typescript/no-magic-numbers': 'eslint/no-magic-numbers' };
 // A higher bound allows more code through; a lower minimum does the same for names.
 const UPPER_BOUNDS = new Set(['max']);
 const LOWER_BOUNDS = new Set(['min']);
@@ -12,7 +14,8 @@ const RELAXING_KEY = /^(ignore|allow|skip|exceptions)/;
 
 export function ruleName(rule: string): string {
   const [plugin, name] = rule.includes('/') ? [rule.slice(0, rule.lastIndexOf('/')), rule.slice(rule.lastIndexOf('/') + 1)] : ['eslint', rule];
-  return `${PLUGIN_ALIASES[plugin] ?? plugin}/${name}`;
+  const full = `${PLUGIN_ALIASES[plugin] ?? plugin}/${name}`;
+  return RULE_ALIASES[full] ?? full;
 }
 
 export function severityOf(value: JsonValue | undefined): string {

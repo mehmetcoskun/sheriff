@@ -5,6 +5,7 @@ import { commentFindings } from './comments';
 import { componentFindings } from './components';
 import { hookFindings } from './hooks';
 import { importFindings } from './imports';
+import { magicNumberFindings } from './magic-numbers';
 import { namingFindings } from './naming';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
@@ -17,12 +18,13 @@ function sourceFindings(app: App, source: ParsedSource): Finding[] {
     ...importFindings(source, app.aliases),
     ...commentFindings(source),
     ...paramFindings(source),
+    ...magicNumberFindings(source),
   ];
 }
 
 export const structureStep: Step = {
   key: 'structure',
-  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum ve parametre düzeni',
+  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre ve sayı düzeni',
   run: async (app) => {
     if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
     const files = await sourceFiles(app);
