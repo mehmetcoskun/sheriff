@@ -7,14 +7,15 @@ import { codeIndex } from './code-index';
 import { collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
 import { localeKeys, type KeySite } from './locale-keys';
 import { baseKey, countedFindings, parityFindings } from './plurals';
+import { turkishTextFindings } from './turkish-text';
 
 // The whole app is read first, since a key may sit in a constant another file exports.
-async function appUsages(app: App): Promise<KeyUsages> {
+async function appCode(app: App): Promise<{ usages: KeyUsages; turkish: Finding[] }> {
   const usages = emptyUsages();
   const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app.dir, path)));
   const index = codeIndex(sources, app.aliases, moduleResolver(app.dir));
   for (const file of index.files.values()) collectKeyUsages(file, index, usages);
-  return usages;
+  return { usages, turkish: sources.flatMap((source) => turkishTextFindings(source, app.localesDirs)) };
 }
 
 function keyFindings(keys: Set<string>, usages: KeyUsages, sites: Map<string, KeySite>): Finding[] {
@@ -46,7 +47,7 @@ export const i18nStep: Step = {
     const keys = new Set([...byLanguage.values()].flat());
     const problems = folders.flatMap((folder) => folder.problems);
     const sites = new Map(folders.flatMap((folder) => [...folder.sites]));
-    const usages = await appUsages(app);
-    return [...problems, ...keyFindings(keys, usages, sites), ...parityFindings(byLanguage), ...countedFindings(byLanguage, usages.counted)];
+    const { usages, turkish } = await appCode(app);
+    return [...problems, ...keyFindings(keys, usages, sites), ...parityFindings(byLanguage), ...countedFindings(byLanguage, usages.counted), ...turkish];
   },
 };
