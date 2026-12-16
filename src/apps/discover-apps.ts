@@ -11,6 +11,7 @@ import { detectRouter, type Router } from './router';
 
 const SOURCE_DIRS = ['src', 'test'];
 // Expo Router keeps its screens in a root app/ folder, which is source like src/.
+const SKIPPED_FOLDER = 'node_modules';
 const LOCALES_FOLDER = 'locales';
 const REPO_ID = 'repo';
 
@@ -25,13 +26,18 @@ function stringsOf(value: JsonValue | undefined): Record<string, string> {
   return Object.fromEntries(Object.entries(value).flatMap(([key, text]) => (typeof text === 'string' ? [[key, text]] : [])));
 }
 
-async function findLocales(dir: string, sourceDirs: string[]): Promise<string | null> {
+// Every locales folder of the app's sources, e.g. one per feature; a locales folder inside another belongs to the outer one.
+async function findLocales(dir: string, sourceDirs: string[]): Promise<string[]> {
+  const found: string[] = [];
   for (const sourceDir of sourceDirs) {
     const entries = await readdir(join(dir, sourceDir), { recursive: true, withFileTypes: true });
-    const found = entries.find((entry) => entry.isDirectory() && entry.name === LOCALES_FOLDER && !relative(dir, entry.parentPath).includes('node_modules'));
-    if (found) return relative(dir, join(found.parentPath, found.name));
+    const folders = entries
+      .filter((entry) => entry.isDirectory() && entry.name === LOCALES_FOLDER)
+      .map((entry) => relative(dir, join(entry.parentPath, entry.name)));
+    found.push(...folders.filter((folder) => !folder.split('/').includes(SKIPPED_FOLDER)));
   }
-  return null;
+  const sorted = found.sort();
+  return sorted.filter((folder) => !sorted.some((outer) => outer !== folder && folder.startsWith(`${outer}/`)));
 }
 
 // The id is the folder relative to the root, so nested workspaces stay apart; it never collides with the repo-level results.
@@ -58,7 +64,7 @@ async function loadApp(root: string, folder: string, config: ProjectConfig): Pro
     sourceDirs,
     hasReact: dependencies.includes('react'),
     dependencies,
-    localesDir: await findLocales(dir, sourceDirs),
+    localesDirs: await findLocales(dir, sourceDirs),
     aliases: await detectAliases(dir, manifest),
     ignore: config.ignore,
     externalNames: config.externalNames,

@@ -21,8 +21,8 @@ describe('discoverApps', () => {
     const { apps, problems } = await discoverApps(root);
     expect(problems).toEqual([]);
     expect(apps.map((app) => app.name)).toEqual(['backend', 'kiosk']);
-    expect(apps[0]).toMatchObject({ sourceDirs: ['src', 'test'], hasReact: false, localesDir: null, aliases: [{ prefix: '#/', target: 'src' }] });
-    expect(apps[1]).toMatchObject({ sourceDirs: ['src'], hasReact: true, localesDir: 'src/renderer/src/locales', scripts: { lint: 'oxlint src' } });
+    expect(apps[0]).toMatchObject({ sourceDirs: ['src', 'test'], hasReact: false, localesDirs: [], aliases: [{ prefix: '#/', target: 'src' }] });
+    expect(apps[1]).toMatchObject({ sourceDirs: ['src'], hasReact: true, localesDirs: ['src/renderer/src/locales'], scripts: { lint: 'oxlint src' } });
     expect(apps[1]?.aliases).toEqual([{ prefix: '@/', target: 'src/renderer/src' }]);
   });
 
@@ -91,6 +91,17 @@ describe('discoverApps workspaces and errors', () => {
       ['mobile', ['app']],
       ['web', []],
     ]);
+  });
+
+  it('finds every locales folder of the sources, not the ones inside another or in node_modules', async () => {
+    const root = await makeProject({
+      'web/package.json': '{}',
+      'web/src/locales/tr.json': '{}',
+      'web/src/locales/extra/locales/en.json': '{}',
+      'web/src/features/pay/locales/tr.ts': '',
+      'web/src/node_modules/lib/locales/x.json': '{}',
+    });
+    expect((await discoverApps(root)).apps[0]?.localesDirs).toEqual(['src/features/pay/locales', 'src/locales']);
   });
 
   it('adds a TanStack routesDirectory outside src as source, once', async () => {

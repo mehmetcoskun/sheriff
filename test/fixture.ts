@@ -28,7 +28,7 @@ export function makeApp(dir: string, overrides: Partial<App> = {}): App {
     sourceDirs: ['src'],
     hasReact: true,
     dependencies: [],
-    localesDir: null,
+    localesDirs: [],
     aliases: [],
     ignore: GENERATED_IGNORE,
     externalNames: [],

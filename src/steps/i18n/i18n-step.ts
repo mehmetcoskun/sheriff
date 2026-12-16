@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { parseSource } from '#src/source/parse-source';
 import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
@@ -41,9 +40,12 @@ export const i18nStep: Step = {
   key: 'i18n',
   title: 'Çeviri anahtarları eksiksiz ve kullanılıyor',
   run: async (app) => {
-    if (app.localesDir === null) return { reason: 'locales klasörü yok' };
-    const byLanguage = await localeKeys(join(app.dir, app.localesDir ?? ''));
+    if (app.localesDirs.length === 0) return { reason: 'locales klasörü yok' };
+    const folders = await Promise.all(app.localesDirs.map((folder) => localeKeys(app.dir, folder)));
+    const byLanguage = new Map<string, string[]>();
+    for (const folder of folders) for (const [language, keys] of folder.byLanguage) byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...keys]);
     const keys = new Set([...byLanguage.values()].flat());
-    return [...keyFindings(keys, await appUsages(app)), ...parityFindings(byLanguage)];
+    const problems = folders.flatMap((folder) => folder.problems);
+    return [...problems, ...keyFindings(keys, await appUsages(app)), ...parityFindings(byLanguage)];
   },
 };

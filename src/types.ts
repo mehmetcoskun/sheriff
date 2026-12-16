@@ -21,7 +21,8 @@ export type App = {
   sourceDirs: string[];
   hasReact: boolean;
   dependencies: string[];
-  localesDir: string | null;
+  // Every locales folder in the sources, relative to the app; translation files are read from all of them.
+  localesDirs: string[];
   aliases: Alias[];
   ignore: string[];
   // Names sheriff.json says mirror an outside protocol, such as a JSON field another system defines.

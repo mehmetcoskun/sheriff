@@ -73,7 +73,7 @@ function repoApp(root: string): App {
     sourceDirs: [],
     hasReact: false,
     dependencies: [],
-    localesDir: null,
+    localesDirs: [],
     aliases: [],
     ignore: [],
     externalNames: [],
