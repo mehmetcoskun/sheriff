@@ -8,6 +8,7 @@ import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
 import type { Finding, Step } from '#src/types';
 import { booleanCandidates, destructuredKeys, forwardSites, type Candidate } from './boolean-candidates';
 import { mirroredNames } from './forwarded-names';
+import { propsTypes } from './props-types';
 import { lookupTypes, ORIGIN_QUERY, TARGET_QUERY, TYPE_QUERY, type Answer, type Lookup, type QueryKind, type TypeQuery } from './type-lookup';
 
 const DECLARATION_FILE = /\.d\.[cm]?ts$/;
@@ -25,7 +26,12 @@ type FileNames = { source: ParsedSource; candidates: Candidate[]; keys: Candidat
 
 // A name may be declared in one file and handed on in another, so forwarding sites are looked for under every candidate name of the app.
 function appQueries(appDir: string, sources: ParsedSource[], externalNames: Set<string>): TypeQuery[] {
-  const perFile: FileNames[] = sources.map((source) => ({ source, candidates: booleanCandidates(source, externalNames), keys: destructuredKeys(source) }));
+  const props = propsTypes(sources);
+  const perFile: FileNames[] = sources.map((source) => ({
+    source,
+    candidates: booleanCandidates(source, externalNames, props),
+    keys: destructuredKeys(source),
+  }));
   const names = new Set(perFile.flatMap(({ candidates, keys }) => [...candidates, ...keys].map((candidate) => candidate.name)));
   return perFile.flatMap(({ source, candidates, keys }) => {
     const file = join(appDir, source.path);

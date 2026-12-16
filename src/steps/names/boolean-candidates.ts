@@ -1,11 +1,13 @@
-import { Visitor, type BindingPattern, type ParamPattern, type PropertyKey } from 'oxc-parser';
+import { Visitor, type ArrowFunctionExpression, type BindingPattern, type Function, type ParamPattern, type PropertyKey } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
+import { nameOf, walk, type AstNode } from '#src/source/walk';
+import { isPropertyName } from '#src/steps/structure/underscore-reads';
+import { propsMembers, type PropsTypes } from './props-types';
 
 export type Candidate = { name: string; start: number; end: number };
 
 // A leading underscore marks a private or unused name, not a yes/no question, so `_isOpen` passes and `_active` does not.
 const BOOLEAN_NAME = /^_*(is|has|can)[A-Z]|^_*(IS|HAS|CAN)_|^_$/;
-const COMPONENT_FILE = /\.[jt]sx$/;
 const UNUSED_PARAM = /^_/;
 // HTML's own boolean attributes and Radix's asChild: a component prop under these names keeps the platform's name (R4.3).
 const PLATFORM_PROPS = new Set([
@@ -64,22 +66,33 @@ function keyCandidate(key: PropertyKey, isComputed: boolean): Candidate[] {
   return key.type === 'Literal' && typeof key.value === 'string' ? [quoted(key.value, key)] : [];
 }
 
+// `_flag` promises the parameter is unused; one the function reads has broken that promise and is judged like any other name.
+function isUnusedParam(candidate: Candidate, fn: AstNode): boolean {
+  if (!UNUSED_PARAM.test(candidate.name)) return false;
+  let isRead = false;
+  walk(fn, (node, ancestors) => {
+    if (node.type === 'Identifier' && node.start !== candidate.start && nameOf(node) === candidate.name && !isPropertyName(node, ancestors.at(-1)))
+      isRead = true;
+  });
+  return !isRead;
+}
+
 // Every name the code chooses that the type checker may find boolean; names already shaped like a yes/no, or kept from elsewhere, are left out.
-export function booleanCandidates(source: ParsedSource, externalNames: Set<string>): Candidate[] {
+export function booleanCandidates(source: ParsedSource, externalNames: Set<string>, props: PropsTypes): Candidate[] {
   const candidates: Candidate[] = [];
-  const isComponentFile = COMPONENT_FILE.test(source.path);
-  // `_flag` is the unused-parameter convention; only parameters may use it.
-  const params = (list: ParamPattern[]): number =>
-    candidates.push(...list.flatMap((param) => chosenBindings(param, source.text)).filter((param) => !UNUSED_PARAM.test(param.name)));
+  const members = propsMembers(source, props);
+  const params = (fn: Function | ArrowFunctionExpression): number =>
+    candidates.push(...fn.params.flatMap((param) => chosenBindings(param, source.text)).filter((param) => !isUnusedParam(param, fn)));
   new Visitor({
     VariableDeclarator: (node) => candidates.push(...chosenBindings(node.id, source.text)),
-    FunctionDeclaration: (node) => params(node.params),
-    FunctionExpression: (node) => params(node.params),
-    ArrowFunctionExpression: (node) => params(node.params),
+    FunctionDeclaration: params,
+    FunctionExpression: params,
+    ArrowFunctionExpression: params,
     PropertyDefinition: (node) => candidates.push(...keyCandidate(node.key, node.computed)),
     TSPropertySignature(node) {
       const keys = keyCandidate(node.key, node.computed);
-      candidates.push(...(isComponentFile ? keys.filter((key) => !PLATFORM_PROPS.has(key.name)) : keys));
+      // HTML's own boolean attributes keep their names on a component's props, wherever the props type is written.
+      candidates.push(...(members.has(node.start) ? keys.filter((key) => !PLATFORM_PROPS.has(key.name)) : keys));
     },
   }).visit(source.program);
   return candidates.filter((candidate) => !BOOLEAN_NAME.test(candidate.name) && !externalNames.has(candidate.name));

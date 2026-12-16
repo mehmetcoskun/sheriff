@@ -18,7 +18,7 @@ function readBinding(scopes: Map<number, Range>, read: number): number | null {
 }
 
 // `value._`, `{ _: 1 }` and `{ _: number }` name a property, not the binding.
-function isPropertyName(node: AstNode, parent: AstNode | undefined): boolean {
+export function isPropertyName(node: AstNode, parent: AstNode | undefined): boolean {
   if (!parent) return false;
   if (parent.type === 'MemberExpression') return field(parent, 'property') === node && field(parent, 'computed') !== true;
   if (MEMBER_KEYS.has(parent.type)) return field(parent, 'key') === node && field(parent, 'computed') !== true && field(parent, 'shorthand') !== true;

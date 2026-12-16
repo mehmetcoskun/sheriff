@@ -116,14 +116,26 @@ describe('booleanNamesStep exemptions (review 4)', () => {
   });
 
   it('keeps HTML boolean attribute names and asChild for component props, and names listed in externalNames', async () => {
-    const props = 'export interface ButtonProps { disabled?: boolean; asChild?: boolean; required: boolean; fromMe: boolean }';
-    expect(await namesIn({ 'src/button.tsx': props, 'src/model.ts': props.replace('ButtonProps', 'Model') }, ['fromMe'])).toEqual([
-      'src/model.ts:1 disabled',
-      'src/model.ts:1 asChild',
-      'src/model.ts:1 required',
-    ]);
+    const files = {
+      'src/button-props.ts': 'export interface ButtonProps { disabled?: boolean; asChild?: boolean; fromMe: boolean }',
+      'src/button.tsx': [
+        "import type { ButtonProps } from './button-props';",
+        'export function Button(props: ButtonProps) { return <button disabled={props.disabled} />; }',
+        'export type RecordDto = { disabled: boolean };',
+        'export const Inline = ({ open }: { open?: boolean }) => <dialog open={open} />;',
+        'type PanelProps = { hidden: boolean; loud: boolean };',
+        'export const Panel: FC<PanelProps> = () => <div />;',
+        'type FC<P> = (props: P) => null | JSX.Element;',
+      ].join('\n'),
+    };
+    expect(await namesIn(files, ['fromMe'])).toEqual(['src/button.tsx:3 disabled', 'src/button.tsx:5 loud']);
     const outcome = await outcomeOf({ 'src/a.ts': 'export const fromMe = true;' }, ['fromMe']);
     expect(outcome).toEqual({ findings: [], notes: [{ file: 'sheriff.json', text: 'externalNames ile muaf (dış protokol adı): fromMe' }] });
+  });
+
+  it('treats a _ parameter the function reads like any other name', async () => {
+    const lines = ['export function choose(_active: boolean) { return _active; }', 'export function skip(_flag: boolean) { return 1; }'];
+    expect(await namesIn({ 'src/a.ts': lines.join('\n') })).toEqual(['src/a.ts:1 _active']);
   });
 
   it('names the files no tsconfig project holds instead of passing them silently', async () => {
