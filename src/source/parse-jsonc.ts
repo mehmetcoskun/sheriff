@@ -8,8 +8,18 @@ function propertyName(key: Expression | { type: 'PrivateIdentifier'; name: strin
   return '';
 }
 
+// `-1` is a unary minus on `1` to the parser; JSON reads it as one number.
+function signed(node: Expression): JsonValue {
+  if (node.type !== 'UnaryExpression' || (node.operator !== '-' && node.operator !== '+')) return null;
+  const argument = node.argument;
+  const value = argument.type === 'Literal' && typeof argument.value === 'number' ? argument.value : null;
+  if (value === null) return null;
+  return node.operator === '-' ? -value : value;
+}
+
 function toValue(node: Expression | null): JsonValue {
   if (!node) return null;
+  if (node.type === 'UnaryExpression') return signed(node);
   if (node.type === 'Literal') return typeof node.value === 'string' || typeof node.value === 'number' || typeof node.value === 'boolean' ? node.value : null;
   if (node.type === 'ArrayExpression') return node.elements.map((element) => (element && element.type !== 'SpreadElement' ? toValue(element) : null));
   if (node.type !== 'ObjectExpression') return null;
