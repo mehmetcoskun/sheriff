@@ -305,3 +305,27 @@ describe('duplicate queries: the call that really sends a document (review 14)',
     expect(await run({ 'src/use-a.ts': file('useA', wrapped(1), extra), 'src/use-b.ts': file('useB', wrapped(1), extra) })).toEqual([]);
   });
 });
+
+describe('duplicate queries: changes through a member, a later reference and a copy (review 14)', () => {
+  const source = (lines: string[], key: string): string[] => [
+    IMPORT,
+    ...lines,
+    `export const useA = () => useQuery({ queryKey: ${key}, queryFn: () => fetch('/a') });`,
+  ];
+
+  it('leaves a key changed through a name taken from it unknown', async () => {
+    const member = source(["const keys = { list: ['users'] };", 'const list = keys.list;', "list.push('active');"], 'keys.list');
+    expect(await run({ 'src/use-a.ts': member, 'src/use-b.ts': keyed("['users']") })).toEqual([]);
+    const destructured = source(["const keys = { list: ['users'] };", 'const { list } = keys;', "list.push('active');"], 'keys.list');
+    expect(await run({ 'src/use-a.ts': destructured, 'src/use-b.ts': keyed("['users']") })).toEqual([]);
+    const later = source(["const key = ['users'];", 'let other: string[] = [];', 'other = key;', "other.push('active');"], 'key');
+    expect(await run({ 'src/use-a.ts': later, 'src/use-b.ts': keyed("['users']") })).toEqual([]);
+  });
+
+  it('keeps a key whose copy alone is changed', async () => {
+    const copied = source(["const key = ['users'];", 'const copy = [...key];', "copy.push('active');"], 'key');
+    expect(await run({ 'src/use-a.ts': copied, 'src/use-b.ts': keyed("['users']") })).toHaveLength(1);
+    const deep = source(["const key = [['users']];", 'const copy = [...key];', "copy[0]?.push('active');"], 'key');
+    expect(await run({ 'src/use-a.ts': deep, 'src/use-b.ts': keyed("[['users']]") })).toEqual([]);
+  });
+});
