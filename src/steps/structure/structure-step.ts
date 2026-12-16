@@ -16,7 +16,7 @@ import { migrationAppFindings } from './migration-scripts';
 import { migrationCodeFindings } from './migrations';
 import { moduleResolver, type ModuleResolver } from './module-resolver';
 import { isRouteFile, namingFindings } from './naming';
-import { nativeFolderFindings } from './native-folders';
+import { nativeEntries, nativeFolderFindings } from './native-folders';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
 import { sharedConstantFindings } from './shared-constants';
@@ -59,7 +59,7 @@ export const structureStep: Step = {
       findings: [
         ...sources.flatMap((source) => sourceFindings(app, source, facts)),
         ...migrationAppFindings(app, inventory),
-        ...nativeFolderFindings(app, inventory),
+        ...nativeFolderFindings(app, inventory, await nativeEntries(app.dir)),
         ...duplicateQueryFindings(app, sources, facts.resolve),
         ...sharedConstantFindings(index),
         ...migrationCodeFindings(index),
