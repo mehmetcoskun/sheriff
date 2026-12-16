@@ -2,6 +2,7 @@ import type { ParsedSource } from '#src/source/parse-source';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
+import { isLanguageName } from './language-names';
 
 // Letters only Turkish writes; a text holding one, longer than a single character, is Turkish shown to someone.
 const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;
@@ -9,15 +10,12 @@ const MIN_LENGTH = 2;
 // Long texts are cut in the finding, so a report line stays readable.
 const SHOWN_LENGTH = 40;
 const MESSAGE = 'kullanıcıya görünen Türkçe metin çeviri dosyasında olmalı (görünmüyorsa İngilizce yaz)';
-// A language picker names each language in itself (`Türkçe`, `Türkmen dili`), the same in every translation, so that name stays in code.
-const ENDONYM_LANGUAGES = ['tr', 'az', 'tk'];
-// Runtimes ship different ICU data (`Türkmen dili`, `türkmen dili`), so names are compared without case.
-const TURKISH = 'tr';
-const ENDONYMS = new Map(ENDONYM_LANGUAGES.map((code) => [new Intl.DisplayNames([code], { type: 'language' }).of(code)?.toLocaleLowerCase(TURKISH), code]));
 // React decodes character references in JSX, so `&#350;ifre` shows as "Şifre"; the named ones listed are those spelling Turkish letters.
 const CHARACTER_REFERENCE = /&(?:#(\d+)|#x([\da-f]+)|(\w+));/gi;
 const DECIMAL = 10;
 const HEXADECIMAL = 16;
+// A reference past the last Unicode code point is shown as written.
+const LAST_CODE_POINT = 0x10ffff;
 const NAMED_LETTERS: Record<string, string> = {
   ccedil: 'ç',
   Ccedil: 'Ç',
@@ -36,8 +34,6 @@ const NAMED_LETTERS: Record<string, string> = {
 const JSX_PARENTS = new Set(['JSXElement', 'JSXFragment', 'JSXAttribute']);
 const HOLE = '${…}';
 const REQUIRE = 'require';
-// The object holding a property sits just above it among the ancestors.
-const OBJECT_OF_PROPERTY = -2;
 // Strings that name a module, a type or an object key are not shown to anyone.
 const HIDDEN_PARENTS = new Set([
   'ImportDeclaration',
@@ -70,8 +66,8 @@ function textOf(node: AstNode): string | null {
 
 function decoded(text: string): string {
   return text.replace(CHARACTER_REFERENCE, (whole, decimal?: string, hex?: string, name?: string) => {
-    if (decimal !== undefined) return String.fromCodePoint(Number.parseInt(decimal, DECIMAL));
-    if (hex !== undefined) return String.fromCodePoint(Number.parseInt(hex, HEXADECIMAL));
+    const point = decimal === undefined ? Number.parseInt(hex ?? '', HEXADECIMAL) : Number.parseInt(decimal, DECIMAL);
+    if (!Number.isNaN(point)) return point <= LAST_CODE_POINT ? String.fromCodePoint(point) : whole;
     return (name !== undefined ? NAMED_LETTERS[name] : undefined) ?? whole;
   });
 }
@@ -84,33 +80,6 @@ function isHidden(node: AstNode, parent: AstNode | undefined): boolean {
   const callee = parent.type === 'CallExpression' ? field(parent, 'callee') : null;
   if (isNode(callee) && nameOf(callee) === REQUIRE) return true;
   return (parent.type === 'Property' || parent.type === 'PropertyDefinition') && field(parent, 'key') === node;
-}
-
-function hasCodeValue(object: AstNode | undefined, code: string): boolean {
-  const properties = object?.type === 'ObjectExpression' ? field(object, 'properties') : null;
-  return (
-    Array.isArray(properties) &&
-    properties.some((property) => {
-      const value = isNode(property) ? field(property, 'value') : null;
-      return isNode(value) && field(value, 'value') === code;
-    })
-  );
-}
-
-// A comparison with the language's code: `i18n.language === 'tr'`.
-function comparesWith(test: unknown, code: string): boolean {
-  if (!isNode(test) || test.type !== 'BinaryExpression') return false;
-  return [field(test, 'left'), field(test, 'right')].some((side) => isNode(side) && field(side, 'value') === code);
-}
-
-// A language's own name is kept only where it is paired with the language's code: `{ value: 'tr', label: 'Türkçe' }`, `{ tr: 'Türkçe' }`, `language === 'tr' ? 'English' : 'Türkçe'`.
-function isLanguageName(text: string, node: AstNode, ancestors: AstNode[]): boolean {
-  const code = ENDONYMS.get(text.toLocaleLowerCase(TURKISH));
-  const parent = ancestors.at(-1);
-  if (code === undefined || !parent) return false;
-  if (parent.type === 'ConditionalExpression') return field(parent, 'test') !== node && comparesWith(field(parent, 'test'), code);
-  if (parent.type !== 'Property' || field(parent, 'value') !== node) return false;
-  return nameOf(field(parent, 'key')) === code || hasCodeValue(ancestors.at(OBJECT_OF_PROPERTY), code);
 }
 
 // R3.9: in an app with translation files, Turkish text in its code belongs in them; tests, comments and the files themselves are left out.

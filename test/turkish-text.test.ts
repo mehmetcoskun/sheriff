@@ -65,3 +65,21 @@ describe('turkishTextFindings (R3.9)', () => {
     expect(linesOf('src/a.tsx', lines)).toEqual([1, 2, 3]);
   });
 });
+
+describe('turkishTextFindings language pickers (review 10)', () => {
+  it('keeps a language’s name in a picker element or beside a locale code, but not beside a country or a sum', () => {
+    const source = [
+      'export const A = () => <option value="tr">Türkçe</option>;',
+      'export const B = () => <SelectItem value="tr-TR" label="Türkçe" />;',
+      "export const C = [{ value: 'tr-TR', label: 'Türkçe' }];",
+      "export const D = { country: 'tr', title: 'Türkçe' };",
+      "export const e = (prefix: string) => (prefix + 'tr' ? 'Türkçe' : 'English');",
+      'export const F = () => <option value="en">Türkçe</option>;',
+    ];
+    expect(linesOf('src/a.tsx', source)).toEqual([4, 5, 6]);
+  });
+
+  it('shows a character reference past the last code point as written instead of failing', () => {
+    expect(linesOf('src/a.tsx', ['export const A = () => <p>&#9999999; &#x110000; Şifre</p>;'])).toEqual([1]);
+  });
+});
