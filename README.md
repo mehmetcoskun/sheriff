@@ -32,16 +32,16 @@ Her uygulama için:
     - Router klasörlerinde router'ın kendi dilbilgisi geçerli; oxlint'in `filename-case` kuralı da yalnız orada düşülür. TanStack (`@tanstack/react-router`; `tsr.config.json#routesDirectory`, yoksa her `routes/` klasörü): `$param`, `{-$param}`, `$`, `__root`, `_layout`, `layout_`, `(grup)`, `-dışlanan`, `[.]`. Expo Router (`expo-router`; `src/app` ya da `app`): `(grup)`, `(a,b)`, `[param]`, `[...rest]`, `_layout`, `+not-found`, `+html`, `ad+api`, platform ekleri (`.ios`, `.android`, `.web`, `.native`). Parametre adları camelCase (`$postId`, `[userId]`); `$PostId` ve `$post_id` kırmızı.
   - **Bileşen** (yalnız React uygulamasının `.tsx`/`.jsx` dosyaları): Dosya başına tek dışa açık React bileşeni ve dosya adı bileşen adının kebab biçimi (`XMLPanel` → `xml-panel.tsx`); route dosyalarında ad şartı yok. Bileşen: JSX, React'ın `createElement`'i (takma adla ya da `React.createElement`; `document.createElement` ve aynı adlı yerel değer sayılmaz) ya da öğe dönüş tipi (`ReactNode`, `JSX.Element`…) taşıyan PascalCase fonksiyon; `memo`/`forwardRef` sarmalayıcısı; `Component`/`PureComponent`'ten türeyen sınıf (react'tan takma adla gelenler dahil); adsız default bileşen. Yalnız PascalCase ad bileşen yapmaz.
   - **Hook:** Dosya başına tek dışa açık hook, dosya adı hook adının kebab biçimi. Bileşenle hook aynı dosyadan açılmaz.
-  - **TanStack Query:** `@tanstack/*-query`'den gelen `useQuery` / `useMutation` ve kardeşleri (takma adla, namespace üzerinden ya da namespace kopyasıyla) yalnız `use-*` hook dosyalarında (`.ts`, `.tsx`, `.js`…); gölgeleyen yerel ad sayılmaz.
+  - **TanStack Query:** `@tanstack/*-query`'den gelen `useQuery` / `useMutation` ve kardeşleri (takma adla, namespace üzerinden ya da namespace kopyasıyla; kopya fonksiyon içinde, destructure ya da parantezle yapılmış olsa da) yalnız `use-*` hook dosyalarında (`.ts`, `.tsx`, `.js`…). Her ad en yakın bildirimine kadar izlenir; gölgeleyen yerel ad ya da parametre sayılmaz.
   - **Import:**
-    - `../` hiçbir yazımda yok: import, re-export, dinamik import, `require`, `require.resolve`, `vi.mock` / `jest.mock` ve benzerleri, `import.meta.glob`, tip importu. Yol çalışmadan önce belli olmalı: string, sabit şablon ya da onların `+` birleşimi (parantez ve `as` içinde de); değişken içeren yol okunmaz. Yerel bir `require` ya da `vi` parametresi modül çağrısı sayılmaz.
+    - `../` hiçbir yazımda yok: import, re-export, dinamik import, `require`, `require.resolve`, `vi.mock` / `jest.mock` ve benzerleri, `import.meta.glob`, tip importu. Yol çalışmadan önce belli olmalı: string, sabit şablon ya da onların `+` birleşimi (parantez ve `as` içinde de); değişken içeren yol okunmaz. `vi` / `jest` global ya da `vitest`, `@jest/globals`, `bun:test`'ten (takma adla da) gelmeli; yerel bir `require` ya da `vi` parametresi veya nesnesi modül çağrısı sayılmaz.
     - Önerilen yol: hedef aynı klasörün içindeyse düz göreli yol (`./a/../b` → `./b`), değilse hedefi kapsayan kök takma adı (`../api` → `@/api`); hiçbir takma ad kapsamıyorsa bunu söyler.
     - Aynı klasör takma adla yazılmaz (`./` kullanılır). Takma ad gerçek dosyaya çözülür; alt klasörün `index` dosyası aynı klasör sayılmaz. Alt klasöre `./alt/dosya` serbest.
   - **Yorum:**
     - Çok satırlı yorum yok; yorumlar İngilizce.
     - Bastırma yönergeleri (`eslint-disable`, `oxlint-disable`, `prettier-ignore`, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `jscpd:ignore`) yok.
   - **Parametre:** En çok 4; TypeScript'in `this` parametresi sayılmaz. `@nestjs/*` paketinden bir dekoratörle işaretli sınıfın kurucusu muaf (Nest bağımlılıkları kendisi verir).
-  - **Sihirli sayı:** -1, 0, 1, 2 dışındaki her sayı adı olan bir sabitte durur. Muaf: değişkenin doğrudan başlangıç değeri, `readonly` sınıf alanı, enum, tip konumu ve global `parseInt` / `Number.parseInt` tabanı (aynı adlı yerel fonksiyonunki değil). JSX ve stil değerleri de sayıdır.
+  - **Sihirli sayı:** -1, 0, 1, 2 dışındaki her sayı adı olan bir sabitte durur. Muaf: değişkenin doğrudan başlangıç değeri, modül düzeyindeki UPPER_SNAKE sabitin değeri (sayı ya da nesne/dizi tablosu; tuttuğu fonksiyonun içindeki sayılar değil), `readonly` sınıf alanı, enum, tip konumu ve global `parseInt` / `Number.parseInt` tabanı (aynı adlı yerel fonksiyonunki değil). JSX ve stil değerleri de sayıdır.
   - **Boş test:** test dosyasında gövdesi yalnız `expect(…).toBeDefined()` olan `it` / `test` kırmızı: tek ifade ya da tek `return`, parantez ve `await` içinde, `.resolves` / `.rejects` üzerinden de. Test çağrısı zincir olarak çözülür: `only`, `skip`, `concurrent`, `each(…)(…)`, `skipIf(…)(…)` gibi değiştiriciler ve içe aktarılan takma ad (`import { it as spec }`) dahil; seçenek nesnesi ya da sondaki süre gövdeyi kaydırmaz. `test.helper(…)` ya da yerel `it` parametresi test sayılmaz.
   - **Tek harfli ad:** değişken, parametre, fonksiyon, sınıf, tip, interface, enum, catch bağı, kendi seçilmiş import adı ve tip parametresi (`<T>` dahil) tek harf olamaz. Serbest: `for`, `for-in`, `for-of` başlığındaki sayaç; dizi geri çağrısının sıra parametresi olarak `i`/`j`; kütüphanenin kendi adıyla gelen import (`import { z } from 'zod'`); nesne özellik adları; çeviri fonksiyonu `t` (`useTranslation()`/`i18n.t`'den ya da `(key: string) => string` biçimli çeviri tipiyle, takma ad zinciri dahil); kendi kapsamında okunmayan `_`.
 - `booleans`: evet/hayır değeri taşıyan her ad `is`, `has` ya da `can` ile başlar (sabitlerde `IS_`, `HAS_`, `CAN_`; baştaki `_` yok sayılır). Tip, uygulamanın TypeScript denetleyicisiyle bulunur.
@@ -92,7 +92,7 @@ bun add -d github:mehmetcoskun/sheriff
    bun pm pkg set scripts.check="sheriff"
    ```
 
-2. `.githooks/` altında üç kanca (çalıştırılabilir), ardından bir kez `git config core.hooksPath .githooks`:
+2. `.githooks/` altında iki kanca, uçtan uca testi (`test:e2e` betiği) olan projede üçüncüsü olarak `pre-push` (hepsi çalıştırılabilir), ardından bir kez `git config core.hooksPath .githooks`:
 
    ```sh
    # .githooks/pre-commit
@@ -107,7 +107,7 @@ bun add -d github:mehmetcoskun/sheriff
    ```
 
    ```sh
-   # .githooks/pre-push
+   # .githooks/pre-push (yalnız test:e2e betiği olan projede)
    #!/bin/sh
    set -e
    bun run --cwd backend test:e2e
@@ -148,7 +148,7 @@ bun run check --json     # Karne için tek JSON rapor; ilerleme stderr'de KARNE_
 bun run check --hook     # kanca kipi (git kancasında kendiliğinden açılır)
 ```
 
-Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
+Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; knip ve jscpd bulguları yalnız satır taşır (araç sütun vermez); dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
 
 **Kanca kipi:**
 
