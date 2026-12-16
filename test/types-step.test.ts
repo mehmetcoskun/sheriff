@@ -68,4 +68,11 @@ describe('typesStep', () => {
     const dir = await makeProject({ 'src/a.ts': 'export const total = 1;\n' });
     expect(await typesStep.run(makeApp(dir), dir)).toEqual([{ file: 'tsconfig.json', text: 'tsconfig.json yok; tip kontrolü yapılamıyor' }]);
   });
+
+  it('does not apply to an app without TypeScript files, and fails one whose typescript is not installed', async () => {
+    const plain = await makeProject({ 'src/a.js': 'export const total = 1;\n' });
+    expect(await typesStep.run(makeApp(plain), plain)).toEqual({ reason: 'TypeScript dosyası yok' });
+    const dir = await makeProject({ 'tsconfig.json': JSON.stringify({ ...STRICT, include: ['src'] }), 'src/a.ts': 'export const total = 1;\n' });
+    expect(await typesStep.run(makeApp(dir), dir)).toEqual([{ file: 'package.json', text: 'typescript kurulu değil; tip kontrolü yapılamıyor' }]);
+  });
 });

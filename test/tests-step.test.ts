@@ -1,10 +1,19 @@
-import { readdir } from 'node:fs/promises';
+import { chmod, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isUnitTestFile, testsStep } from '#src/steps/tools/tests-step';
 import { linkTools, makeApp, makeProject } from './fixture';
 
 const PASSING_TEST = "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1 + 1).toBe(2);\n});\n";
+const EXECUTABLE = 0o755;
+// Stands in for jest: it refuses to run unless its cache goes elsewhere, then writes the report jest --json would.
+const FAKE_JEST = [
+  '#!/bin/sh',
+  'case "$*" in *--cacheDirectory=*) ;; *) exit 9 ;; esac',
+  'for arg in "$@"; do case "$arg" in --outputFile=*) out="${arg#--outputFile=}" ;; esac; done',
+  'printf \'{"testResults":[{"name":"%s/src/sum.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["expected 3\\\\nat x"]}]}]}\' "$(pwd -P)" > "$out"',
+  'exit 1',
+].join('\n');
 const FAILING_TEST = "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1 + 1).toBe(3);\n});\n";
 
 describe('testsStep', () => {
@@ -42,6 +51,13 @@ describe('testsStep', () => {
     expect(await testsStep.run(makeApp(dir, { dependencies: ['vitest'] }), dir)).toEqual([
       { file: 'src/sum.test.ts', text: 'test dosyası koşucu tarafından çalıştırılmadı (include ayarının dışında)' },
     ]);
+  });
+
+  it('runs jest for jest-expo apps with its cache outside the app and reads its JSON report', async () => {
+    const dir = await makeProject({ 'package.json': '{}', 'src/sum.test.ts': PASSING_TEST, 'node_modules/.bin/jest': FAKE_JEST });
+    await chmod(join(dir, 'node_modules', '.bin', 'jest'), EXECUTABLE);
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['jest-expo'] }), dir)).toEqual([{ file: 'src/sum.test.ts', text: 'adds: expected 3' }]);
+    expect(await readdir(join(dir, 'node_modules'))).toEqual(['.bin']);
   });
 
   it('does not apply without unit test files, and end-to-end specs do not count', async () => {

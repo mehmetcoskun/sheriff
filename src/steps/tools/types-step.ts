@@ -4,10 +4,12 @@ import { tmpdir } from 'node:os';
 import { join, parse, relative, resolve } from 'node:path';
 import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-projects';
 import { appBin } from '#src/source/app-bin';
+import { projectFiles } from '#src/source/project-files';
 import { runCommand, type CommandOutput } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
 import { located, matches, tail, unique } from './tool-output';
 
+const TYPESCRIPT_FILE = /\.[cm]?tsx?$/;
 const TSC_ERROR = /^(\S+?)\((\d+),\d+\): error (.*)$/;
 
 // Incremental builds are turned off so the check writes no .tsbuildinfo into the app.
@@ -39,12 +41,18 @@ function appRelative(appDir: string, file: string): string {
   return relative(realpathSync(appDir), existsSync(absolute) ? realpathSync(absolute) : absolute);
 }
 
+// Only a TypeScript app needs a tsconfig; a plain JavaScript tool has nothing to type-check.
+async function hasTypeScript(app: App): Promise<boolean> {
+  return (await projectFiles(app)).some((path) => TYPESCRIPT_FILE.test(path));
+}
+
 // The app's own TypeScript checks every project of its tsconfig, so a missing or no-op typecheck script cannot hide errors.
 export const typesStep: Step = {
   key: 'types',
   title: 'TypeScript tip kontrolü',
   run: async (app, root) => {
     const graph = await tsconfigProjects(app.dir);
+    if (!graph && !(await hasTypeScript(app))) return { reason: 'TypeScript dosyası yok' };
     if (!graph) return [{ file: 'tsconfig.json', text: 'tsconfig.json yok; tip kontrolü yapılamıyor' }];
     const missing = graph.missing.map((file) => ({ file, text: 'tsconfig referansı bulunamadı; bu proje denetlenemiyor' }));
     const tsc = appBin(app.dir, root, 'tsc');
