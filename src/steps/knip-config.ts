@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { isRecord, parseFileChecked, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { Finding } from '#src/types';
@@ -30,7 +30,7 @@ type Config = { [key: string]: JsonValue };
 type Own = { config: Config; file: string; isCode: boolean } | { problem: Finding } | null;
 
 async function readObject(path: string): Promise<Config | null> {
-  const { value, error } = parseJsoncChecked(await readText(path));
+  const { value, error } = parseFileChecked(path, await readText(path));
   return error === null && isRecord(value) ? value : null;
 }
 

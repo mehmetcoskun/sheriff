@@ -1,6 +1,6 @@
 import { basename, dirname, join, normalize } from 'node:path';
 import { DECLARATION_FILE, INDEX, RELATIVE } from '#src/source/known-names';
-import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { isRecord, parseFileChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import type { Finding } from '#src/types';
@@ -66,7 +66,7 @@ async function fileMessages(at: { folder: string; localesDir: string }, file: st
   const shown = join(at.localesDir, file);
   const text = await readText(join(at.folder, file));
   if (JSON_FILE.test(file)) {
-    const parsed = parseJsoncChecked(text);
+    const parsed = parseFileChecked(file, text);
     return parsed.error === null
       ? { messages: parsed.value, lines: jsonLines(text) }
       : { problem: { file: shown, text: `çeviri dosyası ayrıştırılamıyor: ${parsed.error}` } };

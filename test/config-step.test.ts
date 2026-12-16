@@ -70,7 +70,7 @@ describe('configStep oxlint', () => {
     const config = { extends: [PROFILE], rules: { 'typescript/no-explicit-any': 'error' } };
     expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }))).texts).toEqual([]);
     const broken = await sheriffApp({ '.oxlintrc.json': '{ "extends": [' });
-    expect((await run(broken)).texts).toEqual([expect.stringMatching(/^\.oxlintrc\.json bozuk JSON: /)]);
+    expect((await run(broken)).texts).toEqual([expect.stringMatching(/^\.oxlintrc\.json bozuk JSONC: /)]);
   });
 
   it('lets a core rule be tightened, reads deny as error and tells same-named rules of other plugins apart', async () => {

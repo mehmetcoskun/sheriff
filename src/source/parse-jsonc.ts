@@ -1,46 +1,52 @@
-import { parseSync, type Expression } from 'oxc-parser';
+import { parse, printParseErrorCode, type ParseError } from 'jsonc-parser';
+import { jsonProblem } from './json-check';
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
 
-function propertyName(key: Expression | { type: 'PrivateIdentifier'; name: string }): string {
-  if (key.type === 'Identifier') return key.name;
-  if (key.type === 'Literal') return String(key.value);
-  return '';
-}
-
-// `-1` is a unary minus on `1` to the parser; JSON reads it as one number.
-function signed(node: Expression): JsonValue {
-  if (node.type !== 'UnaryExpression' || (node.operator !== '-' && node.operator !== '+')) return null;
-  const argument = node.argument;
-  const value = argument.type === 'Literal' && typeof argument.value === 'number' ? argument.value : null;
-  if (value === null) return null;
-  return node.operator === '-' ? -value : value;
-}
-
-function toValue(node: Expression | null): JsonValue {
-  if (!node) return null;
-  if (node.type === 'UnaryExpression') return signed(node);
-  if (node.type === 'Literal') return typeof node.value === 'string' || typeof node.value === 'number' || typeof node.value === 'boolean' ? node.value : null;
-  if (node.type === 'ArrayExpression') return node.elements.map((element) => (element && element.type !== 'SpreadElement' ? toValue(element) : null));
-  if (node.type !== 'ObjectExpression') return null;
-  const entries = node.properties.flatMap((property) => (property.type === 'Property' ? [[propertyName(property.key), toValue(property.value)] as const] : []));
-  return Object.fromEntries(entries);
-}
-
 export type ParsedJson = { value: JsonValue; error: string | null; offset: number };
 
-// tsconfig files allow comments and trailing commas, which a JavaScript object literal also allows.
-export function parseJsoncChecked(text: string): ParsedJson {
-  const { program, errors } = parseSync('config.ts', `(${text})`, { preserveParens: false });
-  const [statement] = program.body;
-  const value = statement && statement.type === 'ExpressionStatement' ? toValue(statement.expression) : null;
-  const [first] = errors;
-  // The text is read inside `( … )`, so the parser's offsets are one past the file's.
-  return { value, error: first?.message ?? null, offset: Math.max(0, (first?.labels[0]?.start ?? 1) - 1) };
+// The one list of files whose readers take comments and trailing commas: `.jsonc`, TypeScript's (`tsconfig.build.prod.json` too), oxlint's, Turborepo's, Biome's, knip's, ESLint's, sheriff's own, VS Code's and a dev container's settings.
+const JSONC_FILE =
+  /\.jsonc$|(^|\/)[tj]sconfig([.\w-]*)\.json$|(^|\/)\.?oxlintrc\.json$|(^|\/)(turbo|biome|knip|\.knip|\.eslintrc|sheriff)\.json$|(^|\/)\.vscode\/[^/]+\.json$|(^|\/)\.devcontainer(\/devcontainer)?\.json$/;
+const BOM = /^﻿/;
+
+export function isJsoncFile(path: string): boolean {
+  return JSONC_FILE.test(path);
 }
 
+// JSONC as its tools read it (jsonc-parser, the reader VS Code itself uses): comments and trailing commas, nothing JavaScript adds beyond them.
+export function parseJsoncChecked(text: string): ParsedJson {
+  const errors: ParseError[] = [];
+  const value: unknown = parse(text, errors, { allowTrailingComma: true, disallowComments: false, allowEmptyContent: false });
+  const [first] = errors;
+  return { value: isJsonValue(value) ? value : null, error: first ? printParseErrorCode(first.error) : null, offset: first?.offset ?? 0 };
+}
+
+// Strict JSON (RFC 8259), as `JSON.parse` and `require` read it; the reason and place come from the strict scanner.
+function parseJsonChecked(text: string): ParsedJson {
+  try {
+    const value: unknown = JSON.parse(text.replace(BOM, ''));
+    return { value: isJsonValue(value) ? value : null, error: null, offset: 0 };
+  } catch (error) {
+    const problem = jsonProblem(text);
+    return { value: null, error: problem?.reason ?? String(error), offset: problem?.offset ?? 0 };
+  }
+}
+
+// A file read the way its own tool reads it.
+export function parseFileChecked(path: string, text: string): ParsedJson {
+  return isJsoncFile(path) ? parseJsoncChecked(text) : parseJsonChecked(text);
+}
+
+// A lenient read for tool output and manifests whose soundness another check reports.
 export function parseJsonc(text: string): JsonValue {
   return parseJsoncChecked(text).value;
+}
+
+function isJsonValue(value: unknown): value is JsonValue {
+  if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return true;
+  if (Array.isArray(value)) return value.every(isJsonValue);
+  return typeof value === 'object' && Object.values(value).every(isJsonValue);
 }
 
 export function isRecord(value: JsonValue | undefined): value is { [key: string]: JsonValue } {

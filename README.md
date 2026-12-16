@@ -27,7 +27,7 @@ Her uygulama için:
 - `lint`: oxlint, tip bilgili, `--deny-warnings`.
 - `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
 - `structure`: oxc-parser AST'si üzerinden.
-  - **Bozuk JSON:** uygulamanın her `.json` dosyası katı JSON olmalı (yorum, sondaki virgül, tek tırnak yok); `.jsonc`, `tsconfig*.json`/`jsconfig*.json`, `.vscode/` ve `.devcontainer` dosyaları JSONC olarak okunur. Okunamayan dosya nedeniyle dosya:satırda kırmızı (ayarı okuyan araç sessizce boş saymasın).
+  - **Bozuk JSON:** her dosya kendi aracının okuduğu biçimde okunur. JSONC (yorum ve sondaki virgül serbest, başka hiçbir gevşeklik yok; jsonc-parser ile): `.jsonc`, `tsconfig*.json`/`jsconfig*.json` (`tsconfig.build.prod.json` gibi çok noktalı adlar dahil), `.oxlintrc.json`, `turbo.json`, `biome.json`, `knip.json`, `.eslintrc.json`, `sheriff.json`, `.vscode/*.json`, `.devcontainer/devcontainer.json`. Geri kalan her `.json` (`package.json`, çeviri dosyaları, `.devcontainer/package.json`) katı JSON: yorum, sondaki virgül, tek tırnak, tırnaksız anahtar, `undefined`, boş öğe yok. Config adımı, sheriff.json, knip ayarı ve çeviri dosyaları aynı tanımla okunur. Okunamayan dosya nedeniyle dosya:satırda kırmızı (ayarı okuyan araç sessizce boş saymasın).
   - **Sözdizimi hatası:** ayrıştırıcının toparlanarak okuduğu her hata, gösterdiği dosya:satır:sütunda kırmızı (öteki denetimler o dosyada yazarın kastettiği kodu değil bir tahmini okur).
   - **Adlar:**
     - Dosya ve klasör adları kebab-case.
