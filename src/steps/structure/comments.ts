@@ -1,51 +1,40 @@
 import type { Comment } from 'oxc-parser';
+import { isTurkishProse } from '#src/source/language';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
 
-// Function words carry a sentence; names and quoted screen text may be Turkish, the sentence around them must not.
-const TURKISH_WORDS = new Set([
-  've',
-  'bir',
-  'bu',
-  'için',
-  'ile',
-  'olan',
-  'değil',
-  'yok',
-  'var',
-  'gibi',
-  'olarak',
-  'ama',
-  'çünkü',
-  'eğer',
-  'sonra',
-  'önce',
-  'daha',
-  'kadar',
-  'göre',
-  'yani',
-  'ki',
-  'şu',
-  'veya',
-]);
-const MIN_TURKISH_WORDS = 2;
-// A quote opens and closes at a word boundary, so an apostrophe inside "don't" is not a quote.
-const QUOTED = /"[^"]*"|`[^`]*`|“[^”]*”|‘[^’]*’|(?<!\p{L})'[^']*'(?!\p{L})/gu;
-const WORD = /\p{L}+/gu;
+// A switched-off rule or formatter hides exactly what the check exists to see.
+const SUPPRESSION = /\b(oxlint-disable|eslint-disable|prettier-ignore|jscpd:ignore)|@ts-(ignore|nocheck|expect-error)\b/;
+const ONLY_SPACE = /^\s*$/;
 
-function isTurkish(comment: string): boolean {
-  const words = comment.replace(QUOTED, ' ').match(WORD) ?? [];
-  return words.filter((word) => TURKISH_WORDS.has(word.toLocaleLowerCase('tr'))).length >= MIN_TURKISH_WORDS;
+// Line comments with only whitespace between them read as one comment, so a paragraph of // lines is still multi-line.
+function commentGroups(source: ParsedSource): Comment[][] {
+  const groups: Comment[][] = [];
+  for (const comment of source.comments) {
+    const group = groups.at(-1);
+    const previous = group?.at(-1);
+    const joins = previous?.type === 'Line' && comment.type === 'Line' && ONLY_SPACE.test(source.text.slice(previous.end, comment.start));
+    if (group && joins) group.push(comment);
+    else groups.push([comment]);
+  }
+  return groups;
 }
 
-function isMultiLine(comment: Comment): boolean {
-  return comment.type === 'Block' && comment.value.includes('\n');
+function isMultiLine(group: Comment[]): boolean {
+  const [first] = group;
+  return group.length > 1 || (first?.type === 'Block' && first.value.includes('\n'));
+}
+
+function groupFindings(source: ParsedSource, group: Comment[]): Finding[] {
+  const line = source.lineOf(group[0]?.start ?? 0);
+  const text = group.map((comment) => comment.value).join('\n');
+  const findings: Finding[] = [];
+  if (SUPPRESSION.test(text)) findings.push({ file: source.path, line, text: 'bastırma yorumu yasak; kodu kurala uydur' });
+  if (isMultiLine(group)) findings.push({ file: source.path, line, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' });
+  if (isTurkishProse(text)) findings.push({ file: source.path, line, text: 'yorum İngilizce olmalı' });
+  return findings;
 }
 
 export function commentFindings(source: ParsedSource): Finding[] {
-  return source.comments.flatMap((comment) => {
-    const line = source.lineOf(comment.start);
-    if (isMultiLine(comment)) return [{ file: source.path, line, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }];
-    return isTurkish(comment.value) ? [{ file: source.path, line, text: 'yorum İngilizce olmalı' }] : [];
-  });
+  return commentGroups(source).flatMap((group) => groupFindings(source, group));
 }

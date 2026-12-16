@@ -32,4 +32,41 @@ describe('commentFindings', () => {
     const source = parse('src/a.ts', ['/* Keeps the cache warm. */', 'export const a = 1;']);
     expect(commentFindings(source)).toEqual([]);
   });
+
+  it('reads consecutive line comments as one multi-line comment, but not ones split by code', () => {
+    const grouped = parse('src/a.ts', ['// Keeps the cache warm', '', '// so the first request is fast.', 'export const a = 1;']);
+    expect(commentFindings(grouped)).toEqual([{ file: 'src/a.ts', line: 1, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' }]);
+    const split = parse('src/a.ts', ['// Keeps the cache warm.', 'export const a = 1;', '// Fast first request.', 'export const b = 2;']);
+    expect(commentFindings(split)).toEqual([]);
+  });
+
+  it('fails Turkish comments without function words and passes English ones that mention kuruş', () => {
+    const turkish = ['// Kullanıcı yoksa çık', '// Ödeme gecikirse tekrar dene', '// yoksa'];
+    const english = [
+      '// Amounts are stored in the smallest unit, kuruş or cent, so they never carry rounding errors.',
+      '// A café item written instead of chosen ("İstenilen içecek").',
+    ];
+    const findingsOf = (lines: string[]) => lines.map((line) => commentFindings(parse('src/a.ts', [line, 'export const a = 1;'])).length);
+    expect(findingsOf(turkish)).toEqual([1, 1, 1]);
+    expect(findingsOf(english)).toEqual([0, 0]);
+  });
+
+  it('ignores code-like words when weighing the language', () => {
+    const source = parse('src/a.ts', ['// Calls user.yoksa and sepet_toplam via getSepetToplamı', 'export const a = 1;']);
+    expect(commentFindings(source)).toEqual([]);
+  });
+
+  it('fails suppression comments of every tool', () => {
+    const suppressions = [
+      '// oxlint-disable-next-line no-console',
+      '// eslint-disable-line',
+      '// prettier-ignore',
+      '/* jscpd:ignore-start */',
+      '// @ts-ignore',
+      '// @ts-expect-error wrong type',
+      '// @ts-nocheck',
+    ];
+    const counts = suppressions.map((line) => commentFindings(parse('src/a.ts', [line, 'export const a = 1;'])).map((finding) => finding.text));
+    expect(counts).toEqual(suppressions.map(() => ['bastırma yorumu yasak; kodu kurala uydur']));
+  });
 });
