@@ -6,6 +6,7 @@ import { DECLARATION_FILE } from '#src/source/known-names';
 import { parseSource, type ParsedSource, type Position } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
+import { toolError } from '#src/steps/tools/tool-output';
 import type { Finding, Step } from '#src/types';
 import { booleanCandidates, destructuredKeys, forwardSites, type Candidate } from './boolean-candidates';
 import { mirroredNames } from './forwarded-names';
@@ -89,7 +90,7 @@ export const booleanNamesStep: Step = {
     );
     const positions = new Map(sources.map((source) => [join(appDir, source.path), source.at]));
     const findings = booleans.filter((answer) => !mirrored.has(answer)).map((answer) => toFinding(appDir, positions, answer));
-    if (problem !== null) findings.push({ file: 'tsconfig.json', text: `tip denetleyicisi çalışmadı: ${problem}` });
+    if (problem !== null) findings.push(toolError(`tip denetleyicisi çalışmadı: ${problem}`, 'tsconfig.json'));
     return { findings, notes: notesOf(appDir, app.externalNames, lookup) };
   },
 };

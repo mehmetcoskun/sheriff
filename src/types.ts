@@ -1,4 +1,5 @@
-export type Finding = { file: string; line?: number; column?: number; text: string };
+// `isToolError`: the tool itself broke (crashed, timed out, gave no report), apart from code that breaks a rule.
+export type Finding = { file: string; line?: number; column?: number; text: string; isToolError?: true };
 
 type StepStatus = 'pass' | 'fail' | 'na';
 

@@ -22,13 +22,17 @@ export function unique(findings: Finding[]): Finding[] {
 }
 
 // A tool that fails without findings is one problem, however many lines it prints; the last lines carry the cause.
+export function toolError(text: string, file = ''): Finding {
+  return { file, text: `${TOOL_ERROR}${text}`, isToolError: true };
+}
+
 export function tail(output: string, tool = ''): Finding[] {
   const lines = output
     .trim()
     .split('\n')
     .slice(-MAX_TAIL_LINES)
     .map((line) => (line.length > MAX_LINE_LENGTH ? `${line.slice(0, MAX_LINE_LENGTH)}…` : line));
-  return [{ file: '', text: `${TOOL_ERROR}${tool ? `${tool}: ` : ''}${lines.join('\n')}` }];
+  return [toolError(`${tool ? `${tool}: ` : ''}${lines.join('\n')}`)];
 }
 
 export function matches(output: string, pattern: RegExp, toFinding: (match: RegExpMatchArray) => Finding): Finding[] {
@@ -38,16 +42,8 @@ export function matches(output: string, pattern: RegExp, toFinding: (match: RegE
   });
 }
 
-// R3.2: the count is the number of real diagnostics: a finding repeated by two runs counts once, and a tool that failed is one finding however many runs it failed in.
-export function counted(findings: Finding[]): Finding[] {
-  const seen = new Set<string>();
-  let hasToolError = false;
-  return findings.filter((finding) => {
-    const key = JSON.stringify(finding);
-    const isToolError = finding.text.startsWith(TOOL_ERROR);
-    if (seen.has(key) || (isToolError && hasToolError)) return false;
-    seen.add(key);
-    hasToolError ||= isToolError;
-    return true;
-  });
+// R3.2: a tool that failed is one finding however many runs it failed in; every other finding is a diagnostic of its own and counts.
+export function oneToolError(findings: Finding[]): Finding[] {
+  const first = findings.find((finding) => finding.isToolError);
+  return findings.filter((finding) => !finding.isToolError || finding === first);
 }

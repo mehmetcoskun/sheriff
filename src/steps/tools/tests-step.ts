@@ -7,7 +7,7 @@ import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step, StepOutcome } from '#src/types';
 import { readTestReport, type TestReport } from './test-report';
-import { tail } from './tool-output';
+import { tail, toolError } from './tool-output';
 
 // What to run with, and whether the files sheriff.json leaves out could be kept out of the run.
 type Command = { argv: string[]; isExcluding: boolean };
@@ -70,7 +70,7 @@ async function runTests(app: App, bin: string, runner: Runner, tests: string[]):
     const command = await runner.command(bin, scratch, { tests, ignored });
     const { code, output } = await runCommand(command.argv, app.dir);
     const report = await readTestReport(join(scratch, REPORT_FILE), realpathSync(app.dir));
-    if (!report) return code === 0 ? [{ file: 'package.json', text: 'test koşucusu rapor üretmedi' }] : tail(output);
+    if (!report) return code === 0 ? [toolError('test koşucusu rapor üretmedi', 'package.json')] : tail(output);
     const notRun = tests
       .filter((test) => !report.ran.includes(test))
       .map((file) => ({ file, text: 'test dosyası koşucu tarafından çalıştırılmadı (include ayarının dışında)' }));

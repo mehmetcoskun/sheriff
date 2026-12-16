@@ -149,3 +149,25 @@ describe('testsStep and sheriff.json ignores', () => {
     ]);
   });
 });
+
+describe('testsStep failures and tool errors (review 15)', () => {
+  it('counts two failing tests of one name and message as two failures (review 15)', async () => {
+    const twice = "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1).toBe(2);\n});\nit('adds', () => {\n  expect(1).toBe(2);\n});\n";
+    const dir = await makeProject({ 'package.json': '{}', 'src/sum.test.ts': twice });
+    await linkTools(dir);
+    const findings = await findingsOf(makeApp(dir, { dependencies: ['vitest'] }), dir);
+    expect(Array.isArray(findings) ? findings.map((finding) => finding.text) : findings).toEqual([
+      'adds: AssertionError: expected 1 to be 2 // Object.is equality',
+      'adds: AssertionError: expected 1 to be 2 // Object.is equality (#2)',
+    ]);
+  });
+
+  it('takes a runner that ends well without its report for a tool error', async () => {
+    const silent = '#!/bin/sh\nexit 0\n';
+    const dir = await makeProject({ 'package.json': '{}', 'src/sum.test.ts': PASSING_TEST, 'node_modules/.bin/jest': silent });
+    await chmod(join(dir, 'node_modules', '.bin', 'jest'), EXECUTABLE);
+    expect(await findingsOf(makeApp(dir, { dependencies: ['jest'] }), dir)).toEqual([
+      { file: 'package.json', text: 'araç hatası: test koşucusu rapor üretmedi', isToolError: true },
+    ]);
+  });
+});

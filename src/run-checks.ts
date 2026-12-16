@@ -8,7 +8,7 @@ import { ToolTimeout } from './source/run-command';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
 import { setupStep } from './steps/setup/setup-step';
 import { packagesStep } from './steps/tools/packages-step';
-import { counted, TOOL_ERROR } from './steps/tools/tool-output';
+import { oneToolError, toolError } from './steps/tools/tool-output';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
@@ -16,13 +16,14 @@ const MS_PER_SECOND = 1000;
 type RunContext = { root: string; isJson: boolean };
 
 function failureText(error: unknown): string {
-  return error instanceof ToolTimeout ? `${TOOL_ERROR}${error.message}` : `denetim çalışmadı: ${String(error)}`;
+  return error instanceof ToolTimeout ? error.message : `denetim çalışmadı: ${String(error)}`;
 }
 
 async function runStep(step: Step, app: App, project: string, context: RunContext): Promise<StepResult> {
   reportProgress(context.isJson, { project, key: step.key, state: 'start' });
   const started = performance.now();
-  const outcome = await step.run(app, context.root).catch((error: unknown) => [{ file: '', text: failureText(error) }]);
+  // Whatever breaks inside a step is the check's own failure, never a rule the code broke.
+  const outcome = await step.run(app, context.root).catch((error: unknown) => [toolError(failureText(error))]);
   const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
   const result = toResult(outcome, seconds);
   reportProgress(context.isJson, {
@@ -38,8 +39,8 @@ async function runStep(step: Step, app: App, project: string, context: RunContex
 function toResult(outcome: StepOutcome, seconds: number): StepResult {
   if ('reason' in outcome) return { status: 'na', count: 0, items: [], seconds, reason: outcome.reason };
   const [all, notes] = Array.isArray(outcome) ? [outcome, []] : [outcome.findings, outcome.notes];
-  const findings = counted(all);
-  const isToolError = findings.some((finding) => finding.text.startsWith(TOOL_ERROR));
+  const findings = oneToolError(all);
+  const isToolError = findings.some((finding) => finding.isToolError === true);
   const result: StepResult = {
     status: findings.length === 0 ? 'pass' : 'fail',
     count: findings.length,

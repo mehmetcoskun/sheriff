@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { runChecks } from '#src/run-checks';
 import { limiter } from '#src/source/limiter';
 import { runCommand, ToolTimeout } from '#src/source/run-command';
-import { counted, tail } from '#src/steps/tools/tool-output';
+import { oneToolError, tail } from '#src/steps/tools/tool-output';
 import { EXECUTABLE, makeApp, makeProject } from './fixture';
 
 const SLOW_MS = 20;
@@ -116,12 +116,12 @@ describe('tool errors and their log (3.2)', () => {
     expect(error?.text.endsWith(`${'x'.repeat(300)}…`)).toBe(true);
   });
 
-  it('counts a repeated diagnostic once and a tool that failed in several runs as one error', () => {
+  it('keeps every diagnostic, even two alike, and one tool error however many runs failed', () => {
     const finding = { file: 'a.ts', line: 1, text: 'prettier biçiminde değil' };
     const errors = [
-      { file: '', text: 'araç hatası: first' },
-      { file: '', text: 'araç hatası: second' },
+      { file: '', text: 'araç hatası: first', isToolError: true as const },
+      { file: '', text: 'araç hatası: second', isToolError: true as const },
     ];
-    expect(counted([finding, ...errors, finding])).toEqual([finding, errors[0]]);
+    expect(oneToolError([finding, ...errors, finding])).toEqual([finding, errors[0], finding]);
   });
 });

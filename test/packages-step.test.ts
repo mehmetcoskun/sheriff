@@ -50,7 +50,9 @@ describe('packagesStep', () => {
 
   it('reports a broken bun.lock as one tool error, not as a hand edit', async () => {
     const dir = await makeProject({ 'package.json': JSON.stringify({ name: 'x', dependencies: { a: '1' } }), 'bun.lock': '{ broken' });
-    expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([{ file: '', text: expect.stringMatching(/^araç hatası: /) }]);
+    expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([
+      { file: '', text: expect.stringMatching(/^araç hatası: /), isToolError: true },
+    ]);
   });
 
   it('names a range edited by hand even when the lockfile still satisfies it, without going to the network', async () => {
