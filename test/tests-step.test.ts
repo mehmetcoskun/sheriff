@@ -68,6 +68,18 @@ describe('testsStep', () => {
       isUnitTestFile('src/__tests__/a.ts'),
       isUnitTestFile('src/a.e2e-spec.ts'),
       isUnitTestFile('src/a.test.cts'),
-    ]).toEqual([true, true, false, true]);
+      isUnitTestFile('src/__tests__/README.md'),
+      isUnitTestFile('src/__tests__/__snapshots__/a.ts.snap'),
+    ]).toEqual([true, true, false, true, false, false]);
+  });
+
+  it('fails a file whose every test is skipped, but not one that skips some', async () => {
+    const allSkipped = "import { expect, it } from 'vitest';\n\nit.skip('adds', () => {\n  expect(1 + 1).toBe(2);\n});\nit.todo('subtracts');\n";
+    const someSkipped = `${PASSING_TEST}it.skip('later', () => {});\n`;
+    const dir = await makeProject({ 'package.json': '{}', 'src/skipped.test.ts': allSkipped, 'src/partly.test.ts': someSkipped });
+    await linkTools(dir);
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['vitest'] }), dir)).toEqual([
+      { file: 'src/skipped.test.ts', text: 'dosyadaki bütün testler atlanmış (skip/todo); hiçbiri çalışmadı' },
+    ]);
   });
 });

@@ -11,7 +11,8 @@ import { tail } from './tool-output';
 
 type Runner = { bin: string; argv: (bin: string, scratch: string) => Promise<string[]> };
 
-const UNIT_TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\/)/;
+// Only code files are tests; a README or snapshot inside __tests__ is not.
+const UNIT_TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\/.*\.[cm]?[jt]sx?$)/;
 const E2E_TEST_FILE = /\.e2e-spec\.[cm]?[jt]sx?$/;
 const REPORT_FILE = 'report.json';
 const FS_CACHE_FLAG = '--no-fsModuleCache';
@@ -51,11 +52,14 @@ async function runTests(app: App, bin: string, runner: Runner, tests: string[]):
     const { code, output } = await runCommand(await runner.argv(bin, scratch), app.dir);
     const report = await readTestReport(join(scratch, REPORT_FILE), realpathSync(app.dir));
     if (!report) return code === 0 ? [{ file: 'package.json', text: 'test koşucusu rapor üretmedi' }] : tail(output);
-    const skipped = tests
+    const notRun = tests
       .filter((test) => !report.ran.includes(test))
       .map((file) => ({ file, text: 'test dosyası koşucu tarafından çalıştırılmadı (include ayarının dışında)' }));
+    const skipped = report.skipped
+      .filter((file) => tests.includes(file))
+      .map((file) => ({ file, text: 'dosyadaki bütün testler atlanmış (skip/todo); hiçbiri çalışmadı' }));
     const failures = report.failures.length === 0 && code !== 0 ? tail(output) : report.failures;
-    return [...failures, ...skipped];
+    return [...failures, ...notRun, ...skipped];
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }

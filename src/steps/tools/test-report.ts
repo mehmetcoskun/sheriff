@@ -5,9 +5,11 @@ import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import type { Finding } from '#src/types';
 
 const FAILED = 'failed';
+// Only an assertion that passed or failed was actually run; skipped, pending and todo ones were not.
+const EXECUTED = new Set(['passed', FAILED]);
 
 // Vitest's json reporter and jest --json share this shape: one entry per test file with its assertions.
-export type TestReport = { ran: string[]; failures: Finding[] };
+export type TestReport = { ran: string[]; skipped: string[]; failures: Finding[] };
 
 function listOf(value: JsonValue | undefined): JsonValue[] {
   return Array.isArray(value) ? value : [];
@@ -29,12 +31,18 @@ function fileFailures(file: string, result: Record<string, JsonValue>): Finding[
   return assertions;
 }
 
+// A file that failed to load ran as far as it could; a file whose every test was skipped checked nothing.
+function executedAny(result: Record<string, JsonValue>): boolean {
+  if (result['status'] === FAILED) return true;
+  return listOf(result['assertionResults']).some((assertion) => isRecord(assertion) && EXECUTED.has(textOf(assertion['status'])));
+}
+
 export async function readTestReport(path: string, appDir: string): Promise<TestReport | null> {
   if (!existsSync(path)) return null;
   const report = parseJsonc(await readFile(path, 'utf8'));
   if (!isRecord(report)) return null;
   const results = listOf(report['testResults']).filter(isRecord);
-  const ran = results.map((result) => relative(appDir, textOf(result['name'])));
-  const failures = results.flatMap((result) => fileFailures(relative(appDir, textOf(result['name'])), result));
-  return { ran, failures };
+  const nameOf = (result: Record<string, JsonValue>): string => relative(appDir, textOf(result['name']));
+  const failures = results.flatMap((result) => fileFailures(nameOf(result), result));
+  return { ran: results.map(nameOf), skipped: results.filter((result) => !executedAny(result)).map(nameOf), failures };
 }
