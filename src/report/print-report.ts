@@ -3,6 +3,13 @@ import type { Finding, Report, StepResult } from '#src/types';
 const MAX_SHOWN = 15;
 const MARKS = { pass: '✓', fail: '✗', na: '·' };
 const TOOL_ERROR_MARK = '⚠';
+const FINDING_INDENT = '      ';
+// A tool's log runs over many lines; each one stays under its finding, not at the left edge among other apps' lines.
+const CONTINUATION_INDENT = `${FINDING_INDENT}  `;
+
+function indented(text: string): string {
+  return text.split('\n').join(`\n${CONTINUATION_INDENT}`);
+}
 
 function isShown(result: StepResult, isQuiet: boolean): boolean {
   return !isQuiet || result.status === 'fail';
@@ -10,7 +17,7 @@ function isShown(result: StepResult, isQuiet: boolean): boolean {
 
 function findingLine(item: Finding): string {
   const column = item.line && item.column ? `:${item.column}` : '';
-  return `      ${item.file}${item.line ? `:${item.line}` : ''}${column} ${item.text}`;
+  return `${FINDING_INDENT}${item.file}${item.line ? `:${item.line}` : ''}${column} ${indented(item.text)}`;
 }
 
 function stepLines(key: string, result: StepResult, isQuiet: boolean): string[] {
@@ -22,7 +29,7 @@ function stepLines(key: string, result: StepResult, isQuiet: boolean): string[] 
   lines.push(...result.items.slice(0, MAX_SHOWN).map(findingLine));
   if (result.count > MAX_SHOWN) lines.push(`      … ${result.count - MAX_SHOWN} tane daha`);
   // Exceptions are listed so they stay visible, but the hook output stays limited to what blocks the commit.
-  if (!isQuiet) lines.push(...(result.notes ?? []).map((note) => `      ℹ ${note.text}`));
+  if (!isQuiet) lines.push(...(result.notes ?? []).map((note) => `${FINDING_INDENT}ℹ ${indented(note.text)}`));
   return lines;
 }
 

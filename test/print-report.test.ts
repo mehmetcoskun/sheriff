@@ -46,4 +46,16 @@ describe('formatReport', () => {
     expect(formatReport(report, false)).toBe(expected);
     expect(formatReport(report, true)).toBe(expected);
   });
+
+  it('keeps every line of a multi-line tool log indented under its finding (inceleme 16 B3.3)', () => {
+    const toolError = {
+      status: 'fail' as const,
+      count: 1,
+      items: [{ file: '', text: 'araç hatası: tsc çöktü\nTypeError: x\n    at run' }],
+      seconds: 0,
+      isToolError: true,
+    };
+    const report: Report = { ...REPORT, results: { web: { types: toolError } } };
+    expect(formatReport(report, true)).toBe('\nweb\n  ⚠ types (1) — araç hatası\n       araç hatası: tsc çöktü\n        TypeError: x\n            at run\n');
+  });
 });
