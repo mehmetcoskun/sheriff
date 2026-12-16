@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { EXPO_PACKAGE, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
+import { parseShell, ShellSyntaxError } from '#src/source/shell-script';
 import type { App, Finding } from '#src/types';
 import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
 import { readJsonObject } from './read-json';
@@ -24,7 +25,11 @@ const JEST_CONFIG = /^jest\.config\.[cm]?[jt]s$/;
 // KK 10: an Expo app runs as a development build, not in Expo Go; its platform scripts build it locally.
 const DEV_CLIENT = 'expo-dev-client';
 const PLATFORM_SCRIPTS = ['ios', 'android'];
-const RUNNER_PREFIX = String.raw`^(?:(?:bunx|npx)\s+)?expo\s+run:`;
+// R12.3: what may stand before `expo run:<platform>`: environment settings (`APP_VARIANT=dev`), a package runner and its options.
+const ENV_SETTING = /^[A-Za-z_]\w*=/;
+const RUNNERS = [['npx'], ['bunx'], ['bun', 'x'], ['pnpm', 'dlx'], ['pnpm', 'exec'], ['yarn']];
+const OPTION = /^-/;
+const EXPO = 'expo';
 
 async function toolFindings(app: App): Promise<Finding[]> {
   // Sheriff itself is where these tools belong; it is known by its package name, so a copy of its commit counts too.
@@ -53,13 +58,34 @@ async function hasJestExpoPreset(dir: string): Promise<boolean> {
   return texts.includes(true);
 }
 
+// The words after the settings and the runner: `APP_VARIANT=dev bun x expo run:ios` is `expo run:ios`.
+function commandAfterRunner(words: string[]): string[] {
+  const rest = words.slice(words.findIndex((word) => !ENV_SETTING.test(word)));
+  const runner = RUNNERS.find((parts) => parts.every((part, index) => rest[index] === part));
+  const after = rest.slice(runner?.length ?? 0);
+  return runner ? after.slice(after.findIndex((word) => !OPTION.test(word))) : after;
+}
+
+function isLocalBuild(script: string, platform: string): boolean {
+  try {
+    const commands = parseShell(script).flatMap((andOr) => andOr.pipelines.flat());
+    return commands.some((command) => {
+      const [name, action] = command.kind === 'simple' ? commandAfterRunner(command.words) : [];
+      return name === EXPO && action === `run:${platform}`;
+    });
+  } catch (error) {
+    if (error instanceof ShellSyntaxError) return false;
+    throw error;
+  }
+}
+
 function devBuildFindings(app: App): Finding[] {
   const findings = app.dependencies.includes(DEV_CLIENT)
     ? []
     : [{ file: MANIFEST_FILE, text: `Expo uygulaması geliştirme derlemesiyle çalışır: ${DEV_CLIENT} bağımlılığı olmalı` }];
   const wrong = PLATFORM_SCRIPTS.filter((name) => {
     const command = app.scripts[name];
-    return command !== undefined && !new RegExp(`${RUNNER_PREFIX}${name}(\\s|$)`).test(command.trim());
+    return command !== undefined && !isLocalBuild(command, name);
   });
   return [
     ...findings,

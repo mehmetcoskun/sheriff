@@ -275,6 +275,15 @@ describe('Expo development build (R11.9)', () => {
     expect((await run(withoutScripts)).texts).toEqual([]);
   });
 
+  it('reads settings and runners before expo run (R12.3): APP_VARIANT=dev npx, bun x, pnpm dlx; echo is no build', async () => {
+    const scripts = { ios: 'APP_VARIANT=dev npx --yes expo run:ios --device', android: 'bun x expo run:android' };
+    const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'], scripts });
+    expect((await run(app)).texts).toEqual([]);
+    const other = { ios: 'pnpm dlx expo run:ios', android: 'echo expo run:android' };
+    const wrong = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'], scripts: other });
+    expect((await run(wrong)).texts).toEqual(['android betiği yerel derleme olmalı: expo run:android (şu an: echo expo run:android)']);
+  });
+
   it('fails an Expo app without expo-dev-client and platform scripts that open Expo Go', async () => {
     const scripts = { ios: 'expo start --ios', android: 'expo run:androidx' };
     const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo'], scripts });
