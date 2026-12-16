@@ -5,7 +5,7 @@ import { checkCommitMessage } from './commit-msg';
 import { formatReport } from './report/print-report';
 import { hasFailure, runChecks } from './run-checks';
 
-const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] | sheriff commit-msg <dosya>';
+const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] [--hook] | sheriff commit-msg <dosya>';
 const COMMIT_MSG = 'commit-msg';
 const USAGE_EXIT_CODE = 2;
 
@@ -27,7 +27,7 @@ async function main(): Promise<number> {
     options.only,
     discovery.apps.map((app) => app.name),
   );
-  const report = await runChecks(root, discovery, options.only, options.isJson);
+  const report = await runChecks(root, discovery, options);
   process.stdout.write(options.isJson ? `${JSON.stringify(report)}\n` : formatReport(report, options.isQuiet));
   return hasFailure(report) ? 1 : 0;
 }

@@ -1,7 +1,9 @@
 import type { Discovery } from './apps/discover-apps';
+import type { CliOptions } from './cli-options';
 import { reportProgress } from './report/progress';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
 import { setupStep } from './steps/setup/setup-step';
+import { stagingStep } from './steps/staging-step';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
@@ -40,10 +42,12 @@ function discoveryStep(problems: Finding[]): Step {
   return { key: 'discovery', title: 'Uygulamalar bulundu, sheriff.json geçerli', run: () => Promise.resolve(problems) };
 }
 
-export async function runChecks(root: string, discovery: Discovery, only: string | null, isJson: boolean): Promise<Report> {
+export async function runChecks(root: string, discovery: Discovery, options: CliOptions): Promise<Report> {
+  const { only, isJson } = options;
   const context = { root, isJson };
   const apps = discovery.apps.filter((app) => !only || app.name === only);
-  const repoSteps = [discoveryStep(discovery.problems), setupStep(discovery.apps), ...REPO_STEPS];
+  const hookSteps = options.isHook ? [stagingStep] : [];
+  const repoSteps = [discoveryStep(discovery.problems), setupStep(discovery.apps), ...hookSteps, ...REPO_STEPS];
   const projects = [...apps.map((app) => app.name), REPO_PROJECT];
   reportProgress(isJson, { projects });
   const appResults = await Promise.all(apps.map(async (app) => [app.name, await runSteps(APP_STEPS, app, app.name, context)] as const));
