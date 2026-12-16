@@ -54,11 +54,49 @@ export function propertyName(property: AstNode, file: CodeFile, index: CodeIndex
 }
 
 // `ROOTS.customers`, `LIST[0]`: a property of a static object or list.
+function memberKey(node: AstNode, context: Context): string | null {
+  return field(node, 'computed') === true ? stringOf(evaluate(field(node, 'property'), context)) : nameOf(field(node, 'property'));
+}
+
+// The entry a literal object or list holds under a key, found without reading its other entries; null when a spread stands in the way or it is not written there.
+function picked(holder: Located, key: string, context: Context): Located | null {
+  if (holder.node.type === 'ArrayExpression') {
+    const elements = field(holder.node, 'elements');
+    const element = Array.isArray(elements) && INDEX.test(key) ? elements[Number(key)] : null;
+    const isPlain = Array.isArray(elements) && elements.every((item) => isNode(item) && item.type !== 'SpreadElement');
+    return isPlain && isNode(element) ? { node: element, file: holder.file } : null;
+  }
+  if (holder.node.type !== 'ObjectExpression') return null;
+  for (const property of children(holder.node, 'properties').toReversed()) {
+    if (property.type === 'SpreadElement') return null;
+    const name = keyName(property, { ...context, file: holder.file });
+    const value = field(property, 'value');
+    if (name === null) return null;
+    if (name === key) return field(property, 'method') === true || !isNode(value) ? null : { node: value, file: holder.file };
+  }
+  return null;
+}
+
+// The literal an expression stands for, through constants and members: `keys.users` in `keys.users.list`.
+function literalOf(node: unknown, context: Context): Located | null {
+  if (!isNode(node)) return null;
+  const inner = unwrapped(node);
+  if (inner.type !== 'MemberExpression') return resolvedExpression(inner, context.file, context.index);
+  const holder = literalOf(field(inner, 'object'), context);
+  const key = memberKey(inner, context);
+  const found = holder && key !== null ? picked(holder, key, context) : null;
+  return found ? resolvedExpression(found.node, found.file, context.index) : null;
+}
+
+// `keys.list` reads only `list`: a sibling function (`detail: (id) => […]`) does not make the table unknown.
 function memberValue(node: AstNode, context: Context): Result {
+  const key = memberKey(node, context);
+  if (key === null) return NOT_STATIC;
+  const holder = literalOf(field(node, 'object'), context);
+  const found = holder ? picked(holder, key, context) : null;
+  if (found) return evaluate(found.node, { ...context, file: found.file });
   const object = evaluate(field(node, 'object'), context);
-  const isComputed = field(node, 'computed') === true;
-  const key = isComputed ? stringOf(evaluate(field(node, 'property'), context)) : nameOf(field(node, 'property'));
-  return key === null || object === NOT_STATIC ? NOT_STATIC : propertyValue(object, key);
+  return object === NOT_STATIC ? NOT_STATIC : propertyValue(object, key);
 }
 
 // A property of a static value as JavaScript reads it: a list's `length` and its numbered items, a string's `length`, an object's own keys; anything else (a method, a missing key) is not static.

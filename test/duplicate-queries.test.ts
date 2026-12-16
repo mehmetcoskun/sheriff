@@ -241,3 +241,19 @@ describe('duplicate queries: changes through another name and list properties (r
     expect(await run({ 'src/use-a.ts': missing, 'src/use-b.ts': keyed("['x', undefined]") })).toEqual([]);
   });
 });
+
+describe('duplicate queries: one entry of a key table (review 13)', () => {
+  it('reads the entry asked for, whatever its siblings hold', async () => {
+    const table = ["const keys = { list: ['users'], detail: (id: string) => ['users', id], nested: { all: ['users', 'all'] } };"];
+    const list = [IMPORT, ...table, "export const useA = () => useQuery({ queryKey: keys.list, queryFn: () => fetch('/a') });"];
+    expect(await run({ 'src/use-a.ts': list, 'src/use-b.ts': keyed("['users']") })).toHaveLength(1);
+    const nested = [IMPORT, ...table, "export const useA = () => useQuery({ queryKey: keys.nested.all, queryFn: () => fetch('/a') });"];
+    expect(await run({ 'src/use-a.ts': nested, 'src/use-b.ts': keyed("['users', 'all']") })).toHaveLength(1);
+    const spread = [
+      IMPORT,
+      "const keys = { list: ['users'], ...extra() };",
+      "export const useA = () => useQuery({ queryKey: keys.list, queryFn: () => fetch('/a') });",
+    ];
+    expect(await run({ 'src/use-a.ts': spread, 'src/use-b.ts': keyed("['users']") })).toEqual([]);
+  });
+});
