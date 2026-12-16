@@ -1,46 +1,7 @@
-import type { CodeLine } from './code-lines';
+import { Diagonals, type CodeFile, type Place } from './diagonals';
 
-export type CodeFile = { path: string; lines: CodeLine[] };
-type Place = { file: CodeFile; index: number };
+export type { CodeFile } from './diagonals';
 export type Copy = { at: Place; of: Place; length: number };
-
-function shapeAt(place: Place, offset: number): string | undefined {
-  return place.file.lines[place.index + offset]?.shape;
-}
-
-// Local names may differ between the two places only by one consistent renaming: `prev` for `previous` all along, never two names for one.
-function isConsistent(pairs: Map<string, string>, back: Map<string, string>, left: string[], right: string[]): boolean {
-  return left.every((name, position) => {
-    const other = right[position] ?? '';
-    const isFree = !pairs.has(name) && !back.has(other);
-    if (isFree) {
-      pairs.set(name, other);
-      back.set(other, name);
-    }
-    return pairs.get(name) === other && back.get(other) === name;
-  });
-}
-
-// A pair belongs to the copy starting a line earlier only when that copy runs on through it; a renaming the line before breaks (`go(a)` beside `go(c)`, then `a` for `b`) leaves this start a copy of its own.
-function isContinuation(at: Place, of: Place, length: number): boolean {
-  if (at.index === 0 || of.index === 0 || shapeAt(at, -1) !== shapeAt(of, -1)) return false;
-  return runLength({ file: at.file, index: at.index - 1 }, { file: of.file, index: of.index - 1 }) > length;
-}
-
-// How far the two places run on together; within one file the earlier copy must end before the later begins.
-function runLength(at: Place, of: Place): number {
-  const limit = at.file === of.file ? at.index - of.index : Number.POSITIVE_INFINITY;
-  const pairs = new Map<string, string>();
-  const back = new Map<string, string>();
-  let length = 0;
-  while (length < limit && shapeAt(at, length) !== undefined && shapeAt(at, length) === shapeAt(of, length)) {
-    const left = at.file.lines[at.index + length]?.locals ?? [];
-    const right = of.file.lines[of.index + length]?.locals ?? [];
-    if (!isConsistent(pairs, back, left, right)) break;
-    length += 1;
-  }
-  return length;
-}
 
 function windowKey(file: CodeFile, index: number, minLines: number): string {
   return file.lines
@@ -64,15 +25,39 @@ function windowGroups(files: CodeFile[], minLines: number): Place[][] {
 }
 
 // Every maximal run two places share, the later place first; a pair whose lines before also match is the same run seen further in.
-function pairCopies(group: Place[], minLines: number): Copy[] {
+function pairCopies(group: Place[], minLines: number, diagonals: Diagonals): Copy[] {
   const copies: Copy[] = [];
   group.forEach((at, position) => {
     for (const of of group.slice(0, position)) {
-      const length = runLength(at, of);
-      if (length >= minLines && !isContinuation(at, of, length)) copies.push({ at, of, length });
+      const diagonal = diagonals.for(at, of);
+      const length = diagonal.runFrom(of.index);
+      if (length >= minLines && !diagonal.isContinuation(of.index)) copies.push({ at, of, length });
     }
   });
   return copies;
+}
+
+// A file's lines as a copy compares them: shapes, and locals named by where each first appears, so a renamed copy reads alike.
+function signature(file: CodeFile): string {
+  const names = new Map<string, number>();
+  return file.lines
+    .map((line) => `${line.shape}\0${line.locals.map((name) => String(names.get(name) ?? names.set(name, names.size).size - 1)).join(',')}`)
+    .join('\n');
+}
+
+// A file the same as an earlier one is one whole copy of it (Codex 11/9): its every other copy would only repeat lines both sides already hold, so it is left out of the pairing.
+function wholeCopies(files: CodeFile[], minLines: number): { copies: Copy[]; rest: CodeFile[] } {
+  const firsts = new Map<string, CodeFile>();
+  const copies: Copy[] = [];
+  const rest: CodeFile[] = [];
+  for (const file of files) {
+    const key = signature(file);
+    const first = firsts.get(key);
+    if (first === undefined) firsts.set(key, file);
+    if (first === undefined || file.lines.length < minLines) rest.push(file);
+    else copies.push({ at: { file, index: 0 }, of: { file: first, index: 0 }, length: file.lines.length });
+  }
+  return { copies, rest };
 }
 
 function byPlace(left: Place, right: Place): number {
@@ -102,9 +87,9 @@ class Coverage {
 // Every run of at least minLines identical code lines, reported at its later place, whatever order the files come in; a copy is left out only when reported copies already hold both its sides.
 export function findCopies(files: CodeFile[], minLines: number): Copy[] {
   const sorted = [...files].sort((left, right) => left.path.localeCompare(right.path));
-  const candidates = windowGroups(sorted, minLines)
-    .flatMap((group) => pairCopies(group, minLines))
-    .sort(byLength);
+  const { copies: whole, rest } = wholeCopies(sorted, minLines);
+  const diagonals = new Diagonals();
+  const candidates = [...whole, ...windowGroups(rest, minLines).flatMap((group) => pairCopies(group, minLines, diagonals))].sort(byLength);
   const coverage = new Coverage();
   const copies = candidates.filter((copy) => {
     if (coverage.holds(copy.at, copy.length) && coverage.holds(copy.of, copy.length)) return false;

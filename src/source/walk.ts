@@ -27,7 +27,9 @@ export function walk(root: AstNode, visit: (node: AstNode, ancestors: AstNode[])
 
 // The value a property holds, read from a node the walker passed without narrowing its type.
 export function field(node: AstNode, key: string): unknown {
-  return Object.entries(node).find(([name]) => name === key)?.[1];
+  // Read directly: building every entry of a node for one key was most of what reading the tree cost.
+  const value: unknown = Object.hasOwn(node, key) ? Reflect.get(node, key) : undefined;
+  return value;
 }
 
 // A name or string a node carries, such as an identifier's name or a literal property key's value.

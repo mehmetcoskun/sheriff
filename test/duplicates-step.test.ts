@@ -308,3 +308,15 @@ describe('duplicatesStep GraphQL schema definitions (review 11)', () => {
     ).toEqual(['src/second.graphql:2 7 satır src/first.graphql:10 ile aynı']);
   });
 });
+
+describe('duplicatesStep at scale (review 12)', () => {
+  it('reports a file repeated many times once per repeat, and a long run of one line once', async () => {
+    const body = FIELDS.map((field, index) => `export const ${field} = (value: number) => value * ${String(index + 2)} + call(value);`);
+    const files = Object.fromEntries(Array.from({ length: 40 }, (_, index) => [`src/f${String(index).padStart(2, '0')}.ts`, body.join('\n')]));
+    const found = await texts(files);
+    expect(found).toHaveLength(39);
+    expect(found[0]).toBe(`src/f01.ts:1 ${String(FIELDS.length)} satır src/f00.ts:1 ile aynı`);
+    const steps = ['export function run(step: (n: number) => void): void {', ...Array.from({ length: 200 }, () => '  step(1);'), '}'];
+    expect(await texts({ 'src/steps.ts': steps.join('\n') })).toHaveLength(1);
+  });
+});

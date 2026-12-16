@@ -50,8 +50,21 @@ function inList(statements: unknown, name: string): Declared | null {
   return null;
 }
 
-// What one scope declares: a function's parameters, a statement list (the module's included), a loop head or a catch parameter.
+// A scope's answer for a name never changes, and every name in a file asks the module scope: each is found once.
+const answers = new WeakMap<AstNode, Map<string, Declared | null>>();
+
 function scopeDeclaration(scope: AstNode, name: string): Declared | null {
+  const known = answers.get(scope) ?? new Map<string, Declared | null>();
+  answers.set(scope, known);
+  const answer = known.get(name);
+  if (answer !== undefined) return answer;
+  const found = findInScope(scope, name);
+  known.set(name, found);
+  return found;
+}
+
+// What one scope declares: a function's parameters, a statement list (the module's included), a loop head or a catch parameter.
+function findInScope(scope: AstNode, name: string): Declared | null {
   if (FUNCTIONS.has(scope.type)) {
     const params = field(scope, 'params');
     return Array.isArray(params) && params.some((param: unknown) => bindsName(param, name)) ? { declaration: scope, statement: scope } : null;
