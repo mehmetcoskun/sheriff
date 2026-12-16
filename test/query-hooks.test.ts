@@ -60,4 +60,18 @@ describe('queryHookFindings', () => {
     ]);
     expect(queryHookFindings(source)).toEqual([]);
   });
+
+  it('follows the API when it is stored, indexed by string or passed on, and leaves a shadowing parameter or local alone', () => {
+    const source = parse('src/user-list.tsx', [
+      "import { useQuery } from '@tanstack/react-query';",
+      "import * as rq from '@tanstack/react-query';",
+      'const run = useQuery;',
+      "export const indexed = () => rq['useQuery'](USERS);",
+      'export const passed = [useQuery].length;',
+      'export function shadowed(useQuery: () => number) { return useQuery(); }',
+      'export function local() { const useQuery = () => 1; return useQuery(); }',
+      'export const label = { useQuery: 1 }.useQuery + run.length;',
+    ]);
+    expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([3, 4, 5]);
+  });
 });

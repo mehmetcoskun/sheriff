@@ -1,6 +1,6 @@
 export type AstNode = { type: string; start: number; end: number };
 
-function isNode(value: unknown): value is AstNode {
+export function isNode(value: unknown): value is AstNode {
   return (
     typeof value === 'object' && value !== null && 'type' in value && typeof value.type === 'string' && 'start' in value && typeof value.start === 'number'
   );
@@ -28,4 +28,11 @@ export function walk(root: AstNode, visit: (node: AstNode, ancestors: AstNode[])
 // The value a property holds, read from a node the walker passed without narrowing its type.
 export function field(node: AstNode, key: string): unknown {
   return Object.entries(node).find(([name]) => name === key)?.[1];
+}
+
+// A name or string a node carries, such as an identifier's name or a literal property key's value.
+export function nameOf(value: unknown): string | null {
+  if (!isNode(value)) return null;
+  const name = field(value, 'name') ?? field(value, 'value');
+  return typeof name === 'string' ? name : null;
 }
