@@ -2,7 +2,8 @@ export type Finding = { file: string; line?: number; column?: number; text: stri
 
 type StepStatus = 'pass' | 'fail' | 'na';
 
-export type StepResult = { status: StepStatus; count: number; items: Finding[]; seconds: number; reason?: string; notes?: Finding[] };
+// `isToolError`: a fail because the tool itself broke, not because the code broke a rule; every report mode shows it apart.
+export type StepResult = { status: StepStatus; count: number; items: Finding[]; seconds: number; reason?: string; notes?: Finding[]; isToolError?: boolean };
 
 // A step that does not apply says why, so a skipped check never reads as a silent pass.
 type NotApplicable = { reason: string };

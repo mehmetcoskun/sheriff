@@ -25,7 +25,13 @@ async function runStep(step: Step, app: App, project: string, context: RunContex
   const outcome = await step.run(app, context.root).catch((error: unknown) => [{ file: '', text: failureText(error) }]);
   const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
   const result = toResult(outcome, seconds);
-  reportProgress(context.isJson, { project, key: step.key, state: 'done', seconds, statuses: { [step.key]: { status: result.status, count: result.count } } });
+  reportProgress(context.isJson, {
+    project,
+    key: step.key,
+    state: 'done',
+    seconds,
+    statuses: { [step.key]: { status: result.status, count: result.count, ...(result.isToolError ? { isToolError: true } : {}) } },
+  });
   return result;
 }
 
@@ -33,7 +39,14 @@ function toResult(outcome: StepOutcome, seconds: number): StepResult {
   if ('reason' in outcome) return { status: 'na', count: 0, items: [], seconds, reason: outcome.reason };
   const [all, notes] = Array.isArray(outcome) ? [outcome, []] : [outcome.findings, outcome.notes];
   const findings = counted(all);
-  const result: StepResult = { status: findings.length === 0 ? 'pass' : 'fail', count: findings.length, items: findings, seconds };
+  const isToolError = findings.some((finding) => finding.text.startsWith(TOOL_ERROR));
+  const result: StepResult = {
+    status: findings.length === 0 ? 'pass' : 'fail',
+    count: findings.length,
+    items: findings,
+    seconds,
+    ...(isToolError ? { isToolError } : {}),
+  };
   return notes.length > 0 ? { ...result, notes } : result;
 }
 

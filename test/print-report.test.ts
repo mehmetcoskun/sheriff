@@ -38,4 +38,12 @@ describe('formatReport', () => {
     const report: Report = { ...REPORT, results: { web: { structure: { status: 'fail', count: 2, items, seconds: 0 } } } };
     expect(formatReport(report, true)).toBe('\nweb\n  ✗ structure (2)\n      src/a.tsx:20:61 sihirli sayı 3\n      src/a.tsx:20:123 sihirli sayı 3\n');
   });
+
+  it('marks a broken tool apart from a rule broken, in every mode (3.3)', () => {
+    const toolError = { status: 'fail' as const, count: 1, items: [{ file: '', text: 'araç hatası: tsc çöktü' }], seconds: 0, isToolError: true };
+    const report: Report = { ...REPORT, results: { web: { types: toolError } } };
+    const expected = '\nweb\n  ⚠ types (1) — araç hatası\n       araç hatası: tsc çöktü\n';
+    expect(formatReport(report, false)).toBe(expected);
+    expect(formatReport(report, true)).toBe(expected);
+  });
 });

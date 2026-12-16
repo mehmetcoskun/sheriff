@@ -60,6 +60,7 @@ describe('bounded concurrency and tool timeouts (3.1)', () => {
     const report = await runChecks({ repo: root, apps: root }, { apps: [app], problems: [] }, { isJson: true, isQuiet: true, isHook: false, only: 'web' });
     expect(report.results['web']?.['tests']).toMatchObject({
       status: 'fail',
+      isToolError: true,
       count: 1,
       items: [{ file: '', text: expect.stringMatching(/^araç hatası: .*jest.*zaman aşımı/) }],
     });

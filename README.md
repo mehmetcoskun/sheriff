@@ -193,7 +193,7 @@ Temiz kod kurallarının bir kısmı makineyle güvenilir biçimde ölçülemez:
 
 ## Çalışma
 
-Uygulamalar ve adımlar aynı anda çalışır; dış araçlar (tsc, oxlint, prettier, vitest/jest, git) makinenin çekirdek sayısı (`os.availableParallelism()`) kadar süreçle sınırlı bir kuyruktan, dosyalar en çok 64'ü aynı anda açık olacak biçimde okunur. Bir araç 10 dakikada bitmezse durdurulur ve o adımda tek bulgu olarak "araç hatası: … zaman aşımı" görünür; süre `SHERIFF_TOOL_TIMEOUT_MINUTES` ile değiştirilebilir. Bulgu sayısı gerçek tanı sayısıdır: aynı bulgu bir kez sayılır, araç hatası (birkaç parçada çalışsa da) adımda tek bulgudur ve aracın son 30 satırını taşır (uzun satırlar kısaltılır); günlükte stdout ve stderr geliş sırasıyla durur.
+Uygulamalar ve adımlar aynı anda çalışır; dış araçlar (tsc, oxlint, prettier, vitest/jest, git) makinenin çekirdek sayısı (`os.availableParallelism()`) kadar süreçle sınırlı bir kuyruktan, dosyalar en çok 64'ü aynı anda açık olacak biçimde okunur. Bir araç 10 dakikada bitmezse durdurulur ve o adımda tek bulgu olarak "araç hatası: … zaman aşımı" görünür; süre `SHERIFF_TOOL_TIMEOUT_MINUTES` ile değiştirilebilir. Bulgu sayısı gerçek tanı sayısıdır: aynı bulgu bir kez sayılır, araç hatası (birkaç parçada çalışsa da) adımda tek bulgudur ve aracın son 30 satırını taşır (uzun satırlar kısaltılır); günlükte stdout ve stderr geliş sırasıyla durur. Rapor (düz, `--quiet`, `--json`, Karne) aynı durumları gösterir: ✓ geçti, ✗ kural ihlali, ⚠ araç hatası (JSON'da `status: "fail"` ve `isToolError: true`; commit'i yine durdurur), · uygulanmıyor (her zaman nedeniyle). `--quiet` yalnız kırmızıyı (araç hatası dahil) basar.
 
 ## Sınırlar (statik çözümlemenin kanıtlayamadığı)
 
