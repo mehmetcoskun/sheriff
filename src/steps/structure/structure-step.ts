@@ -3,6 +3,7 @@ import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
 import { componentFindings } from './components';
+import { hookFindings } from './hooks';
 import { importFindings } from './imports';
 import { namingFindings } from './naming';
 import { paramFindings } from './params';
@@ -11,6 +12,7 @@ import { queryHookFindings } from './query-hooks';
 function sourceFindings(app: App, source: ParsedSource): Finding[] {
   return [
     ...(app.hasReact ? componentFindings(source) : []),
+    ...hookFindings(source),
     ...queryHookFindings(source),
     ...importFindings(source, app.aliases),
     ...commentFindings(source),
