@@ -155,3 +155,30 @@ describe('i18nStep calls that may come without a count (review 10)', () => {
     expect(await run({ ...both, 'src/page.ts': guarded })).toEqual([]);
   });
 });
+
+describe('i18nStep options it cannot prove (R10.0, review 13)', () => {
+  const ENGLISH = { 'src/locales/en.json': JSON.stringify({ items_one: 'item', items_other: 'items' }) };
+  const PLAIN = { 'src/locales/en.json': JSON.stringify({ items: 'items' }) };
+
+  it('takes options it cannot follow as either way of asking: plain key or plural forms will do, neither is missing', async () => {
+    const parameter = "export function label(opts: { count: number }) {\n  return t('items', opts);\n}";
+    expect(await run({ ...ENGLISH, 'src/page.ts': parameter })).toEqual([]);
+    expect(await run({ ...PLAIN, 'src/page.ts': parameter })).toEqual([]);
+    expect(await run({ 'src/locales/en.json': JSON.stringify({ other: 'x' }), 'src/page.ts': parameter })).toEqual([
+      { file: 'src/page.ts', line: 2, text: 'çeviri dosyasında yok: items' },
+      { file: 'src/locales/en.json', line: 1, text: 'kullanılmayan çeviri: other' },
+    ]);
+  });
+
+  it('counts only the winning entry: a later spread that sets the count hides an earlier undefined', async () => {
+    const source = "const opts = { count: 2 };\nexport const label = () => t('items', { count: undefined, ...opts });";
+    expect(await run({ ...ENGLISH, 'src/page.ts': source })).toEqual([]);
+  });
+
+  it('takes options something writes to as unknown', async () => {
+    const assigned = "const opts = {};\nObject.assign(opts, { count: 2 });\nexport const label = () => t('items', opts);";
+    expect(await run({ ...ENGLISH, 'src/page.ts': assigned })).toEqual([]);
+    const later = "let opts = {};\nexport const set = () => { opts = { count: 2 }; };\nexport const label = () => t('items', opts);";
+    expect(await run({ ...ENGLISH, 'src/page.ts': later })).toEqual([]);
+  });
+});

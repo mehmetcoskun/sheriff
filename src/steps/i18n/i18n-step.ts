@@ -23,7 +23,7 @@ function isPresent(key: string, mode: KeyMode, keys: Set<string>, bases: Set<str
   return keys.has(key) || (mode !== 'plain' && bases.has(key));
 }
 
-const MODES: KeyMode[] = ['plain', 'counted', 'ordinal'];
+const MODES: KeyMode[] = ['plain', 'counted', 'ordinal', 'either'];
 
 // Each language answers for itself: i18next falls back to another language for a key the current one lacks, so English `items_one` beside Turkish `items` shows Turkish to an English reader of `t('items')`. A language without the key at all is a parity finding.
 function languageFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages, everywhere: (key: string, mode: KeyMode) => boolean): Finding[] {

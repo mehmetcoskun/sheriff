@@ -1,12 +1,13 @@
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
-import type { CodeFile, CodeIndex } from './code-index';
-import { children, elementsOf, entryOf, valuesOf, type Flow } from './key-sources';
+import { writtenDeclarations } from '#src/steps/structure/written-bindings';
+import { declarationOf, type CodeFile, type CodeIndex } from './code-index';
+import { children, elementsOf, entryOf, unwrapped, valuesOf, type Flow } from './key-sources';
 import { isTranslateCall, keyPrefix, transPrefix } from './translate-calls';
 
 // Where a key is used: the file and line of the t() call, so a missing key can be found.
 type Site = { file: string; line: number };
-// How a key is asked for: plainly (the full key is read), with a count (plural forms), or with a count and `ordinal: true`.
-export type KeyMode = 'plain' | 'counted' | 'ordinal';
+// How a key is asked for: plainly (the full key is read), with a count (plural forms), with a count and `ordinal: true`, or with options that cannot be followed (either way).
+export type KeyMode = 'plain' | 'counted' | 'ordinal' | 'either';
 // Keys the code names by how they are asked for, prefixes it builds keys from at run time, and calls whose key could not be traced.
 export type KeyUsages = { byMode: Record<KeyMode, Map<string, Site>>; dynamic: Map<string, Site>; open: Site[]; partial: Site[] };
 
@@ -20,7 +21,7 @@ const OPTION_BUDGET = 200;
 const NAMESPACE_SEPARATOR = ':';
 
 export function emptyUsages(): KeyUsages {
-  return { byMode: { plain: new Map(), counted: new Map(), ordinal: new Map() }, dynamic: new Map(), open: [], partial: [] };
+  return { byMode: { plain: new Map(), counted: new Map(), ordinal: new Map(), either: new Map() }, dynamic: new Map(), open: [], partial: [] };
 }
 
 function templateKeys(node: AstNode): Keys {
@@ -67,21 +68,34 @@ function isWrittenPlain(value: unknown): boolean {
   return !isNumeric(value);
 }
 
-function ownEntries(object: AstNode, name: string): AstNode[] {
-  return children(object, 'properties').filter((property) => property.type !== 'SpreadElement' && nameOf(field(property, 'key')) === name);
+// The entry that wins in one options object, read from its end: an own `count` after every spread, or a spread after it that may override it.
+function winner(object: AstNode, name: string): { own: AstNode | null; isSpreadLast: boolean } {
+  for (const property of children(object, 'properties').toReversed()) {
+    if (property.type === 'SpreadElement') return { own: null, isSpreadLast: true };
+    if (nameOf(field(property, 'key')) === name) return { own: property, isSpreadLast: false };
+  }
+  return { own: null, isSpreadLast: false };
 }
 
-// What an option may be, followed through constants and spreads: `const opts = { count: 2 }`, `{ ...base, count }`; `unknown` when the options object itself cannot be followed.
+// Options something writes to (`Object.assign(opts, …)`, `opts = …`) are not what their declaration says.
+function isRewritten(options: AstNode, file: CodeFile, index: CodeIndex): boolean {
+  const inner = unwrapped(options);
+  const declaration = inner.type === 'Identifier' ? declarationOf({ node: inner, file }, index) : null;
+  return declaration !== null && writtenDeclarations(index).has(declaration.node);
+}
+
+// What an option may be, followed through constants and spreads, only the winning entry of each object counting: `{ count: undefined, ...{ count: 2 } }` is 2; `unknown` when the options or a spread that may set it cannot be followed.
 function optionValues(options: AstNode, name: string, file: CodeFile, index: CodeIndex): OptionValues {
   // Options are mostly literals or a near constant; a search that wanders through a reducer's every path stops and leaves the count possible.
   const flow: Flow = { index, seen: new Set(), budget: { left: OPTION_BUDGET } };
   const holders = valuesOf({ node: options, file }, flow);
-  if (holders.isOpen || holders.found.some((holder) => holder.node.type !== 'ObjectExpression')) return 'unknown';
-  const entries = holders.found.map((holder) => ({ entry: entryOf(holder, name, flow), written: ownEntries(holder.node, name) }));
+  if (isRewritten(options, file, index) || holders.isOpen || holders.found.some((holder) => holder.node.type !== 'ObjectExpression')) return 'unknown';
+  const entries = holders.found.map((holder) => ({ entry: entryOf(holder, name, flow), ...winner(holder.node, name) }));
+  if (entries.some(({ entry, isSpreadLast }) => isSpreadLast && entry.isOpen)) return 'unknown';
   // An option written out whose value leads nowhere is still there: `count: run.length` cannot be followed, yet it is a count.
-  const isLost = ({ entry, written }: (typeof entries)[number]): boolean => entry.found.length === 0 && written.length > 0;
-  const isMissing = ({ entry, written }: (typeof entries)[number]): boolean => entry.found.length === 0 && !entry.isOpen && written.length === 0;
-  const isPlainWritten = ({ written }: (typeof entries)[number]): boolean => written.some((property) => isWrittenPlain(field(property, 'value')));
+  const isLost = ({ entry, own }: (typeof entries)[number]): boolean => entry.found.length === 0 && own !== null;
+  const isMissing = ({ entry, own }: (typeof entries)[number]): boolean => entry.found.length === 0 && !entry.isOpen && own === null;
+  const isPlainWritten = ({ own }: (typeof entries)[number]): boolean => own !== null && isWrittenPlain(field(own, 'value'));
   return {
     values: entries.flatMap(({ entry }) => entry.found.map((found) => found.node)),
     isOpen: entries.some((item) => item.entry.isOpen || isLost(item)),
@@ -109,7 +123,8 @@ function countModes(counts: Exclude<OptionValues, 'unknown'>): Set<KeyMode> {
 function modesOf(options: AstNode | undefined, file: CodeFile, index: CodeIndex): KeyMode[] {
   if (!options) return ['plain'];
   const counts = optionValues(options, COUNT, file, index);
-  if (counts === 'unknown') return ['plain', 'counted'];
+  // Options that cannot be followed prove neither way of asking: the plain key or its plural forms will do (R10.0).
+  if (counts === 'unknown') return ['either'];
   const modes = countModes(counts);
   const ordinals = optionValues(options, ORDINAL, file, index);
   const isOrdinal = ordinals !== 'unknown' && ordinals.values.some((ordinal) => field(ordinal, 'value') === true);

@@ -6,14 +6,16 @@ import type { LanguageKeys } from './locale-keys';
 const PLURAL_SUFFIX = /_(?:ordinal_)?(?:zero|one|two|few|many|other)$/;
 // Languages that do not inflect a noun after a number ("1 kayıt", "2 kayıt"): there the plain key reads right for every count.
 const UNINFLECTED = new Set(['tr', 'az', 'hu', 'kk', 'ky', 'uz', 'tk']);
-const SUFFIXES: Record<Exclude<KeyMode, 'plain'>, string> = { counted: '_', ordinal: '_ordinal_' };
+// The ways of asking that need plural forms; options that cannot be followed demand none.
+type PluralMode = Exclude<KeyMode, 'plain' | 'either'>;
+const SUFFIXES: Record<PluralMode, string> = { counted: '_', ordinal: '_ordinal_' };
 
 export function baseKey(key: string): string {
   return key.replace(PLURAL_SUFFIX, '');
 }
 
 // The forms a language needs, from the platform's own plural rules.
-function pluralCategories(language: string, mode: Exclude<KeyMode, 'plain'>): string[] {
+function pluralCategories(language: string, mode: PluralMode): string[] {
   return new Intl.PluralRules(language, { type: mode === 'ordinal' ? 'ordinal' : 'cardinal' }).resolvedOptions().pluralCategories;
 }
 
@@ -28,7 +30,7 @@ export function parityFindings(languages: Map<string, LanguageKeys>): Finding[] 
 }
 
 // The forms of a key a language lacks: none when it has them all, or when it does not inflect and keeps the plain key with no partial set beside it.
-function absentForms(key: string, keys: Map<string, unknown>, language: string, mode: Exclude<KeyMode, 'plain'>): string[] {
+function absentForms(key: string, keys: Map<string, unknown>, language: string, mode: PluralMode): string[] {
   const categories = pluralCategories(language, mode);
   const suffix = SUFFIXES[mode];
   const absent = categories.filter((category) => !keys.has(`${key}${suffix}${category}`));
@@ -40,7 +42,7 @@ function absentForms(key: string, keys: Map<string, unknown>, language: string, 
 
 // A key called with a count needs every form its language has; a language without the key at all is a parity finding instead. The finding stands at the call.
 export function countedFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages): Finding[] {
-  const modes: Exclude<KeyMode, 'plain'>[] = ['counted', 'ordinal'];
+  const modes: PluralMode[] = ['counted', 'ordinal'];
   return modes.flatMap((mode) =>
     [...usages.byMode[mode]].flatMap(([key, site]) =>
       [...languages].flatMap(([language, { keys }]) => {
