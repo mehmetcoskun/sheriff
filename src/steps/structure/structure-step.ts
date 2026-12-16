@@ -5,6 +5,7 @@ import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
 import { componentFindings } from './components';
+import { emptyTestFindings } from './empty-tests';
 import { hookFindings } from './hooks';
 import { importFindings } from './imports';
 import { magicNumberFindings } from './magic-numbers';
@@ -27,12 +28,13 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
     ...paramFindings(source),
     ...magicNumberFindings(source),
     ...singleLetterFindings(source, facts.translators),
+    ...emptyTestFindings(source),
   ];
 }
 
 export const structureStep: Step = {
   key: 'structure',
-  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı ve ad düzeni',
+  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni ve boş test',
   run: async (app) => {
     const [files, ignored] = await Promise.all([sourceFiles(app), userIgnoredFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
