@@ -1,15 +1,15 @@
 import { Visitor, type CallExpression, type Expression, type ForStatementInit, type ForStatementLeft, type ParamPattern } from 'oxc-parser';
 import { patternBindings, type Binding } from '#src/source/bindings';
+import { TRANSLATE_FUNCTION } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
+import type { TranslatorTypes } from './translator-types';
 
 const SINGLE_LETTER = /^\p{L}$/u;
 const UNUSED = '_';
-const TRANSLATE = 't';
 const COUNTERS = new Set(['i', 'j']);
 const TRANSLATION_HOOKS = new Set(['useT', 'useTranslation', 'getFixedT']);
 const TRANSLATION_OBJECTS = new Set(['i18n', 'i18next']);
-const TRANSLATION_TYPE = 'TFunction';
 const ITERATORS = new Set(['map', 'forEach', 'filter', 'reduce', 'some', 'every', 'flatMap', 'find', 'findIndex']);
 const REDUCE = 'reduce';
 const ARRAY = 'Array';
@@ -26,13 +26,11 @@ function isTranslation(init: Expression | null): boolean {
   if (!init) return false;
   if (init.type === 'CallExpression') return TRANSLATION_HOOKS.has(calleeName(init.callee));
   if (init.type !== 'MemberExpression' || init.object.type !== 'Identifier' || init.property.type !== 'Identifier') return false;
-  return TRANSLATION_OBJECTS.has(init.object.name) && init.property.name === TRANSLATE;
+  return TRANSLATION_OBJECTS.has(init.object.name) && init.property.name === TRANSLATE_FUNCTION;
 }
 
-function isTranslationParam(param: ParamPattern): boolean {
-  if (param.type !== 'Identifier' || param.name !== TRANSLATE) return false;
-  const annotation = param.typeAnnotation?.typeAnnotation;
-  return annotation?.type === 'TSTypeReference' && annotation.typeName.type === 'Identifier' && annotation.typeName.name === TRANSLATION_TYPE;
+function isTranslationParam(param: ParamPattern, source: ParsedSource, translators: TranslatorTypes): boolean {
+  return param.type === 'Identifier' && param.name === TRANSLATE_FUNCTION && translators(source, param.typeAnnotation?.typeAnnotation);
 }
 
 function isArrayFrom(callee: Expression): boolean {
@@ -50,13 +48,13 @@ function iterationIndex(call: CallExpression): ParamPattern | undefined {
 
 type Scan = { bindings: Binding[]; allowed: Set<number>; underscoreUses: number };
 
-function collect(source: ParsedSource): Scan {
+function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
   const scan: Scan = { bindings: [], allowed: new Set(), underscoreUses: 0 };
   const allow = (bindings: Binding[], names: (name: string) => boolean): void =>
     bindings.filter((binding) => names(binding.name)).forEach((binding) => scan.allowed.add(binding.start));
   const params = (list: ParamPattern[]): void => {
     scan.bindings.push(...list.flatMap(patternBindings));
-    allow(list.filter(isTranslationParam).flatMap(patternBindings), (name) => name === TRANSLATE);
+    allow(list.filter((param) => isTranslationParam(param, source, translators)).flatMap(patternBindings), (name) => name === TRANSLATE_FUNCTION);
   };
   const forHead = (head: ForStatementInit | ForStatementLeft | null): void => {
     if (head?.type === 'VariableDeclaration')
@@ -72,7 +70,8 @@ function collect(source: ParsedSource): Scan {
     VariableDeclarator(node) {
       const bindings = patternBindings(node.id);
       scan.bindings.push(...bindings);
-      if (isTranslation(node.init)) allow(bindings, (name) => name === TRANSLATE);
+      const isTyped = node.id.type === 'Identifier' && translators(source, node.id.typeAnnotation?.typeAnnotation);
+      if (isTranslation(node.init) || isTyped) allow(bindings, (name) => name === TRANSLATE_FUNCTION);
     },
     ForStatement: (node) => forHead(node.init),
     ForInStatement: (node) => forHead(node.left),
@@ -97,8 +96,8 @@ function collect(source: ParsedSource): Scan {
 }
 
 // A name is how code explains itself; one letter explains nothing outside a loop counter, i18n's t and an unused _.
-export function singleLetterFindings(source: ParsedSource): Finding[] {
-  const scan = collect(source);
+export function singleLetterFindings(source: ParsedSource, translators: TranslatorTypes): Finding[] {
+  const scan = collect(source, translators);
   const underscoreBindings = scan.bindings.filter((binding) => binding.name === UNUSED).length;
   const isUnderscoreUsed = scan.underscoreUses > underscoreBindings;
   return scan.bindings

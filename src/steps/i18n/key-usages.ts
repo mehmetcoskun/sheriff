@@ -1,9 +1,9 @@
 import { Visitor, type Argument, type Expression, type TemplateLiteral } from 'oxc-parser';
+import { TRANSLATE_FUNCTION } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 
 export type KeyUsages = { used: Set<string>; dynamic: Set<string>; literals: Set<string> };
 
-const TRANSLATE = 't';
 const KEY_ATTRIBUTE = 'i18nKey';
 const NAMESPACE_END = '.';
 
@@ -40,7 +40,7 @@ function recordTemplate(node: TemplateLiteral, usages: KeyUsages): void {
 export function collectKeyUsages(source: ParsedSource, usages: KeyUsages): void {
   new Visitor({
     CallExpression(node) {
-      if (calleeName(node.callee) === TRANSLATE) recordKeyArgument(node.arguments[0], usages);
+      if (calleeName(node.callee) === TRANSLATE_FUNCTION) recordKeyArgument(node.arguments[0], usages);
     },
     Literal(node) {
       if (typeof node.value === 'string') usages.literals.add(node.value);

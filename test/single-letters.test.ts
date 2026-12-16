@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { singleLetterFindings } from '#src/steps/structure/single-letters';
+import { translatorTypes } from '#src/steps/structure/translator-types';
 import { parse } from './fixture';
 
-const namesOf = (lines: string[], path = 'src/a.tsx'): string[] =>
-  singleLetterFindings(parse(path, lines)).map((finding) => finding.text.split(';')[0]?.slice('tek harfli ad: '.length) ?? '');
+const letterOf = (text: string): string => text.split(';')[0]?.slice('tek harfli ad: '.length) ?? '';
+
+const namesOf = (lines: string[], path = 'src/a.tsx'): string[] => {
+  const source = parse(path, lines);
+  return singleLetterFindings(source, translatorTypes([source])).map((finding) => letterOf(finding.text));
+};
 
 describe('singleLetterFindings', () => {
   it('fails single-letter variables, parameters, catch bindings, imports and type parameters', () => {
@@ -65,5 +70,25 @@ describe('singleLetterFindings', () => {
 
   it('leaves property names alone', () => {
     expect(namesOf(['export const point = { x: 1, y: 2 };', 'export type Point = { x: number };'])).toEqual([]);
+  });
+
+  it('allows t typed as a translator: a key-to-text function type or an alias of one, also imported from another file', () => {
+    const lines = [
+      'type Translate = (key: string, fallback?: string) => string;',
+      'export const label = (t: Translate) => t;',
+      'export const inline = (t: (key: string) => string) => t;',
+      'export const local: Translate = (key) => key;',
+      'export function wrong(t: (count: number) => string) { return t; }',
+      'export function other(t: (key: string) => number) { return t; }',
+    ];
+    expect(namesOf(lines)).toEqual(['t', 't']);
+    const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
+    const user = parse('src/features/audit.ts', [
+      "import type { Translate } from '../i18n/translate';",
+      'export const text = (t: Translate) => t;',
+      'const t: Translate = (key) => key;',
+    ]);
+    expect(singleLetterFindings(user, translatorTypes([shared, user]))).toEqual([]);
+    expect(singleLetterFindings(user, translatorTypes([user])).map((finding) => letterOf(finding.text))).toEqual(['t', 't']);
   });
 });

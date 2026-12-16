@@ -10,8 +10,9 @@ import { namingFindings } from './naming';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
 import { singleLetterFindings } from './single-letters';
+import { translatorTypes, type TranslatorTypes } from './translator-types';
 
-function sourceFindings(app: App, source: ParsedSource): Finding[] {
+function sourceFindings(app: App, source: ParsedSource, translators: TranslatorTypes): Finding[] {
   return [
     ...(app.hasReact ? componentFindings(source) : []),
     ...hookFindings(source),
@@ -20,7 +21,7 @@ function sourceFindings(app: App, source: ParsedSource): Finding[] {
     ...commentFindings(source),
     ...paramFindings(source),
     ...magicNumberFindings(source),
-    ...singleLetterFindings(source),
+    ...singleLetterFindings(source, translators),
   ];
 }
 
@@ -30,7 +31,9 @@ export const structureStep: Step = {
   run: async (app) => {
     if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
     const files = await sourceFiles(app);
-    const perFile = await Promise.all(files.map(async (path) => [...namingFindings(path), ...sourceFindings(app, await parseSource(app.dir, path))]));
-    return perFile.flat();
+    const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
+    // A translator type may be declared in one file and used in another, so the whole app is read first.
+    const translators = translatorTypes(sources);
+    return sources.flatMap((source) => [...namingFindings(source.path), ...sourceFindings(app, source, translators)]);
   },
 };
