@@ -3,7 +3,7 @@ import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 
 // A translation module read without running it: its messages, a file holding no messages of its own, or a reason it cannot be read.
-export type ScriptMessages = { messages: JsonValue } | { isGathering: true } | { problem: string };
+export type ScriptMessages = { messages: JsonValue; lines: Map<string, number> } | { isGathering: true } | { problem: string };
 // The name of the translation file an import request loads (`./cart.json` → `cart`), or null when it is not one of the inventory's translation files.
 export type TranslationImport = (request: string) => string | null;
 
@@ -12,13 +12,22 @@ class Imported {
   constructor(readonly request: string) {}
 }
 type Value = JsonValue | Imported;
-type Scope = { constants: Map<string, AstNode>; imports: Map<string, string>; translationFile: TranslationImport };
+type Scope = {
+  constants: Map<string, AstNode>;
+  imports: Map<string, string>;
+  translationFile: TranslationImport;
+  lines: Lines;
+  lineOf: (offset: number) => number;
+};
 
 const TRANSPARENT = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression']);
 const TYPE_ONLY = new Set(['TSTypeAliasDeclaration', 'TSInterfaceDeclaration', 'ImportDeclaration']);
 const DEFAULT_EXPORT = 'default';
 
 class Unreadable extends Error {}
+
+// The line each message object's keys are written on, so an unused key can be shown where it stands; spreads carry their lines along.
+type Lines = WeakMap<object, Map<string, number>>;
 
 function unwrapped(node: AstNode): AstNode {
   const inner = field(node, 'expression');
@@ -34,7 +43,7 @@ function scopeOf(source: ParsedSource, translationFile: TranslationImport): Scop
       if (declarator.id.type === 'Identifier' && declarator.init) constants.set(declarator.id.name, declarator.init);
   }
   const imports = new Map(source.module.staticImports.flatMap((entry) => entry.entries.map((part) => [part.localName.value, entry.moduleRequest.value])));
-  return { constants, imports, translationFile };
+  return { constants, imports, translationFile, lines: new WeakMap(), lineOf: source.lineOf };
 }
 
 function propertyKey(property: AstNode): string {
@@ -55,19 +64,25 @@ function gathered(key: string, value: Imported, scope: Scope): void {
 function objectValue(node: AstNode, scope: Scope, seen: Set<string>): JsonValue {
   const properties = field(node, 'properties');
   const messages: Record<string, JsonValue> = {};
+  const lines = new Map<string, number>();
+  scope.lines.set(messages, lines);
   for (const property of Array.isArray(properties) ? properties.filter(isNode) : []) {
     if (property.type === 'SpreadElement') {
       const spread = evaluate(field(property, 'argument'), scope, seen);
       if (spread instanceof Imported) throw new Unreadable(`yayılan değer başka modülden geliyor (${spread.request})`);
       if (typeof spread !== 'object' || spread === null || Array.isArray(spread)) throw new Unreadable('yayılan değer bir nesne değil');
       Object.assign(messages, spread);
+      for (const [key, line] of scope.lines.get(spread) ?? []) lines.set(key, line);
       continue;
     }
     const key = propertyKey(property);
     const value = evaluate(field(property, 'value'), scope, seen);
     // A gathered file is read on its own, under its own name.
     if (value instanceof Imported) gathered(key, value, scope);
-    else messages[key] = value;
+    else {
+      messages[key] = value;
+      lines.set(key, scope.lineOf(property.start));
+    }
   }
   return messages;
 }
@@ -90,6 +105,18 @@ function evaluate(value: unknown, scope: Scope, seen: Set<string>): Value {
   if (node.type === 'ObjectExpression') return objectValue(node, scope, seen);
   if (node.type === 'Identifier') return constantValue(nameOf(node) ?? '', scope, seen);
   throw new Unreadable(`${node.type} statik bir metin değil`);
+}
+
+// Every leaf key's line, by its dotted path.
+function keyLines(value: JsonValue, lines: Lines, prefix = '', found = new Map<string, number>()): Map<string, number> {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return found;
+  for (const [key, child] of Object.entries(value)) {
+    const path = prefix ? `${prefix}.${key}` : key;
+    const line = lines.get(value)?.get(key);
+    if (typeof child === 'object' && child !== null && !Array.isArray(child)) keyLines(child, lines, path, found);
+    else if (line !== undefined) found.set(path, line);
+  }
+  return found;
 }
 
 function templateText(node: AstNode): string {
@@ -138,7 +165,7 @@ export function scriptMessages(path: string, text: string, translationFile: Tran
   try {
     const value = evaluate(exported, scope, new Set());
     if (value instanceof Imported) throw new Unreadable(`default export başka modülden geliyor (${value.request})`);
-    return { messages: value };
+    return { messages: value, lines: keyLines(value, scope.lines) };
   } catch (error) {
     if (error instanceof Unreadable) return { problem: error.message };
     throw error;

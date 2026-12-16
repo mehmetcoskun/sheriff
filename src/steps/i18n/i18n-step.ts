@@ -5,7 +5,7 @@ import { moduleResolver } from '#src/steps/structure/module-resolver';
 import type { App, Finding, Step } from '#src/types';
 import { codeIndex } from './code-index';
 import { collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
-import { localeKeys } from './locale-keys';
+import { localeKeys, type KeySite } from './locale-keys';
 import { baseKey, countedFindings, parityFindings } from './plurals';
 
 // The whole app is read first, since a key may sit in a constant another file exports.
@@ -17,7 +17,7 @@ async function appUsages(app: App): Promise<KeyUsages> {
   return usages;
 }
 
-function keyFindings(keys: Set<string>, usages: KeyUsages): Finding[] {
+function keyFindings(keys: Set<string>, usages: KeyUsages, sites: Map<string, KeySite>): Finding[] {
   const baseKeys = new Set([...keys].map(baseKey));
   // The full key first: `t('reason_other')` names a key of its own before it is read as a plural form.
   const isPresent = (key: string): boolean => keys.has(key) || baseKeys.has(key);
@@ -28,7 +28,7 @@ function keyFindings(keys: Set<string>, usages: KeyUsages): Finding[] {
     const base = baseKey(key);
     return usages.used.has(key) || usages.used.has(base) || [...usages.dynamic.keys()].some((prefix) => base.startsWith(prefix));
   };
-  const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', text: `kullanılmayan çeviri: ${key}` }));
+  const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', ...sites.get(key), text: `kullanılmayan çeviri: ${key}` }));
   // A key whose source could not be followed is shown at its call, so a check that could not be made is never a silent pass.
   const open = usages.open.map((site) => ({ file: site.file, line: site.line, text: 'çeviri anahtarı statik izlenemiyor' }));
   return [...missing, ...unused, ...open];
@@ -45,7 +45,8 @@ export const i18nStep: Step = {
     for (const folder of folders) for (const [language, keys] of folder.byLanguage) byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...keys]);
     const keys = new Set([...byLanguage.values()].flat());
     const problems = folders.flatMap((folder) => folder.problems);
+    const sites = new Map(folders.flatMap((folder) => [...folder.sites]));
     const usages = await appUsages(app);
-    return [...problems, ...keyFindings(keys, usages), ...parityFindings(byLanguage), ...countedFindings(byLanguage, usages.counted)];
+    return [...problems, ...keyFindings(keys, usages, sites), ...parityFindings(byLanguage), ...countedFindings(byLanguage, usages.counted)];
   },
 };

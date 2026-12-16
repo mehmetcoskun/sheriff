@@ -32,7 +32,7 @@ describe('i18nStep', () => {
     });
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
       { file: 'src/cart.ts', line: 1, text: 'çeviri dosyasında yok: cart.missing' },
-      { file: '', text: 'kullanılmayan çeviri: cart.stale' },
+      { file: 'src/locales/tr/cart.json', line: 1, text: 'kullanılmayan çeviri: cart.stale' },
     ]);
   });
 
@@ -50,7 +50,9 @@ describe('i18nStep', () => {
       'src/locales/en.json': JSON.stringify({ pay: 'Pay' }),
       'src/pay.ts': "// t('pay')\nexport const a = 1;",
     });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: pay' }]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
+      { file: 'src/locales/en.json', line: 1, text: 'kullanılmayan çeviri: pay' },
+    ]);
   });
 });
 
@@ -96,14 +98,16 @@ describe('i18nStep key usages (2.15)', () => {
       menu: { open: 'Aç', label: { open: 'Açık', closed: 'Kapalı' }, items: { first: 'İlk' }, new: 'Yeni', old: 'Eski', key: 'Anahtar' },
     };
     const dir = await makeProject({ 'src/locales/tr.json': JSON.stringify(messages), 'src/menu.tsx': source });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: menu.open' }]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
+      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: menu.open' },
+    ]);
   });
 
   it('stops at constants that refer to each other', async () => {
     const source = ['const first = second;', 'const second = first;', 'export const text = t(first);'].join('\n');
     const dir = await makeProject({ 'src/locales/tr.json': JSON.stringify({ a: 'A' }), 'src/a.ts': source });
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
-      { file: '', text: 'kullanılmayan çeviri: a' },
+      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: a' },
       { file: 'src/a.ts', line: 3, text: 'çeviri anahtarı statik izlenemiyor' },
     ]);
   });
@@ -130,7 +134,7 @@ describe('i18nStep key usages (2.15)', () => {
     });
     expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
       { file: 'src/link.tsx', line: 1, text: 'çeviri dosyasında yok: nav.ghost' },
-      { file: '', text: 'kullanılmayan çeviri: label.other' },
+      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: label.other' },
       { file: 'src/other.ts', line: 2, text: 'çeviri anahtarı statik izlenemiyor' },
     ]);
   });

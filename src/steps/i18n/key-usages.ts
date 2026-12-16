@@ -14,7 +14,8 @@ const KEY_ATTRIBUTE = 'i18nKey';
 const COUNT = 'count';
 const KEY_PREFIX = 'keyPrefix';
 const HOOK = 'useTranslation';
-const OPTIONS_ARGUMENT = 1;
+// i18next's own separator between a namespace and its key: `t('cart:title')`.
+const NAMESPACE_SEPARATOR = ':';
 
 export function emptyUsages(): KeyUsages {
   return { used: new Map(), dynamic: new Map(), counted: new Set(), open: [] };
@@ -60,17 +61,24 @@ function hasCount(options: AstNode | undefined): boolean {
   return object?.type === 'ObjectExpression' && children(object, 'properties').some((entry) => nameOf(field(entry, 'key')) === COUNT);
 }
 
-// `const { t } = useTranslation('ns', { keyPrefix: 'cart' })` makes `t('title')` read `cart.title`.
+function literalText(node: AstNode | undefined): string | null {
+  const inner = node ? unwrapped(node) : null;
+  const first = inner?.type === 'ArrayExpression' ? children(inner, 'elements')[0] : inner;
+  const value = first ? field(first, 'value') : null;
+  return typeof value === 'string' ? value : null;
+}
+
+// `const { t } = useTranslation('cart', { keyPrefix: 'list' })` makes `t('title')` read `cart.list.title`, a namespace being a file of screens.
 function keyPrefix(call: AstNode, file: CodeFile, index: CodeIndex): string {
   const callee = field(call, 'callee');
   const declaration = isNode(callee) && callee.type === 'Identifier' ? declarationOf({ node: callee, file }, index) : null;
   const init = declaration?.node.type === 'VariableDeclarator' ? field(declaration.node, 'init') : null;
   if (!isNode(init) || init.type !== 'CallExpression' || calleeName(init) !== HOOK) return '';
-  const options = children(init, 'arguments')[OPTIONS_ARGUMENT];
+  const [namespace, options] = children(init, 'arguments');
   const entry = options ? children(unwrapped(options), 'properties').find((property) => nameOf(field(property, 'key')) === KEY_PREFIX) : undefined;
   const value = entry ? field(entry, 'value') : null;
-  const prefix = isNode(value) ? field(value, 'value') : null;
-  return typeof prefix === 'string' ? `${prefix}.` : '';
+  const parts = [literalText(namespace), literalText(isNode(value) ? value : undefined)];
+  return parts.flatMap((part) => (part ? [`${part}.`] : [])).join('');
 }
 
 function record(keys: Keys, site: Site, usages: KeyUsages, isCounted: boolean): void {
@@ -81,8 +89,12 @@ function record(keys: Keys, site: Site, usages: KeyUsages, isCounted: boolean): 
   if (keys.exact.length === 0 && keys.prefixes.length === 0) usages.open.push(site);
 }
 
+function prefixed(key: string, prefix: string): string {
+  return key.includes(NAMESPACE_SEPARATOR) ? key.replace(NAMESPACE_SEPARATOR, '.') : `${prefix}${key}`;
+}
+
 function withPrefix(keys: Keys, prefix: string): Keys {
-  return prefix ? { exact: keys.exact.map((key) => `${prefix}${key}`), prefixes: keys.prefixes.map((key) => `${prefix}${key}`), isOpen: keys.isOpen } : keys;
+  return { exact: keys.exact.map((key) => prefixed(key, prefix)), prefixes: keys.prefixes.map((key) => prefixed(key, prefix)), isOpen: keys.isOpen };
 }
 
 // Only what reaches t() or an i18nKey counts; a string elsewhere is text, not a key.

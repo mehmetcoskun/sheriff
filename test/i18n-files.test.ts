@@ -33,3 +33,17 @@ describe('i18nStep translation files (review 7)', () => {
     ).toEqual([{ file: 'src/locales/en_US.ts', text: 'çeviri dosyası statik okunamıyor: default export yok' }]);
   });
 });
+
+describe('i18nStep finding places (R5.3)', () => {
+  it('shows an unused key on its line in the translation file and a missing key where it is used', async () => {
+    const json = JSON.stringify({ cart: { title: 'Sepet', stale: 'Eski' } }, null, 2);
+    const script = ['export default {', "  pay: 'Öde',", "  spare: 'Boş',", '};'].join('\n');
+    const used = ['export const a = [', "  t('cart.title'),", "  t('extra.pay'),", "  t('cart.ghost'),", '];'].join('\n');
+    const dir = { 'src/locales/tr/index.json': json, 'src/locales/tr/extra.ts': script, 'src/a.ts': used };
+    expect(await run(dir)).toEqual([
+      { file: 'src/a.ts', line: 4, text: 'çeviri dosyasında yok: cart.ghost' },
+      { file: 'src/locales/tr/extra.ts', line: 3, text: 'kullanılmayan çeviri: extra.spare' },
+      { file: 'src/locales/tr/index.json', line: 4, text: 'kullanılmayan çeviri: cart.stale' },
+    ]);
+  });
+});

@@ -27,7 +27,7 @@ describe('i18nStep key flow by binding (review 7)', () => {
       'export const b = SECOND.map((item) => item.length);',
     ].join('\n');
     expect(await run({ 'src/locales/tr.json': JSON.stringify({ first: { a: 'A' }, second: { b: 'B' } }), 'src/a.ts': source })).toEqual([
-      { file: '', text: 'kullanılmayan çeviri: second.b' },
+      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: second.b' },
     ]);
   });
 
@@ -74,7 +74,29 @@ describe('i18nStep keys through helpers (review 7)', () => {
     ].join('\n');
     const messages = { nav: { home: 'Ana', deep: 'Alt', spare: 'Boş' } };
     expect(await run({ 'src/locales/tr.json': JSON.stringify(messages), 'src/nav.ts': nav, 'src/group.tsx': group })).toEqual([
-      { file: '', text: 'kullanılmayan çeviri: nav.spare' },
+      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: nav.spare' },
+    ]);
+  });
+});
+
+describe('i18nStep prefixes (review 7)', () => {
+  it('prefixes keys with the namespace and keyPrefix of useTranslation, and reads ns:key', async () => {
+    const source = [
+      "import { useTranslation } from 'react-i18next';",
+      'export function Cart() {',
+      "  const { t } = useTranslation('cart', { keyPrefix: 'list' });",
+      "  return [t('title'), t('pay:submit')];",
+      '}',
+    ].join('\n');
+    const files = { 'src/locales/tr/cart.json': JSON.stringify({ list: { title: 'Liste' } }), 'src/locales/tr/pay.json': JSON.stringify({ submit: 'Öde' }) };
+    expect(await run({ ...files, 'src/cart.tsx': source })).toEqual([]);
+  });
+
+  it('takes a template as a key prefix only when it reaches t()', async () => {
+    const source = 'export const log = (value: string) => `status.${value}`;\nexport const shown = (value: string) => t(`state.${value}`);';
+    const messages = { status: { on: 'Açık' }, state: { on: 'Açık' } };
+    expect(await run({ 'src/locales/tr.json': JSON.stringify(messages), 'src/a.ts': source })).toEqual([
+      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: status.on' },
     ]);
   });
 });

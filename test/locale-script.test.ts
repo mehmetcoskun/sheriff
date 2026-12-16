@@ -14,14 +14,23 @@ describe('scriptMessages', () => {
       'export default tr;',
       'export type Translations = typeof tr;',
     ];
-    expect(read(lines)).toEqual({ messages: { nav: { home: 'Ana sayfa' }, ok: 'Tamam', apiErrors: {}, title: 'Başlık', fixed: 'x' } });
-    expect(read(["export default { a: 'A' } satisfies Record<string, string>;"])).toEqual({ messages: { a: 'A' } });
+    const shared = new Map([
+      ['nav.home', 3],
+      ['ok', 2],
+      ['title', 3],
+      ['fixed', 3],
+    ]);
+    expect(read(lines)).toEqual({ messages: { nav: { home: 'Ana sayfa' }, ok: 'Tamam', apiErrors: {}, title: 'Başlık', fixed: 'x' }, lines: shared });
+    expect(read(["export default { a: 'A' } satisfies Record<string, string>;"])).toEqual({ messages: { a: 'A' }, lines: new Map([['a', 1]]) });
   });
 
   it('takes a file that only gathers imported files, or holds types only, as no key source', () => {
     const gathering = ["import account from './account.json';", "import auth from './auth.json';", 'export default { account, auth };'];
-    expect(read(gathering)).toEqual({ messages: {} });
-    expect(read([...gathering.slice(0, 2), "export default { account, auth, own: 'Kendi' };"])).toEqual({ messages: { own: 'Kendi' } });
+    expect(read(gathering)).toEqual({ messages: {}, lines: new Map() });
+    expect(read([...gathering.slice(0, 2), 'export default { account, auth,', "  own: 'Kendi' };"])).toEqual({
+      messages: { own: 'Kendi' },
+      lines: new Map([['own', 4]]),
+    });
     expect(read(["export type Keys = 'a' | 'b';", "export { default } from './account.json';"])).toEqual({ isGathering: true });
   });
 

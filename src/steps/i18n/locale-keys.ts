@@ -3,6 +3,7 @@ import { basename, dirname, join, normalize } from 'node:path';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import type { Finding } from '#src/types';
+import { jsonLines } from './json-lines';
 import { scriptMessages, type TranslationImport } from './locale-script';
 
 const JSON_FILE = /\.json$/;
@@ -14,7 +15,9 @@ const RELATIVE = /^\.\.?\//;
 const INDEX = 'index';
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
 
-export type LocaleKeys = { byLanguage: Map<string, string[]>; problems: Finding[] };
+// Where a key is written: the first translation file holding it and its line there.
+export type KeySite = { file: string; line: number };
+export type LocaleKeys = { byLanguage: Map<string, string[]>; sites: Map<string, KeySite>; problems: Finding[] };
 
 function flatten(messages: JsonValue, prefix: string): string[] {
   if (!isRecord(messages)) return prefix ? [prefix] : [];
@@ -48,7 +51,7 @@ function translationImports(file: string, files: string[]): TranslationImport {
   };
 }
 
-type FileResult = { messages: JsonValue } | { problem: Finding } | null;
+type FileResult = { messages: JsonValue; lines: Map<string, number> } | { problem: Finding } | null;
 
 // JSON as it is; a script through its statically read default export, or nothing when it only gathers other files.
 async function fileMessages(at: { folder: string; localesDir: string }, file: string, files: string[]): Promise<FileResult> {
@@ -56,7 +59,9 @@ async function fileMessages(at: { folder: string; localesDir: string }, file: st
   const text = await readFile(join(at.folder, file), 'utf8');
   if (JSON_FILE.test(file)) {
     const parsed = parseJsoncChecked(text);
-    return parsed.error === null ? { messages: parsed.value } : { problem: { file: shown, text: `çeviri dosyası ayrıştırılamıyor: ${parsed.error}` } };
+    return parsed.error === null
+      ? { messages: parsed.value, lines: jsonLines(text) }
+      : { problem: { file: shown, text: `çeviri dosyası ayrıştırılamıyor: ${parsed.error}` } };
   }
   const result = scriptMessages(file, text, translationImports(file, files));
   if ('messages' in result) return result;
@@ -72,6 +77,7 @@ export async function localeKeys(appDir: string, localesDir: string, inventory: 
     .map((path) => path.slice(prefix.length))
     .filter(isTranslationFile);
   const byLanguage = new Map<string, string[]>();
+  const sites = new Map<string, KeySite>();
   const problems: Finding[] = [];
   for (const file of files) {
     const result = await fileMessages({ folder, localesDir }, file, files);
@@ -85,6 +91,10 @@ export async function localeKeys(appDir: string, localesDir: string, inventory: 
     const language = isPerScreen ? first : basename(first);
     const screen = rest.filter((part, position) => !(part === INDEX && position === rest.length - 1)).join('.');
     byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...flatten(result.messages, screen)]);
+    for (const [key, line] of result.lines) {
+      const full = screen ? `${screen}.${key}` : key;
+      if (!sites.has(full)) sites.set(full, { file: join(localesDir, file), line });
+    }
   }
-  return { byLanguage, problems };
+  return { byLanguage, sites, problems };
 }
