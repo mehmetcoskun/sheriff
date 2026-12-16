@@ -1,7 +1,7 @@
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import { writtenDeclarations } from '#src/steps/structure/written-bindings';
-import { declarationOf, type CodeFile, type CodeIndex } from './code-index';
-import { children, elementsOf, entryOf, unwrapped, valuesOf, type Flow } from './key-sources';
+import type { CodeFile, CodeIndex } from './code-index';
+import { children, elementsOf, entryOf, valuesOf, type Flow } from './key-sources';
 import { isTranslateCall, keyPrefix, transPrefix } from './translate-calls';
 
 // Where a key is used: the file and line of the t() call, so a missing key can be found.
@@ -77,19 +77,12 @@ function winner(object: AstNode, name: string): { own: AstNode | null; isSpreadL
   return { own: null, isSpreadLast: false };
 }
 
-// Options something writes to (`Object.assign(opts, …)`, `opts = …`) are not what their declaration says.
-function isRewritten(options: AstNode, file: CodeFile, index: CodeIndex): boolean {
-  const inner = unwrapped(options);
-  const declaration = inner.type === 'Identifier' ? declarationOf({ node: inner, file }, index) : null;
-  return declaration !== null && writtenDeclarations(index).has(declaration.node);
-}
-
 // What an option may be, followed through constants and spreads, only the winning entry of each object counting: `{ count: undefined, ...{ count: 2 } }` is 2; `unknown` when the options or a spread that may set it cannot be followed.
 function optionValues(options: AstNode, name: string, file: CodeFile, index: CodeIndex): OptionValues {
   // Options are mostly literals or a near constant; a search that wanders through a reducer's every path stops and leaves the count possible.
-  const flow: Flow = { index, seen: new Set(), budget: { left: OPTION_BUDGET } };
+  const flow: Flow = { index, seen: new Set(), budget: { left: OPTION_BUDGET }, written: writtenDeclarations(index) };
   const holders = valuesOf({ node: options, file }, flow);
-  if (isRewritten(options, file, index) || holders.isOpen || holders.found.some((holder) => holder.node.type !== 'ObjectExpression')) return 'unknown';
+  if (holders.isOpen || holders.found.some((holder) => holder.node.type !== 'ObjectExpression')) return 'unknown';
   const entries = holders.found.map((holder) => ({ entry: entryOf(holder, name, flow), ...winner(holder.node, name) }));
   if (entries.some(({ entry, isSpreadLast }) => isSpreadLast && entry.isOpen)) return 'unknown';
   // An option written out whose value leads nowhere is still there: `count: run.length` cannot be followed, yet it is a count.

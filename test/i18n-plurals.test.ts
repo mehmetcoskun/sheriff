@@ -182,3 +182,21 @@ describe('i18nStep options it cannot prove (R10.0, review 13)', () => {
     expect(await run({ ...ENGLISH, 'src/page.ts': later })).toEqual([]);
   });
 });
+
+describe('i18nStep options changed through a spread or a name between (review 14)', () => {
+  const ENGLISH = { 'src/locales/en.json': JSON.stringify({ items_one: 'item', items_other: 'items' }) };
+
+  it('takes options changed in place as unknown wherever the lookup meets them', async () => {
+    const spread = "const opts = {};\nObject.assign(opts, { count: 2 });\nexport const label = () => t('items', { ...opts });";
+    expect(await run({ ...ENGLISH, 'src/page.ts': spread })).toEqual([]);
+    const member = "const opts: { count?: number } = {};\nopts.count = 2;\nexport const label = () => t('items', { ...opts });";
+    expect(await run({ ...ENGLISH, 'src/page.ts': member })).toEqual([]);
+    const between = "const opts: { count?: number } = {};\nopts.count = 2;\nconst passed = opts;\nexport const label = () => t('items', passed);";
+    expect(await run({ ...ENGLISH, 'src/page.ts': between })).toEqual([]);
+  });
+
+  it('still reads options nothing changes', async () => {
+    const plain = "const opts = {};\nexport const label = () => t('items', { ...opts });";
+    expect(await run({ ...ENGLISH, 'src/page.ts': plain })).toEqual([{ file: 'src/page.ts', line: 2, text: 'çeviri dosyasında yok: items' }]);
+  });
+});

@@ -4,8 +4,8 @@ import { callersOf, declarationOf, isDeclaration, type CodeIndex, type Located }
 
 // The values an expression can take, each where it is written; `isOpen` when some path could not be followed to its source.
 export type Values = { found: Located[]; isOpen: boolean };
-// What a walk carries: the app's code, the nodes already on the path so a cycle ends, and an optional bound on values visited, past which the answer is open.
-export type Flow = { index: CodeIndex; seen: Set<AstNode>; budget?: { left: number } };
+// What a walk carries: the app's code, the nodes on the path so a cycle ends, an optional bound on values visited, and optionally the written declarations, any of which on the way leaves the value open.
+export type Flow = { index: CodeIndex; seen: Set<AstNode>; budget?: { left: number }; written?: Set<AstNode> };
 
 const TRANSPARENT: Record<string, string> = {
   ParenthesizedExpression: 'expression',
@@ -40,7 +40,7 @@ function joined(all: Values[]): Values {
   return { found: all.flatMap((values) => values.found), isOpen: all.some((values) => values.isOpen) };
 }
 
-const step = (flow: Flow, node: AstNode): Flow => ({ index: flow.index, seen: new Set([...flow.seen, node]), budget: flow.budget });
+const step = (flow: Flow, node: AstNode): Flow => ({ ...flow, seen: new Set([...flow.seen, node]) });
 
 function entryValues(entries: AstNode[]): AstNode[] {
   return entries.flatMap((entry) => [entry.type === 'SpreadElement' ? entry : field(entry, 'value')].filter(isNode));
@@ -241,6 +241,7 @@ export function valuesOf(at: Located, flow: Flow): Values {
   if (branches) return joined(branches.flatMap((key) => [field(node, key)].filter(isNode)).map((part) => valuesOf({ node: part, file: at.file }, next)));
   if (node.type === 'Identifier') {
     const declaration = declarationOf({ node, file: at.file }, flow.index);
+    if (declaration && flow.written?.has(declaration.node)) return OPEN;
     if (declaration) return declaredValues(declaration, nameOf(node) ?? '', next);
     // The global `undefined` is a value of its own, not one that cannot be followed.
     return nameOf(node) === UNDEFINED ? { found: [{ node, file: at.file }], isOpen: false } : OPEN;
