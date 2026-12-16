@@ -13,7 +13,7 @@ describe('sheriff CLI', () => {
     expect(code).toBe(1);
     expect(report.projects).toEqual(['web', 'repo']);
     expect(report.steps.structure).toBe(
-      'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration ve tekrar eden sorgu',
+      'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve yerel derleme klasörü',
     );
     expect(report.results.web.structure).toMatchObject({ status: 'fail', count: 1, items: [{ file: 'src/BadName.ts' }] });
     expect(report.results.web.i18n.status).toBe('na');

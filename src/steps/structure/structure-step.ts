@@ -14,6 +14,7 @@ import { magicNumberFindings } from './magic-numbers';
 import { migrationAppFindings, migrationSourceFindings } from './migrations';
 import { moduleResolver, type ModuleResolver } from './module-resolver';
 import { isRouteFile, namingFindings } from './naming';
+import { nativeFolderFindings } from './native-folders';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
 import { singleLetterFindings } from './single-letters';
@@ -40,7 +41,8 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
 
 export const structureStep: Step = {
   key: 'structure',
-  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration ve tekrar eden sorgu',
+  title:
+    'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve yerel derleme klasörü',
   run: async (app) => {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
@@ -54,6 +56,7 @@ export const structureStep: Step = {
       findings: [
         ...sources.flatMap((source) => sourceFindings(app, source, facts)),
         ...migrationAppFindings(app, inventory),
+        ...nativeFolderFindings(app, inventory),
         ...duplicateQueryFindings(app, sources, facts.resolve),
       ],
       notes,
