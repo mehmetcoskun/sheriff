@@ -12,6 +12,9 @@ import { inChunks, tail, unique } from './tool-output';
 
 const LINTED_FILE = /\.[cm]?[jt]sx?$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
+// TypeScript 7 dropped `baseUrl`, and `paths` written against it are refused with it; both go away the same way.
+const BASE_URL_HELP = /baseUrl|Non-relative paths/;
+const BASE_URL_FIX = "baseUrl TS 7'de kaldırıldı; paths girdilerini ./ ile yaz ve baseUrl'i kaldır";
 const FILENAME_RULE = '(filename-case)';
 
 function textOf(value: JsonValue | undefined): string {
@@ -29,6 +32,7 @@ function positionOf(diagnostic: Record<string, JsonValue>): { line?: number; col
 function diagnosticText(diagnostic: Record<string, JsonValue>): string {
   const code = textOf(diagnostic['code']);
   const [help = ''] = textOf(diagnostic['help']).split('\n');
+  if (code === TSCONFIG_ERROR && BASE_URL_HELP.test(help)) return `tsconfig okunamıyor, tip bilgili kurallar ölçülemedi: ${BASE_URL_FIX} (${help})`;
   if (code === TSCONFIG_ERROR) return `tip bilgili lint bu tsconfig ayarını okuyamıyor, tip bilgili kurallar ölçülemedi: ${help}`;
   return `${textOf(diagnostic['message'])} [${code}]`;
 }
