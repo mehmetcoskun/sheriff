@@ -2,12 +2,15 @@ export type Finding = { file: string; line?: number; text: string };
 
 type StepStatus = 'pass' | 'fail' | 'na';
 
-export type StepResult = { status: StepStatus; count: number; items: Finding[]; seconds: number; reason?: string };
+export type StepResult = { status: StepStatus; count: number; items: Finding[]; seconds: number; reason?: string; notes?: Finding[] };
 
 // A step that does not apply says why, so a skipped check never reads as a silent pass.
 type NotApplicable = { reason: string };
 
-export type StepOutcome = Finding[] | NotApplicable;
+// Notes are information shown beside the result, such as an app's own rule exceptions; they never turn a step red.
+type WithNotes = { findings: Finding[]; notes: Finding[] };
+
+export type StepOutcome = Finding[] | NotApplicable | WithNotes;
 
 // An import prefix such as `@/` that points at a folder inside the app.
 export type Alias = { prefix: string; target: string };

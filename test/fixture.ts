@@ -49,6 +49,7 @@ export async function linkTools(dir: string): Promise<void> {
 }
 
 export function findingsOf(outcome: StepOutcome): Finding[] {
-  if (!Array.isArray(outcome)) throw new Error(`step did not apply: ${outcome.reason}`);
-  return outcome;
+  if (Array.isArray(outcome)) return outcome;
+  if ('reason' in outcome) throw new Error(`step did not apply: ${outcome.reason}`);
+  return outcome.findings;
 }

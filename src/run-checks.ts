@@ -19,8 +19,10 @@ async function runStep(step: Step, app: App, project: string, context: RunContex
 }
 
 function toResult(outcome: StepOutcome, seconds: number): StepResult {
-  if (!Array.isArray(outcome)) return { status: 'na', count: 0, items: [], seconds, reason: outcome.reason };
-  return { status: outcome.length === 0 ? 'pass' : 'fail', count: outcome.length, items: outcome, seconds };
+  if ('reason' in outcome) return { status: 'na', count: 0, items: [], seconds, reason: outcome.reason };
+  const [findings, notes] = Array.isArray(outcome) ? [outcome, []] : [outcome.findings, outcome.notes];
+  const result: StepResult = { status: findings.length === 0 ? 'pass' : 'fail', count: findings.length, items: findings, seconds };
+  return notes.length > 0 ? { ...result, notes } : result;
 }
 
 async function runSteps(steps: Step[], app: App, project: string, context: RunContext): Promise<Record<string, StepResult>> {
