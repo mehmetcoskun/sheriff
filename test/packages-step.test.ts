@@ -34,7 +34,7 @@ describe('packagesStep', () => {
       JSON.stringify({ name: 'web', dependencies: { a: 'file:../../libs/a' }, devDependencies: { b: '1' } }),
     );
     expect(await packagesStep.run(app, root)).toEqual([
-      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): devDependencies.b' },
+      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): devDependencies.b' },
     ]);
   });
 
@@ -62,7 +62,7 @@ describe('packagesStep', () => {
     expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([]);
     await writeFile(join(dir, 'package.json'), JSON.stringify({ name: 'x', optionalDependencies: { a: 'file:./a/' } }));
     expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([
-      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): optionalDependencies.a' },
+      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): optionalDependencies.a' },
     ]);
   });
 
@@ -74,7 +74,7 @@ describe('packagesStep', () => {
     await runCommand(['bun', 'install'], root);
     await writeFile(join(root, 'apps', 'web', 'package.json'), JSON.stringify({ name: 'web', dependencies: { b: '1' } }));
     expect(await packagesStep.run(makeApp(join(root, 'apps', 'web'), { dependencies: ['b'] }), root)).toEqual([
-      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): dependencies.b' },
+      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): dependencies.b' },
     ]);
   });
 });

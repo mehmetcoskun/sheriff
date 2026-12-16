@@ -29,5 +29,7 @@ export async function lockDifferences(lockFile: string, manifestDir: string, wor
   const changed = DEPENDENCY_GROUPS.flatMap((group) =>
     groupDifferences(group, versions(isRecord(manifest) ? manifest[group] : undefined), versions(entry[group])),
   );
-  return changed.length === 0 ? [] : [{ file: 'package.json', text: `bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): ${changed.join(', ')}` }];
+  return changed.length === 0
+    ? []
+    : [{ file: 'package.json', text: `bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): ${changed.join(', ')}` }];
 }

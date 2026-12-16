@@ -123,7 +123,7 @@ describe('setupStep pre-push and root', () => {
       'package.json: yalnız name/private/type/workspaces, check betiği ve sheriff olabilir; fazladan: version',
       'package.json: kökte check dışında betik olmaz: dev',
       'package.json: kök bağımlılığı yalnız sheriff olabilir: react',
-      'package.json: bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): dependencies.react',
+      'package.json: bun.lock ile uyuşmayan bağımlılık (bun add / bun remove ile değiştirip bun install): dependencies.react',
     ]);
   });
 
