@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { runCommand } from '#src/source/run-command';
@@ -60,6 +60,7 @@ export const unusedStep: Step = {
     const json = stdout.slice(stdout.indexOf('{'), stdout.lastIndexOf('}') + 1);
     if (!json) return [{ file: '', text: output.trim() }];
     const report: KnipReport = JSON.parse(json);
-    return knipFindings(report);
+    // Knip reads the whole app to follow imports; sheriff.json's ignores only hide what it reports.
+    return knipFindings(report).filter((finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)));
   },
 };

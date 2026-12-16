@@ -1,5 +1,6 @@
 import { detectRouter, type Router } from '#src/apps/router';
 import { parseSource, type ParsedSource } from '#src/source/parse-source';
+import { userIgnoredFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
@@ -33,11 +34,14 @@ export const structureStep: Step = {
   key: 'structure',
   title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı ve ad düzeni',
   run: async (app) => {
-    if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
-    const files = await sourceFiles(app);
+    const [files, ignored] = await Promise.all([sourceFiles(app), userIgnoredFiles(app)]);
+    const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
+    // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
+    if (files.length === 0)
+      return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || 'kaynak klasörü yok'})` }], notes };
     const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = { translators: translatorTypes(sources), router: await detectRouter(app) };
-    return sources.flatMap((source) => sourceFindings(app, source, facts));
+    return { findings: sources.flatMap((source) => sourceFindings(app, source, facts)), notes };
   },
 };

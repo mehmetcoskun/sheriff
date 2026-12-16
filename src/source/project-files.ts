@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
+import { GENERATED_IGNORE } from '#src/apps/project-config';
 import type { App } from '#src/types';
 import { NUL } from './known-names';
 import { runCommand } from './run-command';
@@ -8,6 +9,12 @@ const SKIPPED_SEGMENT = 'node_modules';
 
 function isIgnored(app: App, path: string): boolean {
   return path.split('/').includes(SKIPPED_SEGMENT) || app.ignore.some((pattern) => matchesGlob(path, pattern));
+}
+
+// Files sheriff.json's own patterns take out of every step, shown in the report so an ignore never hides work silently.
+export async function userIgnoredFiles(app: App): Promise<string[]> {
+  const files = await gitFiles(app.dir);
+  return files.filter((path) => !GENERATED_IGNORE.some((pattern) => matchesGlob(path, pattern)) && app.ignore.some((pattern) => matchesGlob(path, pattern)));
 }
 
 async function gitFiles(dir: string): Promise<string[]> {

@@ -13,6 +13,7 @@ describe('unusedStep', () => {
       'src/gql/graphql.ts': 'export const generated = 1;',
     });
     expect(await unusedStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/orphan.ts', text: 'hiçbir yerden kullanılmayan dosya' }]);
+    expect(await unusedStep.run(makeApp(dir, { ignore: ['**/orphan.ts'] }), dir)).toEqual([]);
     await rm(`${dir}/src/orphan.ts`);
     expect(await unusedStep.run(makeApp(dir), dir)).toEqual([]);
   });

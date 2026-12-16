@@ -28,6 +28,19 @@ describe('structureStep', () => {
 
   it('leaves component rules out of apps without React', async () => {
     const dir = await makeProject({ 'src/server.tsx': 'export function Server() { return null; }\nexport function Other() { return null; }\n' });
-    expect(await structureStep.run(makeApp(dir, { hasReact: false }), dir)).toEqual([]);
+    expect(findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir))).toEqual([]);
+  });
+
+  it('fails an app whose every source file is ignored and counts the files sheriff.json ignores', async () => {
+    const dir = await makeProject({
+      'src/legacy/old.ts': 'export const old = 1;\n',
+      'src/kept.ts': 'export const kept = 1;\n',
+      'src/gql/made.ts': 'export const made = 1;\n',
+    });
+    const legacy = await structureStep.run(makeApp(dir, { ignore: ['**/gql/**', '**/legacy/**'] }), dir);
+    expect(legacy).toEqual({ findings: [], notes: [{ file: 'sheriff.json', text: 'ignore ile dışlanan dosya: 1' }] });
+    const everything = await structureStep.run(makeApp(dir, { ignore: ['**/gql/**', 'src/**'] }), dir);
+    expect(findingsOf(everything)).toEqual([{ file: '', text: 'denetlenen kaynak dosya yok (src)' }]);
+    expect(findingsOf(await structureStep.run(makeApp(dir, { sourceDirs: [] }), dir))[0]?.text).toBe('denetlenen kaynak dosya yok (kaynak klasörü yok)');
   });
 });
