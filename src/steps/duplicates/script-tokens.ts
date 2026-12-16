@@ -1,7 +1,7 @@
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
-import { graphqlTokens, type GraphqlState } from './graphql-tokens';
+import { graphqlState, graphqlTokens, type GraphqlState } from './graphql-tokens';
 
 // One token of code, where it starts, the local name it stands for when a consistent renaming may change it, and whether it makes its line count.
 export type Token = { offset: number; text: string; local: string | null; isCounted: boolean };
@@ -45,7 +45,7 @@ function isGraphqlTemplate(node: AstNode, parent: AstNode | undefined): boolean 
 }
 
 function templateRanges(template: AstNode): Range[] {
-  const state: GraphqlState = { braces: 0, parens: 0 };
+  const state = graphqlState();
   const quasis = field(template, 'quasis');
   return (Array.isArray(quasis) ? quasis.filter(isNode) : []).map((quasi) => ({ start: quasi.start, end: quasi.end, kind: 'graphql', state }));
 }

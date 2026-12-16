@@ -1,4 +1,4 @@
-import { graphqlTokens } from './graphql-tokens';
+import { graphqlState, graphqlTokens } from './graphql-tokens';
 import { scriptTokens, type Token } from './script-tokens';
 
 // One line of code as tokens: `text` exactly, `shape` with local bindings standing as one placeholder, `locals` the names in their order.
@@ -30,7 +30,7 @@ function byLine(tokens: Token[], lineOf: (offset: number) => number): Map<number
 function graphqlLines(text: string): Map<number, Token[]> {
   const starts = [0, ...[...text.matchAll(/\n/g)].map((match) => match.index + 1)];
   const lineOf = (offset: number): number => starts.findLastIndex((start) => start <= offset) + 1;
-  const tokens = graphqlTokens(text, 0, text.length, { braces: 0, parens: 0 }).map((token) => ({ ...token, local: null, isCounted: token.isSelection }));
+  const tokens = graphqlTokens(text, 0, text.length, graphqlState()).map((token) => ({ ...token, local: null, isCounted: token.isSelection }));
   return byLine(tokens, lineOf);
 }
 

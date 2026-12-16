@@ -290,3 +290,21 @@ describe('duplicatesStep JavaScript tokens (review 11)', () => {
     ]);
   });
 });
+
+describe('duplicatesStep GraphQL schema definitions (review 11)', () => {
+  it('does not count fields of type, input or interface definitions, only selection sets', async () => {
+    const definition = (keyword: string, name: string): string => [`${keyword} ${name} {`, ...FIELDS.map((field) => `  ${field}: String`), '}'].join('\n');
+    expect(await texts({ 'src/first.graphql': definition('type', 'A'), 'src/second.graphql': definition('type', 'B') })).toEqual([]);
+    expect(await texts({ 'src/first.graphql': definition('input', 'A'), 'src/second.graphql': definition('interface', 'B') })).toEqual([]);
+    const anonymous = ['{', '  account {', ...FIELDS.map((field) => `    ${field}`), '  }', '}'].join('\n');
+    expect(
+      await texts({
+        'src/first.graphql': [definition('type', 'A'), anonymous].join('\n'),
+        'src/second.graphql': operation(
+          'B',
+          FIELDS.map((field) => `      ${field}`),
+        ),
+      }),
+    ).toEqual(['src/second.graphql:2 7 satır src/first.graphql:10 ile aynı']);
+  });
+});
