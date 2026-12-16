@@ -9,13 +9,14 @@ import { emptyTestFindings } from './empty-tests';
 import { hookFindings } from './hooks';
 import { importFindings } from './imports';
 import { magicNumberFindings } from './magic-numbers';
+import { moduleResolver, type ModuleResolver } from './module-resolver';
 import { isRouteFile, namingFindings } from './naming';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
 import { singleLetterFindings } from './single-letters';
 import { translatorTypes, type TranslatorTypes } from './translator-types';
 
-type AppFacts = { translators: TranslatorTypes; router: Router | null };
+type AppFacts = { translators: TranslatorTypes; router: Router | null; resolve: ModuleResolver };
 
 function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Finding[] {
   return [
@@ -23,7 +24,7 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
     ...(app.hasReact ? componentFindings(source, isRouteFile(source.path, facts.router)) : []),
     ...hookFindings(source),
     ...queryHookFindings(source),
-    ...importFindings(source, app.aliases),
+    ...importFindings(source, app.aliases, facts.resolve),
     ...commentFindings(source),
     ...paramFindings(source),
     ...magicNumberFindings(source),
@@ -43,7 +44,7 @@ export const structureStep: Step = {
       return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || 'kaynak klasörü yok'})` }], notes };
     const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
-    const facts = { translators: translatorTypes(sources), router: await detectRouter(app) };
+    const facts = { translators: translatorTypes(sources), router: await detectRouter(app), resolve: moduleResolver(app.dir) };
     return { findings: sources.flatMap((source) => sourceFindings(app, source, facts)), notes };
   },
 };

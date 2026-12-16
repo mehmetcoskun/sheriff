@@ -1,5 +1,6 @@
-import { Visitor, type Argument, type Expression } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
+import { isShadowed } from '#src/source/scopes';
+import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 
 export type ImportSite = { request: string; start: number };
 
@@ -10,58 +11,97 @@ const REQUIRE_METHODS = new Set(['resolve']);
 const GLOB_METHODS = new Set(['glob', 'globEager']);
 const META_OBJECT = 'import';
 const GLOB_NEGATION = /^!/;
+// Nodes whose one field is the module path, as opposed to calls whose first argument is.
+const REQUEST_FIELDS: Record<string, string> = { ImportExpression: 'source', TSImportType: 'source', TSExternalModuleReference: 'expression' };
 
-// A plain string or a template with nothing interpolated is a request the check can read.
-function stringOf(node: Argument | Expression | undefined): string | null {
-  if (!node) return null;
-  if (node.type === 'Literal') return typeof node.value === 'string' ? node.value : null;
-  if (node.type !== 'TemplateLiteral' || node.expressions.length > 0) return null;
-  return node.quasis[0]?.value.cooked ?? null;
+// Wrappers that leave the value as it is: `('../a')`, `'../a' as const`, `'../a' satisfies string`, `<string>'../a'`.
+const TRANSPARENT = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'TSTypeAssertion']);
+
+function unwrapped(node: AstNode): AstNode {
+  const inner = field(node, 'expression');
+  return TRANSPARENT.has(node.type) && isNode(inner) ? unwrapped(inner) : node;
 }
 
-function memberName(callee: Expression): { object: string; property: string } | null {
-  if (callee.type !== 'MemberExpression' || callee.computed || callee.property.type !== 'Identifier') return null;
-  const { object } = callee;
-  if (object.type === 'Identifier') return { object: object.name, property: callee.property.name };
-  return object.type === 'MetaProperty' ? { object: object.meta.name, property: callee.property.name } : null;
+function templateString(node: AstNode): string | null {
+  const quasis = field(node, 'quasis');
+  const expressions = field(node, 'expressions');
+  if (!Array.isArray(quasis) || !Array.isArray(expressions)) return null;
+  const values = expressions.map((expression: unknown) => staticString(expression));
+  if (values.some((value) => value === null)) return null;
+  return quasis.map((quasi: unknown, index) => `${cookedOf(quasi)}${values[index] ?? ''}`).join('');
 }
 
-// require(), require.resolve(), vi/jest module mocks and the first argument of import.meta.glob all name a module path.
-function isModuleCall(callee: Expression): boolean {
-  if (callee.type === 'Identifier') return callee.name === REQUIRE;
+function cookedOf(quasi: unknown): string {
+  const value = isNode(quasi) ? field(quasi, 'value') : null;
+  const cooked = typeof value === 'object' && value !== null && 'cooked' in value ? value.cooked : '';
+  return typeof cooked === 'string' ? cooked : '';
+}
+
+// A string the code fixes before it runs: a literal, a template or a `+` of them, however wrapped.
+function staticString(value: unknown): string | null {
+  if (!isNode(value)) return null;
+  const node = unwrapped(value);
+  if (node.type === 'Literal') {
+    const literal = field(node, 'value');
+    return typeof literal === 'string' ? literal : null;
+  }
+  if (node.type === 'TemplateLiteral') return templateString(node);
+  if (node.type !== 'BinaryExpression' || field(node, 'operator') !== '+') return null;
+  const left = staticString(field(node, 'left'));
+  const right = staticString(field(node, 'right'));
+  return left === null || right === null ? null : `${left}${right}`;
+}
+
+// `vi.mock` and `vi['mock']` name the same method.
+function memberName(callee: AstNode): { object: string; property: string } | null {
+  if (callee.type !== 'MemberExpression') return null;
+  const property = field(callee, 'computed') === true ? staticString(field(callee, 'property')) : nameOf(field(callee, 'property'));
+  const object = field(callee, 'object');
+  if (property === null || !isNode(object)) return null;
+  if (object.type === 'Identifier') return { object: nameOf(object) ?? '', property };
+  const meta = object.type === 'MetaProperty' ? nameOf(field(object, 'meta')) : null;
+  return meta === null ? null : { object: meta, property };
+}
+
+// The global or test-runner name the call goes through; a parameter or local of the same name is something else.
+function moduleCallee(callee: AstNode): string | null {
+  if (callee.type === 'Identifier') return nameOf(callee) === REQUIRE ? REQUIRE : null;
   const member = memberName(callee);
-  if (!member) return false;
-  if (member.object === REQUIRE) return REQUIRE_METHODS.has(member.property);
-  if (member.object === META_OBJECT) return GLOB_METHODS.has(member.property);
-  return MOCK_OBJECTS.has(member.object) && MOCK_METHODS.has(member.property);
+  if (!member) return null;
+  if (member.object === REQUIRE) return REQUIRE_METHODS.has(member.property) ? REQUIRE : null;
+  if (member.object === META_OBJECT) return GLOB_METHODS.has(member.property) ? META_OBJECT : null;
+  return MOCK_OBJECTS.has(member.object) && MOCK_METHODS.has(member.property) ? member.object : null;
 }
 
 // import.meta.glob takes one pattern or a list of them, each possibly negated with `!`.
-function callRequests(argument: Argument | undefined): string[] {
-  if (argument?.type === 'ArrayExpression') return argument.elements.flatMap((element) => stringOf(element ?? undefined) ?? []);
-  const request = stringOf(argument);
+function callRequests(argument: unknown): string[] {
+  const node = isNode(argument) ? unwrapped(argument) : null;
+  const elements = node?.type === 'ArrayExpression' ? field(node, 'elements') : null;
+  if (Array.isArray(elements)) return elements.flatMap((element: unknown) => staticString(element) ?? []);
+  const request = staticString(argument);
+  return request === null ? [] : [request];
+}
+
+function callSites(node: AstNode, ancestors: AstNode[]): string[] {
+  const callee = field(node, 'callee');
+  const name = isNode(callee) ? moduleCallee(unwrapped(callee)) : null;
+  if (name === null || (name !== META_OBJECT && isShadowed(name, ancestors))) return [];
+  const args = field(node, 'arguments');
+  return callRequests(Array.isArray(args) ? args[0] : undefined);
+}
+
+function nodeRequests(node: AstNode, ancestors: AstNode[]): string[] {
+  if (node.type === 'CallExpression') return callSites(node, ancestors);
+  const key = REQUEST_FIELDS[node.type];
+  const request = key === undefined ? null : staticString(field(node, key));
   return request === null ? [] : [request];
 }
 
 function codeSites(source: ParsedSource): ImportSite[] {
   const sites: ImportSite[] = [];
-  const add = (request: string | null, start: number): void => {
-    if (request !== null) sites.push({ request: request.replace(GLOB_NEGATION, ''), start });
-  };
-  new Visitor({
-    ImportExpression(node) {
-      add(stringOf(node.source), node.start);
-    },
-    CallExpression(node) {
-      if (isModuleCall(node.callee)) for (const request of callRequests(node.arguments[0])) add(request, node.start);
-    },
-    TSImportType(node) {
-      add(stringOf(node.source), node.start);
-    },
-    TSExternalModuleReference(node) {
-      add(node.expression.value, node.start);
-    },
-  }).visit(source.program);
+  walk(source.program, (node, ancestors) => {
+    for (const request of nodeRequests(node, ancestors)) sites.push({ request: request.replace(GLOB_NEGATION, ''), start: node.start });
+  });
   return sites;
 }
 

@@ -1,12 +1,15 @@
-import { dirname, join, normalize } from 'node:path';
+import { dirname, join, normalize, relative } from 'node:path';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Alias, Finding } from '#src/types';
 import { importSites, type ImportSite } from './import-requests';
+import { unresolved, type ModuleResolver } from './module-resolver';
 
 const PARENT = '..';
 const SEPARATOR = '/';
 const CURRENT = '.';
 const RELATIVE = /^\.\.?(\/|$)/;
+
+type ImportContext = { aliases: Alias[]; resolve: ModuleResolver };
 
 function climbs(request: string): boolean {
   return request.split(SEPARATOR).includes(PARENT);
@@ -17,7 +20,14 @@ function appPath(from: string, request: string): string {
 }
 
 function inside(path: string, folder: string): boolean {
+  if (folder === CURRENT) return !path.startsWith(PARENT);
   return folder === '' || path === folder || path.startsWith(`${folder}${SEPARATOR}`);
+}
+
+// How a path inside the importing file's folder is written relative to it.
+function ownFolderPath(folder: string, target: string): string {
+  const rest = relative(folder, target);
+  return rest === '' ? CURRENT : `./${rest}`;
 }
 
 // The alias whose folder holds the target most closely, written as the path it would become.
@@ -31,6 +41,9 @@ function aliasedPath(target: string, aliases: Alias[]): string | null {
 
 function parentText(path: string, site: ImportSite, aliases: Alias[]): string {
   const target = appPath(path, site.request);
+  // `./a/../b` climbs only to come back; the plain relative path says the same.
+  if (RELATIVE.test(site.request) && inside(target, dirname(path)))
+    return `üst klasöre çıkan import yerine ${ownFolderPath(dirname(path), target)} yazılmalı: ${site.request}`;
   const isPlainTarget = RELATIVE.test(site.request) && !target.startsWith(PARENT);
   const aliased = isPlainTarget ? aliasedPath(target, aliases) : null;
   if (aliased) return `üst klasöre çıkan import yerine ${aliased} yazılmalı: ${site.request}`;
@@ -48,19 +61,26 @@ function aliasTarget(request: string, aliases: Alias[]): string | null {
   return longest ? normalize(join(longest.target, request.slice(longest.prefix.length))) : null;
 }
 
-function sameFolderText(path: string, site: ImportSite, aliases: Alias[]): string | null {
-  const target = aliasTarget(site.request, aliases);
+// The folder the module really lives in: an alias to a subfolder's index file reaches that subfolder, not this one.
+function moduleFolder(target: string, folder: string, resolve: ModuleResolver): string {
+  const resolved = resolve(target);
+  if (resolved !== null) return dirname(resolved);
+  return target === folder ? folder : dirname(target);
+}
+
+function sameFolderText(path: string, site: ImportSite, context: ImportContext): string | null {
+  const target = aliasTarget(site.request, context.aliases);
   if (target === null) return null;
   const folder = dirname(path);
-  if (target === folder) return `aynı klasör ./ ile yazılmalı: ${site.request} yerine ${CURRENT}`;
-  if (dirname(target) !== folder) return null;
-  return `aynı klasör ./ ile yazılmalı: ${site.request} yerine ./${target.slice(folder === CURRENT ? 0 : folder.length + SEPARATOR.length)}`;
+  if (moduleFolder(target, folder, context.resolve) !== folder) return null;
+  return `aynı klasör ./ ile yazılmalı: ${site.request} yerine ${ownFolderPath(folder, target)}`;
 }
 
 // Climbing out of the folder hides where a module lives; a root alias says it, and the same folder is plainly ./.
-export function importFindings(source: ParsedSource, aliases: Alias[]): Finding[] {
+export function importFindings(source: ParsedSource, aliases: Alias[], resolve: ModuleResolver = unresolved): Finding[] {
+  const context = { aliases, resolve };
   return importSites(source).flatMap((site) => {
-    const text = climbs(site.request) ? parentText(source.path, site, aliases) : sameFolderText(source.path, site, aliases);
+    const text = climbs(site.request) ? parentText(source.path, site, aliases) : sameFolderText(source.path, site, context);
     return text === null ? [] : [{ file: source.path, ...source.at(site.start), text }];
   });
 }

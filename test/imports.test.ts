@@ -66,3 +66,34 @@ describe('importFindings', () => {
     expect(finding?.text).toContain('kök takma adı');
   });
 });
+
+describe('importFindings on paths the code fixes before it runs (review 5)', () => {
+  const HOME = 'src/renderer/src/pages/home.ts';
+
+  it('reads wrapped, concatenated and computed forms and ignores a local require', () => {
+    const lines = [
+      "require(('../foo'));",
+      "export const lazy = import('../foo' as const);",
+      "vi['mock']('../api');",
+      "export const joined = import('../' + 'foo');",
+      "export const template = import(`../${'foo'}`);",
+      "export function local(require: (path: string) => void) { require('../file'); }",
+      "export function mocked(vi: { mock: (path: string) => void }) { vi.mock('../other'); }",
+    ];
+    expect(importFindings(parse(HOME, lines), ALIASES).map((finding) => finding.line)).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it('turns ./a/../b into the plain relative path, not an alias', () => {
+    expect(textsOf(HOME, ["import x from './a/../b';", "import y from './a/../../pages/c';"])).toEqual([
+      'üst klasöre çıkan import yerine ./b yazılmalı: ./a/../b',
+      'üst klasöre çıkan import yerine ./c yazılmalı: ./a/../../pages/c',
+    ]);
+  });
+
+  it('follows the alias to the file it loads: a subfolder index is not the same folder', () => {
+    const files = new Set(['src/renderer/src/pages/b/index.ts', 'src/renderer/src/pages/c.ts']);
+    const resolve = (target: string): string | null => [`${target}/index.ts`, `${target}.ts`].find((path) => files.has(path)) ?? null;
+    const texts = importFindings(parse(HOME, ["import b from '@/pages/b';", "import c from '@/pages/c';"]), ALIASES, resolve).map((finding) => finding.text);
+    expect(texts).toEqual(['aynı klasör ./ ile yazılmalı: @/pages/c yerine ./c']);
+  });
+});
