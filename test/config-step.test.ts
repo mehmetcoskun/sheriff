@@ -1,9 +1,11 @@
+import { copyFile, mkdir } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { configStep } from '#src/steps/config/config-step';
 import type { App, StepOutcome } from '#src/types';
 import { linkSheriff, linkTools, makeApp, makeProject } from './fixture';
 
+const SHERIFF = join(import.meta.dirname, '..');
 const PROFILE = '../node_modules/sheriff/oxlint.node.json';
 const STRICT_TSCONFIG = JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] });
 const BASE_FILES = {
@@ -53,8 +55,58 @@ describe('configStep oxlint', () => {
   it('accepts a core rule repeated with the profile value, and fails a missing config', async () => {
     const config = { extends: [PROFILE], rules: { 'typescript/no-explicit-any': 'error' } };
     expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }))).texts).toEqual([]);
-    const app = await sheriffApp({ '.oxlintrc.json': '' });
-    expect((await run(app)).texts).toEqual(['.oxlintrc.json yok ya da okunamıyor']);
+    const broken = await sheriffApp({ '.oxlintrc.json': '{ "extends": [' });
+    expect((await run(broken)).texts).toEqual([expect.stringMatching(/^\.oxlintrc\.json bozuk JSON: /)]);
+  });
+
+  it('lets a core rule be tightened, reads deny as error and tells same-named rules of other plugins apart', async () => {
+    const rules = {
+      'eslint/max-depth': ['error', 2],
+      complexity: ['deny', 10],
+      'eslint/no-nested-ternary': 'deny',
+      'unicorn/no-nested-ternary': 'off',
+      'eslint/max-lines': ['error', { max: 250, skipBlankLines: false, skipComments: true }],
+    };
+    const { texts, notes } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], rules }) }));
+    expect(texts).toEqual([]);
+    expect(notes).toEqual([
+      'istisna: eslint/max-depth = ["error",2] (tüm dosyalar)',
+      'istisna: complexity = ["deny",10] (tüm dosyalar)',
+      'istisna: unicorn/no-nested-ternary = "off" (tüm dosyalar)',
+      'istisna: eslint/max-lines = ["error",{"max":250,"skipBlankLines":false,"skipComments":true}] (tüm dosyalar)',
+    ]);
+  });
+
+  it('fails a core rule missing from the profile when turned off, a wider allow list and a lowered category', async () => {
+    const config = {
+      extends: [PROFILE],
+      categories: { correctness: 'off', pedantic: 'warn' },
+      rules: { 'typescript/ban-ts-comment': 'off', 'typescript/no-magic-numbers': ['error', { ignore: [-1, 0, 1, 2, 100] }] },
+    };
+    const { texts, notes } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }));
+    expect(texts).toEqual([
+      'çekirdek kural gevşetilemez: typescript/ban-ts-comment (tüm dosyalar)',
+      'çekirdek kural gevşetilemez: typescript/no-magic-numbers (tüm dosyalar)',
+      'kategori gevşetilemez: correctness = "off"',
+    ]);
+    expect(notes).toEqual(['istisna: kategori pedantic = "warn"']);
+  });
+
+  it('accepts only generated code in ignorePatterns, judged by path segments', async () => {
+    const ignorePatterns = ['**/*.gen.ts', 'src/routeTree.gen.ts', 'src/gql/**', '**/__generated__/*.ts', 'src/not-generated/**', 'src/gql/legacy/a.ts'];
+    const { texts } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], ignorePatterns }) }));
+    expect(texts).toEqual([
+      'ignorePatterns yalnız üretilmiş kodu dışlayabilir: src/not-generated/**',
+      'ignorePatterns yalnız üretilmiş kodu dışlayabilir: src/gql/legacy/a.ts',
+    ]);
+  });
+
+  it('accepts the profile of another sheriff copy, such as a global install', async () => {
+    const app = await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: ['../other/sheriff/oxlint.node.json'] }) });
+    const other = join(dirname(app.dir), 'other', 'sheriff');
+    await mkdir(other, { recursive: true });
+    await Promise.all(['package.json', 'oxlint.node.json', 'oxlint.base.json'].map((file) => copyFile(join(SHERIFF, file), join(other, file))));
+    expect((await run(app)).texts).toEqual([]);
   });
 });
 
