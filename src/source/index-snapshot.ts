@@ -61,7 +61,7 @@ async function buildSnapshot(root: string, snapshot: string, hookIndex: string |
 export class SnapshotError extends Error {}
 
 function snapshotError(error: unknown): SnapshotError {
-  return new SnapshotError(error instanceof Error ? error.message : String(error));
+  return new SnapshotError(error instanceof Error ? error.message : String(error), { cause: error });
 }
 
 // The staged tree is what gets committed; unstaged edits and untracked files neither block the commit nor hide its problems.

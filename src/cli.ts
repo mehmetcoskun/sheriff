@@ -1,9 +1,9 @@
 #!/usr/bin/env bun
-import { discoverApps } from './apps/discover-apps';
+import { discoverApps, type Discovery } from './apps/discover-apps';
 import { checkAppName, parseOptions, UsageError, type CliOptions } from './cli-options';
 import { checkCommitMessage } from './commit-msg';
 import { formatReport } from './report/print-report';
-import { snapshotFailure } from './report/snapshot-failure';
+import { DISCOVERY_STAGE, SNAPSHOT_STAGE, stageFailure } from './report/stage-failure';
 import { hasFailure, runChecks, type Roots } from './run-checks';
 import { SnapshotError, takeHookIndex, withIndexSnapshot } from './source/index-snapshot';
 import type { Report } from './types';
@@ -32,13 +32,24 @@ async function main(): Promise<number> {
   } catch (error) {
     if (!(error instanceof SnapshotError)) throw error;
     // Without the snapshot nothing was checked; the commit is stopped with the reason in the usual report shape.
-    printReport(snapshotFailure(root, error), options);
+    printReport(stageFailure(root, SNAPSHOT_STAGE, error), options);
     return 1;
   }
 }
 
+// A git or file error while finding the apps is reported like a failing step, not as a crash that leaves `--json` empty.
+async function discovered(roots: Roots, options: CliOptions): Promise<Discovery | null> {
+  try {
+    return await discoverApps(roots.apps);
+  } catch (error) {
+    printReport(stageFailure(roots.repo, DISCOVERY_STAGE, error), options);
+    return null;
+  }
+}
+
 async function checkAndReport(roots: Roots, options: CliOptions): Promise<number> {
-  const discovery = await discoverApps(roots.apps);
+  const discovery = await discovered(roots, options);
+  if (!discovery) return 1;
   checkAppName(
     options.only,
     discovery.apps.map((app) => app.name),

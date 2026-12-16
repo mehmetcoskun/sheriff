@@ -110,7 +110,28 @@ describe('hook mode setup and failures', () => {
     const { dir } = await hookedRepo();
     const run = await runCommand(['bun', CLI, '--json', '--hook'], dir, { env: { GIT_INDEX_FILE: join(dir, 'missing-index') } });
     const result = JSON.parse(run.stdout).results.repo.snapshot;
-    expect([run.code, result.status, result.items[0].text]).toEqual([1, 'fail', expect.stringContaining('commit görüntüsü kurulamadı')]);
+    expect([run.code, result.status, result.isToolError, result.items[0].text]).toEqual([
+      1,
+      'fail',
+      true,
+      expect.stringContaining('commit görüntüsü kurulamadı'),
+    ]);
+  });
+
+  it('reports a git timeout while finding the apps or building the snapshot as a tool error in valid JSON (review 15)', async () => {
+    const { dir } = await hookedRepo();
+    const env = { SHERIFF_TOOL_TIMEOUT_MINUTES: '0.000001' };
+    const plain = await runCommand(['bun', CLI, '--json'], dir, { env });
+    expect([plain.code, JSON.parse(plain.stdout).results.repo.discovery]).toEqual([
+      1,
+      expect.objectContaining({
+        status: 'fail',
+        isToolError: true,
+        items: [{ file: '', text: expect.stringMatching(/^uygulamalar aranamadı.*araç hatası: .*zaman aşımı/) }],
+      }),
+    ]);
+    const hooked = await runCommand(['bun', CLI, '--json', '--hook'], dir, { env: { ...env, GIT_INDEX_FILE: join(dir, '.git', 'index') } });
+    expect(JSON.parse(hooked.stdout).results.repo.snapshot.items[0].text).toMatch(/^commit görüntüsü kurulamadı.*araç hatası: .*zaman aşımı/);
   });
 
   it('reports a temporary folder it cannot create as the same failing step', async () => {
