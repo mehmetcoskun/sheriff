@@ -4,5 +4,11 @@
   "rules": {
     "typescript/no-floating-promises": "error"
   },
+  "overrides": [
+    {
+      "files": ["**/*.entity.ts"],
+      "rules": { "import/no-cycle": "off" }
+    }
+  ],
   "env": { "node": true }
 }

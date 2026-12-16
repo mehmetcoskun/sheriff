@@ -42,4 +42,16 @@ describe('lintStep', () => {
     const dir = await makeProject({ 'src/a.ts': 'export const a = 1;\n' });
     expect(await lintStep.run(makeApp(dir), dir)).toEqual({ reason: '.oxlintrc.json yok (config adımında kırmızı)' });
   });
+
+  it('allows import cycles among entity files only; a cycle through any other file is reported there', async () => {
+    const dir = await makeProject({
+      ...PROJECT,
+      'src/order.entity.ts': "import { Line } from './line.entity';\nexport class Order {\n  lines: Line[] = [];\n}\n",
+      'src/line.entity.ts': "import { Order } from './order.entity';\nexport class Line {\n  order?: Order;\n}\n",
+      'src/user.entity.ts': "import { hash } from './hash';\nexport class User {\n  secret = hash('x');\n}\n",
+      'src/hash.ts': "import { User } from './user.entity';\nexport const hash = (value: string): string => `${value}${String(User.name)}`;\n",
+    });
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
+    expect(findings).toEqual([expect.objectContaining({ file: 'src/hash.ts', line: 1, text: expect.stringContaining('no-cycle') })]);
+  });
 });

@@ -47,8 +47,20 @@ describe('configStep oxlint', () => {
     expect(texts).toEqual([
       expect.stringContaining('oxlint.node.json profilini göstermeli'),
       'ignorePatterns yalnız üretilmiş kodu dışlayabilir: src/legacy/**',
-      'çekirdek kural gevşetilemez: eslint/max-params (src/**/*.service.ts)',
+      'sheriff bu kuralı kendisi denetler, ayarı kaldır: eslint/max-params (src/**/*.service.ts)',
       'çekirdek kural gevşetilemez: eslint/max-lines (src/**/*.service.ts)',
+    ]);
+  });
+
+  it("accepts the profile's own entity override repeated by the app, but not the same exception for other files", async () => {
+    const entity = { files: ['src/**/*.entity.ts'], rules: { 'import/no-cycle': 'off' } };
+    const wider = { files: ['src/**/*.ts'], rules: { 'import/no-cycle': 'off' } };
+    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], overrides: [entity] }) }))).texts).toEqual([]);
+    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], overrides: [wider] }) }))).texts).toEqual([
+      'çekirdek kural gevşetilemez: import/no-cycle (src/**/*.ts)',
+    ]);
+    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], rules: { 'max-params': ['error', 6] } }) }))).texts).toEqual([
+      'sheriff bu kuralı kendisi denetler, ayarı kaldır: max-params (tüm dosyalar)',
     ]);
   });
 
