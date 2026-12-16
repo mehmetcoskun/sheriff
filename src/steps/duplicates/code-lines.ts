@@ -1,3 +1,4 @@
+import { graphqlTokens } from './graphql-tokens';
 import { scriptTokens, type Token } from './script-tokens';
 
 // One line of code as tokens: `text` exactly, `shape` with local bindings standing as one placeholder, `locals` the names in their order.
@@ -10,28 +11,15 @@ const CLOSING_TAG = /< \/(?: [\w$]+(?: [.:-] [\w$]+)*)? >/g;
 const RETURN = /\breturn\b/g;
 const WORD = /[\p{L}\p{N}_$]/u;
 const GRAPHQL_FILE = /\.(graphql|gql)$/;
-// A GraphQL comment runs from `#` to the end of the line.
-const GRAPHQL_COMMENT = /#.*$/;
-const GRAPHQL_TOKEN = /[\p{L}\p{N}_$]+|"(?:[^"\\]|\\.)*"|\S/gu;
 
 function isMeaningful(text: string): boolean {
   return WORD.test(text.replace(CLOSING_TAG, '').replace(RETURN, ''));
 }
 
-function graphqlLines(text: string): Map<number, Token[]> {
-  const lines = new Map<number, Token[]>();
-  text.split('\n').forEach((raw, index) => {
-    const tokens = [...raw.replace(GRAPHQL_COMMENT, '').matchAll(GRAPHQL_TOKEN)].map((match) => ({ offset: match.index, text: match[0], local: null }));
-    if (tokens.length > 0) lines.set(index + 1, tokens);
-  });
-  return lines;
-}
-
-function scriptLines(path: string, text: string): Map<number, Token[]> {
-  const { tokens, source } = scriptTokens(path, text);
+function byLine(tokens: Token[], lineOf: (offset: number) => number): Map<number, Token[]> {
   const lines = new Map<number, Token[]>();
   for (const token of tokens) {
-    const line = source.lineOf(token.offset);
+    const line = lineOf(token.offset);
     const found = lines.get(line);
     if (found) found.push(token);
     else lines.set(line, [token]);
@@ -39,12 +27,25 @@ function scriptLines(path: string, text: string): Map<number, Token[]> {
   return lines;
 }
 
-// The lines of a file that carry code, each with its line number: what a copy is made of.
+function graphqlLines(text: string): Map<number, Token[]> {
+  const starts = [0, ...[...text.matchAll(/\n/g)].map((match) => match.index + 1)];
+  const lineOf = (offset: number): number => starts.findLastIndex((start) => start <= offset) + 1;
+  const tokens = graphqlTokens(text, 0, text.length, { braces: 0, parens: 0 }).map((token) => ({ ...token, local: null, isCounted: token.isSelection }));
+  return byLine(tokens, lineOf);
+}
+
+function scriptLines(path: string, text: string): Map<number, Token[]> {
+  const { tokens, source } = scriptTokens(path, text);
+  return byLine(tokens, (offset) => source.lineOf(offset));
+}
+
+// The lines of a file that carry code, each with its line number: what a copy is made of; in GraphQL only selection lines carry it, never variable definitions or arguments.
 export function codeLines(path: string, text: string): CodeLine[] {
   const lines = GRAPHQL_FILE.test(path) ? graphqlLines(text) : scriptLines(path, text);
   return [...lines].flatMap(([line, tokens]) => {
     const exact = tokens.map((token) => token.text).join(SPACE);
-    if (!isMeaningful(exact)) return [];
+    const counted = tokens.flatMap((token) => (token.isCounted ? [token.text] : [])).join(SPACE);
+    if (!isMeaningful(counted)) return [];
     const shape = tokens.map((token) => (token.local === null ? token.text : LOCAL)).join(SPACE);
     return [{ line, text: exact, shape, locals: tokens.flatMap((token) => (token.local === null ? [] : [token.local])) }];
   });

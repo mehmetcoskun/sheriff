@@ -174,3 +174,44 @@ describe('duplicatesStep tokens and local renaming (R8.1)', () => {
     expect(await texts({ 'src/first.ts': fn('first', calls("'a b'")), 'src/second.ts': fn('second', calls("'a  b'")) })).toEqual([]);
   });
 });
+
+const FIELDS = ['accountId', 'name', 'currency', 'enabled', 'lastSyncedAt', 'lastError'];
+const operation = (name: string, body: string[]): string => [`  query ${name} {`, '    account {', ...body, '    }', '  }'].join('\n');
+const template = (name: string, body: string[]): string => [`export const ${name} = gql\``, operation(name, body), '`;'].join('\n');
+
+describe('duplicatesStep GraphQL tokens (R8.2)', () => {
+  it('drops GraphQL comments inside templates, so six shared comments are no copy', async () => {
+    const comments = FIELDS.map((field) => `      # ${field} is shown in the header`);
+    expect(
+      await texts({ 'src/first.ts': template('First', [...comments, '      id']), 'src/second.ts': template('Second', [...comments, '      key']) }),
+    ).toEqual([]);
+  });
+
+  it('matches template fields carrying line-end comments with the same fields in a .graphql document', async () => {
+    const commented = FIELDS.map((field) => `      ${field} # from the bank`);
+    expect(
+      await texts({
+        'src/first.ts': template('First', commented),
+        'src/second.graphql': operation(
+          'Second',
+          FIELDS.map((field) => `      ${field}`),
+        ),
+      }),
+    ).toEqual(['src/second.graphql:2 7 satır src/first.ts:3 ile aynı']);
+  });
+
+  it('keeps a # inside a string as part of the argument', async () => {
+    const painted = (color: string): string[] => FIELDS.map((field) => `      ${field}(color: "${color}")`);
+    expect(await texts({ 'src/first.graphql': operation('First', painted('#red')), 'src/second.graphql': operation('Second', painted('#blue')) })).toEqual([]);
+  });
+
+  it('does not count variable definitions or argument lines, only selection lines', async () => {
+    const variables = FIELDS.map((field) => `    $${field}: String`);
+    const argumentLines = FIELDS.map((field) => `      ${field}: $${field}`);
+    const mutation = (name: string, result: string): string =>
+      [`export const ${name} = gql\``, `  mutation ${name}(`, ...variables, '  ) {', '    save(', ...argumentLines, `    ) { ${result} }`, '  }', '`;'].join(
+        '\n',
+      );
+    expect(await texts({ 'src/first.ts': mutation('First', 'id'), 'src/second.ts': mutation('Second', 'key') })).toEqual([]);
+  });
+});

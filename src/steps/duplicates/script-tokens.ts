@@ -1,11 +1,15 @@
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
-import { field, nameOf, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
+import { graphqlTokens, type GraphqlState } from './graphql-tokens';
 
-// One token of code, where it starts, and the local name it stands for when a consistent renaming may change it.
-export type Token = { offset: number; text: string; local: string | null };
+// One token of code, where it starts, the local name it stands for when a consistent renaming may change it, and whether it makes its line count.
+export type Token = { offset: number; text: string; local: string | null; isCounted: boolean };
 
-type Range = { start: number; end: number; isLiteral: boolean };
+// Text skipped, kept as written, or read as GraphQL with the depth its template carries across `${…}` holes.
+type Range = { start: number; end: number; kind: 'skip' | 'literal' | 'graphql'; state?: GraphqlState };
+
+const GRAPHQL_TAGS = new Set(['gql', 'graphql']);
 
 // Words and numbers are one token, every other visible character its own: `x(i+1)` and `x(i + 1)` read alike.
 const CODE_TOKEN = /[\p{L}\p{N}_$]+|\S/gu;
@@ -31,14 +35,35 @@ function isKey(node: AstNode, parent: AstNode | undefined): boolean {
   return key !== undefined && field(parent, key) === node && field(parent, 'computed') !== true;
 }
 
-// Strings, regular expressions and template text keep their content exactly; a local binding is one a function or block declares.
+// A template a `gql` or `graphql` tag or call reads: `gql\`…\``, `graphql(\`…\`)`.
+function isGraphqlTemplate(node: AstNode, parent: AstNode | undefined): boolean {
+  if (node.type !== 'TemplateLiteral' || !parent) return false;
+  const isRead = parent.type === 'TaggedTemplateExpression' || parent.type === 'CallExpression';
+  const head = field(parent, parent.type === 'TaggedTemplateExpression' ? 'tag' : 'callee');
+  return isRead && isNode(head) && GRAPHQL_TAGS.has(nameOf(head) ?? '');
+}
+
+function templateRanges(template: AstNode): Range[] {
+  const state: GraphqlState = { braces: 0, parens: 0 };
+  const quasis = field(template, 'quasis');
+  return (Array.isArray(quasis) ? quasis.filter(isNode) : []).map((quasi) => ({ start: quasi.start, end: quasi.end, kind: 'graphql', state }));
+}
+
+// Strings, regular expressions and template text keep their content exactly, GraphQL templates are lexed; a local binding is one a function or block declares.
 function sourceFacts(source: ParsedSource): { literals: Range[]; locals: Map<number, string> } {
   const literals: Range[] = [];
+  const graphql = new Set<number>();
   const locals = new Map<number, string>();
   walk(source.program, (node, ancestors) => {
+    if (isGraphqlTemplate(node, ancestors.at(-1))) {
+      const ranges = templateRanges(node);
+      ranges.forEach((range) => graphql.add(range.start));
+      literals.push(...ranges);
+    }
     const value = field(node, 'value');
     const isText = node.type === 'Literal' && (typeof value === 'string' || field(node, 'regex') !== undefined);
-    if (isText || node.type === 'TemplateElement') literals.push({ start: node.start, end: node.end, isLiteral: true });
+    const isPlainTemplate = node.type === 'TemplateElement' && !graphql.has(node.start);
+    if (isText || isPlainTemplate) literals.push({ start: node.start, end: node.end, kind: 'literal' });
     const name = node.type === 'Identifier' ? nameOf(node) : null;
     if (name === null || isKey(node, ancestors.at(-1))) return;
     const binding = bindingOf(name, ancestors);
@@ -50,7 +75,7 @@ function sourceFacts(source: ParsedSource): { literals: Range[]; locals: Map<num
 function codeTokens(text: string, from: number, to: number, locals: Map<number, string>): Token[] {
   return [...text.slice(from, to).matchAll(CODE_TOKEN)].map((match) => {
     const offset = from + match.index;
-    return { offset, text: match[0], local: locals.get(offset) ?? null };
+    return { offset, text: match[0], local: locals.get(offset) ?? null, isCounted: true };
   });
 }
 
@@ -61,7 +86,7 @@ function literalTokens(text: string, range: Range): Token[] {
   let offset = range.start;
   for (const part of parts) {
     const kept = parts.length > 1 ? part.trim() : part;
-    if (kept !== '') tokens.push({ offset: offset + part.indexOf(kept), text: kept, local: null });
+    if (kept !== '') tokens.push({ offset: offset + part.indexOf(kept), text: kept, local: null, isCounted: true });
     offset += part.length + 1;
   }
   return tokens;
@@ -71,14 +96,16 @@ function literalTokens(text: string, range: Range): Token[] {
 export function scriptTokens(path: string, text: string): { tokens: Token[]; source: ParsedSource } {
   const source = parseText(path, text);
   const { literals, locals } = sourceFacts(source);
-  const skipped: Range[] = [...source.comments, ...source.program.body.filter(isImportStatement)].map(({ start, end }) => ({ start, end, isLiteral: false }));
+  const skipped: Range[] = [...source.comments, ...source.program.body.filter(isImportStatement)].map(({ start, end }) => ({ start, end, kind: 'skip' }));
   const ranges = [...skipped, ...literals].sort((left, right) => left.start - right.start);
   const tokens: Token[] = [];
   let position = 0;
   for (const range of ranges) {
     if (range.start < position) continue;
     tokens.push(...codeTokens(text, position, range.start, locals));
-    if (range.isLiteral) tokens.push(...literalTokens(text, range));
+    if (range.kind === 'literal') tokens.push(...literalTokens(text, range));
+    if (range.state)
+      tokens.push(...graphqlTokens(text, range.start, range.end, range.state).map((token) => ({ ...token, local: null, isCounted: token.isSelection })));
     position = range.end;
   }
   tokens.push(...codeTokens(text, position, text.length, locals));
