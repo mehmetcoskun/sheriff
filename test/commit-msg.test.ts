@@ -3,9 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { messageFindings, storedMessage } from '#src/commit-msg';
 import { runCommand } from '#src/source/run-command';
-import { makeProject } from './fixture';
-
-const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
+import { CLI, makeProject } from './fixture';
 
 describe('storedMessage', () => {
   it('drops comment lines and everything below the verbose scissors line', () => {

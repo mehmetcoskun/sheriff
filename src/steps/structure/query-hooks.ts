@@ -1,4 +1,5 @@
 import { basename } from 'node:path';
+import { FUNCTIONS } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
@@ -15,7 +16,6 @@ type QueryKind = 'namespace' | 'api';
 const MAX_COPIES = 16;
 const WRAPPED: Record<string, string> = { ParenthesizedExpression: 'expression', TSAsExpression: 'expression', TSNonNullExpression: 'expression' };
 const SPECIFIERS = new Set(['ImportSpecifier', 'ImportDefaultSpecifier', 'ImportNamespaceSpecifier', 'ExportSpecifier']);
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const NOT_REFERENCES: Record<string, string> = { MemberExpression: 'property', Property: 'key' };
 
 function isQueryApi(name: string): boolean {

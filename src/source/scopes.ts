@@ -1,9 +1,9 @@
 import type { ParamPattern } from 'oxc-parser';
 import { patternBindings } from './bindings';
+import { FUNCTIONS } from './known-names';
 import { field, isNode, nameOf, type AstNode } from './walk';
 
 const PATTERNS = new Set(['Identifier', 'ObjectPattern', 'ArrayPattern', 'AssignmentPattern', 'RestElement', 'TSParameterProperty']);
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const EXPORTS = new Set(['ExportNamedDeclaration', 'ExportDefaultDeclaration']);
 
 // A declarator, function, class, import specifier or the parameter's function / catch clause; `scopes` resolve what its initializer reads.

@@ -1,5 +1,6 @@
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, normalize } from 'node:path';
+import { DECLARATION_FILE, INDEX, RELATIVE } from '#src/source/known-names';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import type { Finding } from '#src/types';
@@ -8,11 +9,7 @@ import { scriptMessages, type TranslationImport } from './locale-script';
 
 const JSON_FILE = /\.json$/;
 const SCRIPT_FILE = /\.[cm]?[jt]sx?$/;
-const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 const TRANSLATION_FILE = /\.(json|[cm]?[jt]sx?)$/;
-const RELATIVE = /^\.\.?\//;
-// `tr/index.ts` holds the language's keys at the root, as a module's index stands for its folder.
-const INDEX = 'index';
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
 
 // Where a key is written: the translation file and its line there.

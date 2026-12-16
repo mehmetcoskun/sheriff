@@ -1,3 +1,5 @@
+import { TURKISH_LETTER } from './known-names';
+
 // Function words carry a sentence; names and quoted screen text may be Turkish, the sentence around them must not.
 const TURKISH_WORDS = new Set(
   (
@@ -11,7 +13,6 @@ const ENGLISH_WORDS = new Set(
     'than then when while which who what there their they we you can will would should does do has have'
   ).split(' '),
 );
-const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;
 // Endings English words do not have: verb moods, infinitives, plural possessives.
 const TURKISH_SUFFIX = /\p{L}{2,}(yor|yorsa|mak|mek|maz|mez|ları|leri|arak|erek|abilir|ebilir|malı|meli|irse|ırsa|ursa|ürse|dikten|ması|mesi)$/u;
 // A quote opens and closes at a word boundary, so an apostrophe inside "don't" is not a quote.

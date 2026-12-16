@@ -1,11 +1,10 @@
+import { FUNCTIONS, REACT_PACKAGE } from './known-names';
 import type { ParsedSource } from './parse-source';
 import { isShadowed } from './scopes';
 import { field, isNode, nameOf, walk, type AstNode } from './walk';
 
-const REACT_PACKAGE = /^(react|preact\/compat)$/;
 const CREATE_ELEMENT = 'createElement';
 const JSX_NODES = new Set(['JSXElement', 'JSXFragment']);
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 // Where a function is kept to be called later: its own declaration, a named constant, an object member or an assignment.
 const HOLDERS = new Set(['VariableDeclarator', 'Property', 'MethodDefinition', 'PropertyDefinition', 'AssignmentExpression']);
 

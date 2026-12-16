@@ -17,6 +17,7 @@ import { isRouteFile, namingFindings } from './naming';
 import { nativeFolderFindings } from './native-folders';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
+import { sharedConstantFindings } from './shared-constants';
 import { singleLetterFindings } from './single-letters';
 import { translatorTypes, type TranslatorTypes } from './translator-types';
 
@@ -42,7 +43,7 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
 export const structureStep: Step = {
   key: 'structure',
   title:
-    'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve yerel derleme klasörü',
+    'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve sabit, yerel derleme klasörü',
   run: async (app) => {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
@@ -58,6 +59,7 @@ export const structureStep: Step = {
         ...migrationAppFindings(app, inventory),
         ...nativeFolderFindings(app, inventory),
         ...duplicateQueryFindings(app, sources, facts.resolve),
+        ...sharedConstantFindings(sources),
       ],
       notes,
     };

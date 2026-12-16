@@ -1,3 +1,4 @@
+import { REQUIRE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf, isShadowed } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
@@ -7,7 +8,6 @@ export type ImportSite = { request: string; start: number };
 const MOCK_OBJECTS = new Set(['vi', 'jest']);
 const MOCK_PACKAGES = new Set(['vitest', '@jest/globals', 'bun:test']);
 const MOCK_METHODS = new Set(['mock', 'doMock', 'unmock', 'doUnmock', 'importActual', 'importMock', 'requireActual', 'requireMock', 'createMockFromModule']);
-const REQUIRE = 'require';
 const REQUIRE_METHODS = new Set(['resolve']);
 const GLOB_METHODS = new Set(['glob', 'globEager']);
 const META_OBJECT = 'import';

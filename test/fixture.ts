@@ -6,6 +6,10 @@ import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, StepOutcome } from '#src/types';
 
+export const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
+// rwxr-xr-x: what a git hook or a tool's binary needs to run.
+export const EXECUTABLE = 0o755;
+
 const SHERIFF_MODULES = join(import.meta.dirname, '..', 'node_modules');
 
 export async function makeProject(files: Record<string, string>): Promise<string> {

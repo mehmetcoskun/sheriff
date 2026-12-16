@@ -7,3 +7,19 @@ export const NUL = '\u0000';
 export const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 // The translation function's name in i18next and in code that follows it.
 export const TRANSLATE_FUNCTION = 't';
+// Node types of a function with a body of its own.
+export const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
+export const REACT_PACKAGE = /^(react|preact\/compat)$/;
+// A request to a file beside or above, `./x` or `../x`, as opposed to a package or an alias.
+export const RELATIVE = /^\.\.?\//;
+export const DEFAULT_EXPORT = 'default';
+export const DECLARATION_FILE = /\.d\.[cm]?ts$/;
+// A module's index stands for its folder: `tr/index.ts` holds the language's keys at the root.
+export const INDEX = 'index';
+// KK 13/29: names are English; a letter outside ASCII, such as a Turkish one, gives a name away as written in another language.
+export const NON_ASCII = /\P{ASCII}/u;
+export const REQUIRE = 'require';
+// Letters only Turkish writes.
+export const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;
+// The report's project for what belongs to the repository rather than to one app.
+export const REPO_PROJECT = 'repo';

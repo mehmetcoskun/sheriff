@@ -1,4 +1,5 @@
 import { dirname, join, normalize } from 'node:path';
+import { DEFAULT_EXPORT, FUNCTIONS, RELATIVE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
@@ -12,9 +13,6 @@ export type Located = { node: AstNode; file: CodeFile; items?: { found: Located[
 export type CodeIndex = { files: Map<string, CodeFile>; aliases: Alias[]; resolve: ModuleResolver; callers: Map<AstNode, Located[]> | null };
 
 const DECLARATIONS = new Set(['VariableDeclarator', 'FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression', 'ClassDeclaration', 'CatchClause']);
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
-const DEFAULT_EXPORT = 'default';
-const RELATIVE = /^\.\.?\//;
 // A chain of re-exports longer than this is a cycle, not a module graph.
 const MAX_HOPS = 32;
 

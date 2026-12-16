@@ -6,10 +6,8 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { parseOptions } from '#src/cli-options';
 import { takeHookIndex } from '#src/source/index-snapshot';
 import { runCommand } from '#src/source/run-command';
-import { linkTools, makeProject } from './fixture';
+import { CLI, EXECUTABLE, linkTools, makeProject } from './fixture';
 
-const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
-const EXECUTABLE = 0o755;
 const GOOD = "export const a = 'x';\n";
 const BAD = 'export const a = "x"\n';
 const HOOK_ENV = process.env['GIT_INDEX_FILE'];

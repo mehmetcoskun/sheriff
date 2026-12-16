@@ -1,3 +1,4 @@
+import { DEFAULT_EXPORT } from '#src/source/known-names';
 import type { JsonValue } from '#src/source/parse-jsonc';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
@@ -22,7 +23,6 @@ type Scope = {
 
 const TRANSPARENT = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression']);
 const TYPE_ONLY = new Set(['TSTypeAliasDeclaration', 'TSInterfaceDeclaration', 'ImportDeclaration']);
-const DEFAULT_EXPORT = 'default';
 
 class Unreadable extends Error {}
 

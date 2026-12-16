@@ -4,9 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
 import { setupStep } from '#src/steps/setup/setup-step';
 import type { App } from '#src/types';
-import { makeApp, makeProject } from './fixture';
+import { EXECUTABLE, makeApp, makeProject } from './fixture';
 
-const EXECUTABLE = 0o755;
 const ROOT_MANIFEST = JSON.stringify({ name: 'shop', private: true, scripts: { check: 'sheriff' }, devDependencies: { sheriff: 'file:./tool' } });
 const PRE_COMMIT = '#!/bin/sh\nexec bun run --silent check --quiet\n';
 const COMMIT_MSG = '#!/bin/sh\nbunx sheriff commit-msg "$1"\n';

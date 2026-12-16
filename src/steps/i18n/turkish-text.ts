@@ -1,11 +1,10 @@
+import { REQUIRE, TURKISH_LETTER } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 import { isLanguageName } from './language-names';
 
-// Letters only Turkish writes; a text holding one, longer than a single character, is Turkish shown to someone.
-const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;
 const MIN_LENGTH = 2;
 // Long texts are cut in the finding, so a report line stays readable.
 const SHOWN_LENGTH = 40;
@@ -33,7 +32,6 @@ const NAMED_LETTERS: Record<string, string> = {
 };
 const JSX_PARENTS = new Set(['JSXElement', 'JSXFragment', 'JSXAttribute']);
 const HOLE = '${…}';
-const REQUIRE = 'require';
 // Strings that name a module, a type or an object key are not shown to anyone.
 const HIDDEN_PARENTS = new Set([
   'ImportDeclaration',

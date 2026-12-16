@@ -3,10 +3,8 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
 import { setupStep } from '#src/steps/setup/setup-step';
-import { makeApp, makeProject } from './fixture';
+import { CLI, EXECUTABLE, makeApp, makeProject } from './fixture';
 
-const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
-const EXECUTABLE = 0o755;
 // The exact hook text the setup step asks for, run by a real git commit.
 const COMMIT_MSG_HOOK = '#!/bin/sh\nexec bun run --silent check commit-msg "$1"\n';
 

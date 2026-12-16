@@ -1,11 +1,9 @@
+import { FUNCTIONS, NON_ASCII } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
-// KK 13/29: names are English; a letter outside ASCII, such as a Turkish one, gives a name away as written in another language.
-const NON_ASCII = /\P{ASCII}/u;
 const MESSAGE = 'ad İngilizce olmalı (ASCII dışı harf)';
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 // Declarations whose own name sits in `id`.
 const NAMED_BY_ID = new Set([
   'ClassDeclaration',

@@ -1,11 +1,10 @@
 import { basename, dirname } from 'node:path';
 import type { Router } from '#src/apps/router';
+import { NON_ASCII } from '#src/source/known-names';
 import type { Finding } from '#src/types';
 import { isRouteName } from './route-names';
 
 const KEBAB_SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
-// KK 13/29: a letter outside ASCII is named apart from case, since the fix is an English name, not a lower-case one.
-const NON_ASCII = /\P{ASCII}/u;
 const SOURCE_EXTENSION = /\.[cm]?[jt]sx?$/;
 const KNOWN_SUFFIXES = /\.(test|e2e-spec|spec|d)$/;
 const TANSTACK_FOLDER = 'routes';

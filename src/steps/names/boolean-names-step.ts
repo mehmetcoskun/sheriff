@@ -2,6 +2,7 @@ import { realpathSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
 import { appPackage } from '#src/source/app-bin';
+import { DECLARATION_FILE } from '#src/source/known-names';
 import { parseSource, type ParsedSource, type Position } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { TYPESCRIPT_FILE } from '#src/source/typescript-files';
@@ -11,7 +12,6 @@ import { mirroredNames } from './forwarded-names';
 import { propsQueries } from './props-types';
 import { lookupTypes, ORIGIN_QUERY, PROPS_QUERY, TARGET_QUERY, TYPE_QUERY, type Answer, type Lookup, type QueryKind, type TypeQuery } from './type-lookup';
 
-const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 const NULLISH = new Set(['undefined', 'null']);
 const BOOLEAN_PARTS = new Set(['boolean', 'true', 'false']);
 const UNION = ' | ';

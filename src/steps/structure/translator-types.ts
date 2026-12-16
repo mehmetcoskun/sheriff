@@ -1,9 +1,9 @@
 import { dirname, join, normalize } from 'node:path';
 import type { ParamPattern, Statement, TSType } from 'oxc-parser';
+import { RELATIVE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 
 const TRANSLATION_TYPE = 'TFunction';
-const RELATIVE = /^\.\.?\//;
 const SCRIPT_EXTENSION = /\.[cm]?[jt]sx?$/;
 
 // Which annotation types name a translation function, for a given file.

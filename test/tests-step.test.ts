@@ -2,10 +2,9 @@ import { chmod, readdir } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isUnitTestFile, testsStep } from '#src/steps/tools/tests-step';
-import { linkTools, makeApp, makeProject } from './fixture';
+import { EXECUTABLE, linkTools, makeApp, makeProject } from './fixture';
 
 const PASSING_TEST = "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1 + 1).toBe(2);\n});\n";
-const EXECUTABLE = 0o755;
 // Stands in for jest: it refuses to run unless its cache goes elsewhere, then writes the report jest --json would.
 const FAKE_JEST = [
   '#!/bin/sh',

@@ -1,4 +1,5 @@
 import { join, relative } from 'node:path';
+import { REPO_PROJECT } from '#src/source/known-names';
 import type { Discovery } from './apps/discover-apps';
 import type { CliOptions } from './cli-options';
 import { reportProgress } from './report/progress';
@@ -9,7 +10,6 @@ import { packagesStep } from './steps/tools/packages-step';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
-const REPO_PROJECT = 'repo';
 
 type RunContext = { root: string; isJson: boolean };
 

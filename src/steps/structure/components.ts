@@ -1,6 +1,7 @@
 import { basename, extname } from 'node:path';
 import type { CallExpression, Class, Declaration, ExportDefaultDeclarationKind, Expression, Statement } from 'oxc-parser';
 import { kebab } from '#src/source/kebab';
+import { REACT_PACKAGE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { reactElementNames, rendersElement, type ReactElementNames } from '#src/source/react-elements';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
@@ -8,7 +9,6 @@ import type { Finding } from '#src/types';
 
 const COMPONENT_WRAPPERS = ['memo', 'forwardRef'];
 const COMPONENT_BASES = ['Component', 'PureComponent'];
-const REACT_PACKAGE = /^(react|preact\/compat)$/;
 // Return types that promise a rendered element.
 const ELEMENT_TYPES = new Set(['Element', 'ReactElement', 'ReactNode', 'JSX.Element', 'React.ReactElement', 'React.ReactNode']);
 const FUNCTION_TYPES = ['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression'];

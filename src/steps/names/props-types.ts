@@ -1,3 +1,4 @@
+import { FUNCTIONS } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { reactElementNames, rendersElement } from '#src/source/react-elements';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
@@ -5,7 +6,6 @@ import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 // A name inside a component's first parameter: the checker resolves the parameter's type there and lists the declarations of its props.
 export type PropsQuery = { name: string; start: number; end: number };
 
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const WRAPPERS = new Set(['memo', 'forwardRef']);
 const COMPONENT_NAME = /^[A-Z]/;
 

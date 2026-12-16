@@ -1,3 +1,4 @@
+import { FUNCTIONS } from '#src/source/known-names';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 import { callersOf, declarationOf, isDeclaration, type CodeIndex, type Located } from './code-index';
 
@@ -21,7 +22,6 @@ const KEEPING = new Set(['filter', 'slice', 'toSorted', 'toReversed', 'sort', 'r
 const PICKING = new Set(['find', 'findLast', 'at']);
 const MAP = 'map';
 const FLAT_MAP = 'flatMap';
-const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const CLOSED: Values = { found: [], isOpen: false };
 const OPEN: Values = { found: [], isOpen: true };
 const UNDEFINED = 'undefined';

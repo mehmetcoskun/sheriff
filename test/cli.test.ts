@@ -1,9 +1,6 @@
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
-import { linkSheriff, linkTools, makeProject } from './fixture';
-
-const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
+import { CLI, linkSheriff, linkTools, makeProject } from './fixture';
 
 describe('sheriff CLI', () => {
   it('prints one JSON report, streams KARNE_STEP progress and exits 1 on a failure', async () => {
@@ -13,7 +10,7 @@ describe('sheriff CLI', () => {
     expect(code).toBe(1);
     expect(report.projects).toEqual(['web', 'repo']);
     expect(report.steps.structure).toBe(
-      'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve yerel derleme klasörü',
+      'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve sabit, yerel derleme klasörü',
     );
     expect(report.results.web.structure).toMatchObject({ status: 'fail', count: 1, items: [{ file: 'src/BadName.ts' }] });
     expect(report.results.web.i18n.status).toBe('na');
