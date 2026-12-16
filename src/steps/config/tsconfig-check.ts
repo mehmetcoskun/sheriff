@@ -1,5 +1,5 @@
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
-import { appBin, isInstalled } from '#src/source/app-bin';
+import { appBin, missingDependencies } from '#src/source/app-bin';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { runCommand } from '#src/source/run-command';
 import { hasTypeScript } from '#src/source/typescript-files';
@@ -32,7 +32,8 @@ export async function tsconfigFindings(app: App, root: string): Promise<Finding[
   const projects = graph.projects.map((project) => project.path);
   const tsc = appBin(app.dir, root, 'tsc');
   // Before `bun install` the packages step reports the one missing install.
-  if (!tsc) return isInstalled(app, root) ? [{ file: 'package.json', text: 'typescript kurulu değil; tsconfig ayarı çözülemiyor' }] : [];
+  if (!tsc)
+    return missingDependencies(app.dir, root).length === 0 ? [{ file: 'package.json', text: 'typescript kurulu değil; tsconfig ayarı çözülemiyor' }] : [];
   const isStrictDefault = await strictByDefault(tsc, app.dir);
   return (await Promise.all(projects.map((project) => projectFindings(tsc, app, project, isStrictDefault)))).flat();
 }

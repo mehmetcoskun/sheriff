@@ -30,6 +30,7 @@ async function checkChunk(dir: string, files: string[]): Promise<Finding[]> {
 
 export const formatStep: Step = {
   key: 'format',
+  isInstallNeeded: true,
   title: 'Prettier biçimi (satır 160), uygulamanın tüm dosyaları',
   run: async (app) => {
     const files = (await projectFiles(app)).filter((path) => !NOT_FORMATTED.test(path));
