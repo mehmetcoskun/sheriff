@@ -1,4 +1,5 @@
 import type { Step } from '#src/types';
+import { configStep } from './config/config-step';
 import { duplicatesStep } from './duplicates-step';
 import { i18nStep } from './i18n/i18n-step';
 import { commitsStep, privateNotesStep } from './repo-steps';
@@ -10,6 +11,6 @@ import { testsStep } from './tools/tests-step';
 import { typesStep } from './tools/types-step';
 import { unusedStep } from './unused-step';
 
-export const APP_STEPS: Step[] = [packagesStep, typesStep, lintStep, formatStep, structureStep, duplicatesStep, unusedStep, i18nStep, testsStep];
+export const APP_STEPS: Step[] = [packagesStep, configStep, typesStep, lintStep, formatStep, structureStep, duplicatesStep, unusedStep, i18nStep, testsStep];
 
 export const REPO_STEPS: Step[] = [commitsStep, privateNotesStep];

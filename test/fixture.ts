@@ -48,6 +48,11 @@ export async function linkTools(dir: string): Promise<void> {
   await Promise.all(LINKED_TOOLS.map((name) => symlink(join(SHERIFF_MODULES, name), join(dir, 'node_modules', name))));
 }
 
+// Apps extend sheriff's profiles through node_modules/sheriff, as an installed copy would be reached.
+export async function linkSheriff(dir: string): Promise<void> {
+  await symlink(join(import.meta.dirname, '..'), join(dir, 'node_modules', 'sheriff'));
+}
+
 export function findingsOf(outcome: StepOutcome): Finding[] {
   if (Array.isArray(outcome)) return outcome;
   if ('reason' in outcome) throw new Error(`step did not apply: ${outcome.reason}`);
