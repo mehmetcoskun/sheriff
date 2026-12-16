@@ -31,7 +31,6 @@
   },
   "dependencies": {
     "@ianvs/prettier-plugin-sort-imports": "^4.7.1",
-    "jscpd": "^5.4.3",
     "knip": "^6.55.0",
     "oxc-parser": "^0.162.0",
     "oxlint": "^1.98.0",

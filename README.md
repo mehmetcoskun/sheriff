@@ -4,7 +4,7 @@ Bir projenin "temiz" tanımını tek komutta denetler. Proje kökünden çalış
 
 Bir uygulamada denetlenecek dosyalar: git'te izlenen ya da izlenmeyen ama yok sayılmayan dosyalar, üretilmiş kod ve `sheriff.json#ignore` desenleri hariç. Bu liste bütün adımlarda ortaktır.
 
-Denetimlerin tamamı sheriff'in kendi bağımlılıklarıyla çalışır: oxlint ve tip bilgili motoru, Prettier ve eklentileri, knip, jscpd, oxc-parser. Uygulamanın kendi `lint` betiğine bakılmaz. Tip denetimi ve testler uygulamanın kendi `typescript`, `vitest` ya da `jest` kurulumuyla çalışır.
+Denetimlerin tamamı sheriff'in kendi bağımlılıklarıyla çalışır: oxlint ve tip bilgili motoru, Prettier ve eklentileri, knip, oxc-parser. Uygulamanın kendi `lint` betiğine bakılmaz. Tip denetimi ve testler uygulamanın kendi `typescript`, `vitest` ya da `jest` kurulumuyla çalışır.
 
 ## Ne denetler
 
@@ -22,7 +22,7 @@ Her uygulama için:
   - tsconfig'te `noImplicitAny` ve `strictNullChecks` açık.
   - eslint ve `expo lint` yok (ayar dosyası, paket ya da betik).
   - Expo uygulamasında test yalnız jest + `jest-expo` preset (`package.json#jest` ya da jest ayar dosyası); `@testing-library/react-native` ve `vitest` paketi, `maestro/` ya da `.maestro/` klasörü kırmızı.
-  - knip, jscpd ve Prettier eklentileri uygulamaya kurulmaz (sheriff getirir).
+  - knip ve Prettier eklentileri uygulamaya kurulmaz (sheriff getirir).
 - `types`: tsconfig projelerinin her biri uygulamanın kendi `tsc`'siyle. Hiçbir projeye girmeyen kaynak dosya kırmızı.
 - `lint`: oxlint, tip bilgili, `--deny-warnings`.
 - `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
@@ -47,7 +47,7 @@ Her uygulama için:
 - `booleans`: evet/hayır değeri taşıyan her ad `is`, `has` ya da `can` ile başlar (sabitlerde `IS_`, `HAS_`, `CAN_`; baştaki `_` yok sayılır). Tip, uygulamanın TypeScript denetleyicisiyle bulunur.
   - Muaf: kütüphane tipine aynı adla aktarılan değer, kütüphane tipini uygulayan üye, bileşen props tipinde HTML boolean nitelik adları ve `asChild` (props tipi, bileşenin ilk parametresinin ya da `FC<Props>` gibi kendi tipinin tip denetleyicisinde çözüldüğü bildirim; aynı adlı başka tip muaf olmaz, `import type { Props as Data }` gibi takma adlar izlenir; bileşen JSX ya da React'ın `createElement`'ini çağıran fonksiyondur), `_` önekli ve okunmayan parametre, `sheriff.json#externalNames`.
   - Hiçbir tsconfig projesinde olmayan dosyalar notlarda listelenir.
-- `duplicates`: iki yerde aynı olan en az 6 anlamlı satır, bir uygulamanın ortak dosya listesindeki kod dosyaları (`.js`/`.ts` ailesi) arasında. jscpd yalnız aday bulur (5 satır, 20 belirteç); satırları sheriff sayar ve her iki tarafta ayrı ayrı 6'ya ulaşmasını ister. Boş satır, yalnız yorum, import/re-export satırı, yalnız kapanış ya da noktalama (`});`, `</Tag>`, `) : (`, `return (`) ve kopyanın yalnız noktalamasına değdiği kenar satırı sayılmaz. jscpd'nin satır içindeki tek bir farklı belirteçte böldüğü, aynı satırda buluşan parçalar tek kopyadır. Çeviri ve veri JSON'u karşılaştırılmaz. Uygulamalar arası kopya (ör. web ile mobil) bu sürümde denetlenmez.
+- `duplicates`: iki yerde aynı olan en az 6 anlamlı satır, bir uygulamanın ortak dosya listesindeki kod dosyaları arasında; `.js`/`.jsx`/`.ts`/`.tsx` (ve `.mjs`/`.cts` …) birbiriyle de karşılaştırılır. Kopyayı sheriff kendisi arar (harici araç yok): yorumlar ve import/re-export ifadeleri sözdizimi ağacındaki aralıklarıyla maskelenir (aynı satırdaki kod sayılır), boş satır ve yalnız kapanış ya da noktalama satırı (`});`, `</Tag>`, `) : (`, `return (`) sayılmaz, kalan satırlar baştaki/sondaki boşluk atılarak birebir karşılaştırılır. Tek bir adı farklı satır aynı sayılmaz. `gql`/`graphql` şablonlarındaki seçim kümeleri de satırdır (çözüm fragment). Bulgu kopyanın sonraki yerinde, sayılan ilk satırda durur ve ilk yerini gösterir; aynı parça birçok dosyadaysa her biri ilk yere karşı bir kez yazılır. Varlık/DTO alan bildirimleri muaf değildir. Çeviri ve veri JSON'u karşılaştırılmaz. Uygulamalar arası kopya (ör. web ile mobil) bu sürümde denetlenmez.
 - `unused`: knip ile kullanılmayan dosya, export (giriş dosyalarınınki dahil, `includeEntryExports`), paket ve knip'in bildirdiği her tür (bilinmeyen tür kendi adıyla, girdisi geldiği gibi); `duplicates` iki adı birlikte yazar, knip'in çalışamaması bulgudur.
   - **Ayar:** uygulamanın JSON knip ayarı ya da `package.json#knip` sheriff'in varsayılanıyla geçici bir kopyada birleştirilir; `includeEntryExports` üst düzeyde ve her workspace'te açılır. Kod biçimindeki ayar (`knip.ts` …) kendi hâliyle çalışır (notta yazar), değeri okunup denetlenir. Okunamayan ayar, `exclude`, `include` ya da `rules: { tür: 'off' }` ile bir türün kapatılması ve kod biçimli ayarda `includeEntryExports: false` kırmızıdır.
   - **İstisnalar:** çalışma anında yüklenen ve knip'in eklentisiyle çözülemeyen paket (Apollo'nun `@as-integrations/express5`'i gibi) projenin knip ayarında `ignoreDependencies` ile verilir; rapor bu istisnaları notta listeler. Nest GraphQL'e `registerEnumType` ile verilen enum'un üyeleri API'nin parçası sayılır. Paketin `exports` alanının (string, alt yol, koşullu, iç içe) gösterdiği dosyaların export'ları düşülür ve notta yazar.
@@ -145,7 +145,7 @@ bun add -d github:mehmetcoskun/sheriff
    export default { ...tailwind, tailwindStylesheet: './src/styles/theme.css' };
    ```
 
-Prettier eklentileri, knip ve jscpd uygulamalara kurulmaz; kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
+Prettier eklentileri ve knip uygulamalara kurulmaz; kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
 
 ## Kullanım
 
@@ -157,7 +157,7 @@ bun run check --json     # Karne için tek JSON rapor; ilerleme stderr'de KARNE_
 bun run check --hook     # kanca kipi (git kancasında kendiliğinden açılır)
 ```
 
-Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; kopya bulguları yalnız satır taşır (kopya satır ortasındaki bir belirteçte başlayabilir, sütunu yol göstermez); dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
+Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; kopya bulguları yalnız satır taşır (kopya bütün satırlardan oluşur); dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
 
 **Kanca kipi:**
 

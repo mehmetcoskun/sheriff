@@ -8,7 +8,7 @@ import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
 import { readJsonObject } from './read-json';
 
 // Sheriff brings these itself; a copy inside the app drifts from the shared settings.
-const SHERIFF_TOOLS = new Set(['knip', 'jscpd']);
+const SHERIFF_TOOLS = new Set(['knip']);
 const PRETTIER_PLUGIN = /(^|\/)prettier-plugin-/;
 const ESLINT_CONFIG = /^(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.\w+)?)$/;
 const OLD_LINT_COMMAND = /\b(expo lint|eslint)\b/;

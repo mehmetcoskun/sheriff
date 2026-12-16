@@ -199,12 +199,12 @@ describe('configStep tsconfig', () => {
 });
 
 describe('configStep old tools', () => {
-  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip and jscpd', async () => {
+  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip; jscpd is no longer a sheriff tool', async () => {
     const tools = { dependencies: ['knip', 'jscpd'] };
     const sheriffCopy = await sheriffApp({ 'package.json': JSON.stringify({ name: 'sheriff' }) }, tools);
     expect((await run(sheriffCopy)).texts).toEqual([]);
     const shop = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, tools);
-    expect((await run(shop)).texts).toEqual(['knip uygulamaya kurulmaz; sheriff kendisi getirir', 'jscpd uygulamaya kurulmaz; sheriff kendisi getirir']);
+    expect((await run(shop)).texts).toEqual(['knip uygulamaya kurulmaz; sheriff kendisi getirir']);
   });
 
   it('fails eslint packages and scripts, and a jest-expo preset that is only a comment', async () => {
