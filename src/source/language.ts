@@ -43,3 +43,9 @@ export function isTurkishProse(text: string): boolean {
   if (score.words === 1) return score.hasTurkishWord;
   return score.turkish >= MIN_TURKISH_SCORE && score.turkish > score.english;
 }
+
+// Plainly English: at least two English function words and no Turkish sign at all.
+export function isEnglishProse(text: string): boolean {
+  const score = languageScore(text);
+  return score.english >= MIN_TURKISH_SCORE && score.turkish === 0;
+}

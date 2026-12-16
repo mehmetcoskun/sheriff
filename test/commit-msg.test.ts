@@ -39,6 +39,6 @@ describe('sheriff commit-msg', () => {
       runCommand(['bun', CLI, 'commit-msg'], dir),
     ]);
     expect([good.code, bad.code, missing.code]).toEqual([0, 1, 2]);
-    expect(bad.output).toContain('✗ commit mesajında co-author ya da üretici notu var');
+    expect(bad.output).toContain('✗ commit mesajında yasak satır: Co-Authored-By: Someone <x@y.z>');
   });
 });

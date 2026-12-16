@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises';
-import { commitFindings } from './steps/repo-steps';
+import { commitFindings } from './steps/commit-rules';
 import type { Finding } from './types';
 
 // `git commit -v` puts the diff below this line; git drops it, so the check does too.
@@ -17,8 +17,7 @@ export function storedMessage(raw: string): string {
 }
 
 export function messageFindings(message: string): Finding[] {
-  const [subject = '', ...body] = message.split('\n');
-  return commitFindings([{ hash: 'commit mesajı', subject, body: body.join('\n') }]);
+  return commitFindings([{ hash: 'commit mesajı', message }]);
 }
 
 // The commit-msg hook calls this before the commit exists, with the same rules the commits step applies afterwards.
