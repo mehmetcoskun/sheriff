@@ -6,7 +6,7 @@ import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-proje
 import { appBin } from '#src/source/app-bin';
 import { runCommand, type CommandOutput } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
-import { located, matches, tail } from './tool-output';
+import { located, matches, tail, unique } from './tool-output';
 
 const TSC_ERROR = /^(\S+?)\((\d+),\d+\): error (.*)$/;
 
@@ -51,7 +51,6 @@ export const typesStep: Step = {
     if (!tsc) return [...missing, { file: 'package.json', text: 'typescript kurulu değil; tip kontrolü yapılamıyor' }];
     const perProject = (await Promise.all(graph.projects.map((project) => checkProject(tsc, app, project)))).flat();
     // A file shared by two projects reports the same error twice.
-    const unique = perProject.filter((finding, index) => perProject.findIndex((other) => JSON.stringify(other) === JSON.stringify(finding)) === index);
-    return [...missing, ...unique];
+    return [...missing, ...unique(perProject)];
   },
 };

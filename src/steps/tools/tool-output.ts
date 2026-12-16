@@ -1,13 +1,20 @@
 import type { Finding } from '#src/types';
 
 const MAX_TAIL_LINES = 30;
+export function unique(findings: Finding[]): Finding[] {
+  const seen = new Set<string>();
+  return findings.filter((finding) => {
+    const key = JSON.stringify(finding);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
 
+// A tool that fails without findings is one problem, however many lines it prints; the last lines carry the cause.
 export function tail(output: string): Finding[] {
-  return output
-    .trim()
-    .split('\n')
-    .slice(-MAX_TAIL_LINES)
-    .map((text) => ({ file: '', text }));
+  const lines = output.trim().split('\n').slice(-MAX_TAIL_LINES);
+  return [{ file: '', text: `araç hatası: ${lines.join('\n')}` }];
 }
 
 export function matches(output: string, pattern: RegExp, toFinding: (match: RegExpMatchArray) => Finding): Finding[] {
