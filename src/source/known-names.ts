@@ -16,8 +16,8 @@ export const DEFAULT_EXPORT = 'default';
 export const DECLARATION_FILE = /\.d\.[cm]?ts$/;
 // A module's index stands for its folder: `tr/index.ts` holds the language's keys at the root.
 export const INDEX = 'index';
-// KK 13/29: names are English; a letter outside ASCII, such as a Turkish one, gives a name away as written in another language.
-export const NON_ASCII = /\P{ASCII}/u;
+// KK 13/29: names are English; a letter outside ASCII (a Turkish one, or a combining mark that makes one), not an emoji or symbol, gives a name away as written in another language.
+export const NON_ASCII_LETTER = /(?=\P{ASCII})[\p{L}\p{M}]/u;
 export const REQUIRE = 'require';
 // Letters only Turkish writes.
 export const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;

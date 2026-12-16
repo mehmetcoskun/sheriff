@@ -1,6 +1,6 @@
 import { basename, dirname } from 'node:path';
 import type { Router } from '#src/apps/router';
-import { NON_ASCII } from '#src/source/known-names';
+import { NON_ASCII_LETTER } from '#src/source/known-names';
 import type { Finding } from '#src/types';
 import { isRouteName } from './route-names';
 
@@ -36,9 +36,9 @@ export function namingFindings(path: string, router: Router | null): Finding[] {
   const start = routeStart(folders, router);
   const isValid = (name: string, index: number, isFolder: boolean): boolean =>
     router && start !== null && index >= start ? isRouteName(router.kind, name, isFolder) : name.split('.').every((part) => KEBAB_SEGMENT.test(part));
-  const foreignFolder = folders.find((folder) => NON_ASCII.test(folder));
+  const foreignFolder = folders.find((folder) => NON_ASCII_LETTER.test(folder));
   if (foreignFolder) return [{ file: path, text: `klasör adı İngilizce olmalı (ASCII dışı harf): ${foreignFolder}` }];
-  if (NON_ASCII.test(fileName(path))) return [{ file: path, text: 'dosya adı İngilizce olmalı (ASCII dışı harf)' }];
+  if (NON_ASCII_LETTER.test(fileName(path))) return [{ file: path, text: 'dosya adı İngilizce olmalı (ASCII dışı harf)' }];
   const badFolder = folders.find((folder, index) => !isValid(folder, index, true));
   if (badFolder) return [{ file: path, text: `klasör adı küçük harf ve tireli olmalı: ${badFolder}` }];
   return isValid(fileName(path), folders.length, false) ? [] : [{ file: path, text: 'dosya adı küçük harf ve tireli olmalı' }];

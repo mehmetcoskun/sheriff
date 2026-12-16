@@ -51,3 +51,29 @@ describe('English names (R1.14)', () => {
     expect(namingFindings('src/cart-summary.ts', null)).toEqual([]);
   });
 });
+
+describe('englishNameFindings type positions and letters (R9.4)', () => {
+  it('fails parameter names of function types, declared functions and signatures, and a fixed computed key', () => {
+    const lines = [
+      'type Handler = (öğe: string) => void;',
+      'declare function run(öğe: string): void;',
+      'interface Api { run(şey: number): void; (sıra: number): void; new (kök: number): Api }',
+      'type Make = new (ürün: number) => Api;',
+      "export class Example { ['ödeme']() {} }",
+    ];
+    expect(englishNameFindings(parse('src/a.ts', lines)).map((finding) => `${String(finding.line)} ${finding.text}`)).toEqual([
+      '1 ad İngilizce olmalı (ASCII dışı harf): öğe',
+      '2 ad İngilizce olmalı (ASCII dışı harf): öğe',
+      '3 ad İngilizce olmalı (ASCII dışı harf): şey',
+      '3 ad İngilizce olmalı (ASCII dışı harf): sıra',
+      '3 ad İngilizce olmalı (ASCII dışı harf): kök',
+      '4 ad İngilizce olmalı (ASCII dışı harf): ürün',
+      '5 ad İngilizce olmalı (ASCII dışı harf): ödeme',
+    ]);
+  });
+
+  it('counts letters only, a decomposed one included, not an emoji or a symbol', () => {
+    const lines = ["type User = { '💡': string; '→': number };", 'const s\u0327ehir = 1;', 'export const all = [s\u0327ehir];'];
+    expect(englishNameFindings(parse('src/a.ts', lines)).map((finding) => finding.line)).toEqual([2]);
+  });
+});
