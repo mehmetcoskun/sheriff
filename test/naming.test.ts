@@ -31,8 +31,13 @@ describe('namingFindings', () => {
       'src/routes/-components/side-bar.tsx',
       'src/routes/script[.]js.tsx',
       'src/renderer/src/routes/_app/index.tsx',
+      'src/routes/{-$lang}/about.tsx',
+      'src/routes/posts.{-$category}.tsx',
     ];
     expect(failing(valid, TANSTACK)).toEqual([]);
+    expect(
+      failing(['src/routes/$PostId.tsx', 'src/routes/posts/$PostId/index.tsx', 'src/routes/{-$Lang}.tsx', 'src/routes/{$lang}.tsx'], TANSTACK),
+    ).toHaveLength(4);
     expect(failing(['src/routes/userList.tsx', 'src/routes/a..b.tsx', 'src/routes/$Id.tsx', 'src/pages/$id.tsx'], TANSTACK)).toHaveLength(4);
   });
 
@@ -49,6 +54,7 @@ describe('namingFindings', () => {
     ];
     expect(failing(valid, EXPO)).toEqual([]);
     expect(failing(['src/features/(group)/list.tsx', 'src/app/(App)/index.tsx', 'src/app/_helper.tsx', 'src/app/$id.tsx'], EXPO)).toHaveLength(4);
+    expect(failing(['src/app/[UserId].tsx', 'src/app/[UserId]/index.tsx', 'src/app/[...Rest].tsx'], EXPO)).toHaveLength(3);
   });
 
   it('gives no route grammar to an app without a detected router', () => {

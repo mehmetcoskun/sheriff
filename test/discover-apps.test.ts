@@ -93,6 +93,22 @@ describe('discoverApps workspaces and errors', () => {
     ]);
   });
 
+  it('adds a TanStack routesDirectory outside src as source, once', async () => {
+    const root = await makeProject({
+      'web/package.json': JSON.stringify({ dependencies: { '@tanstack/react-router': '1' } }),
+      'web/tsr.config.json': '{ "routesDirectory": "./pages/" }',
+      'web/src/main.tsx': '',
+      'web/pages/index.tsx': '',
+      'admin/package.json': JSON.stringify({ dependencies: { '@tanstack/react-router': '1' } }),
+      'admin/tsr.config.json': '{ "routesDirectory": "src/routes" }',
+      'admin/src/main.tsx': '',
+    });
+    expect((await discoverApps(root)).apps.map((app) => [app.name, app.sourceDirs])).toEqual([
+      ['admin', ['src']],
+      ['web', ['src', 'pages']],
+    ]);
+  });
+
   it('reports listed apps that are missing, unknown keys, broken JSON and an empty project', async () => {
     const listed = await makeProject({ 'web/package.json': '{}', 'sheriff.json': JSON.stringify({ apps: ['web', 'admin'], ignores: ['x'] }) });
     expect((await discoverApps(listed)).problems).toEqual([

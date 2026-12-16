@@ -4,8 +4,8 @@ const ESCAPED_DOT = '[.]';
 const ESCAPE_MARK = '\u0000';
 const KEBAB = '[a-z0-9]+(?:[-\\u0000][a-z0-9]+)*';
 const PARAM = '[a-z][a-zA-Z0-9]*';
-// TanStack: $param, $ (splat), __root, _layout and layout_ , (group), -excluded, each dot a nesting level.
-const TANSTACK_SEGMENT = new RegExp(`^(\\$|\\$${PARAM}|__root|_?${KEBAB}_?|\\(${KEBAB}\\)|-${KEBAB})$`);
+// TanStack: $param, {-$param} (optional), $ (splat), __root, _layout and layout_ , (group), -excluded, each dot a nesting level.
+const TANSTACK_SEGMENT = new RegExp(`^(\\$|\\$${PARAM}|\\{-\\$${PARAM}\\}|__root|_?${KEBAB}_?|\\(${KEBAB}\\)|-${KEBAB})$`);
 const EXPO_FOLDER = `\\(${KEBAB}(?:,${KEBAB})*\\)|\\[(?:\\.\\.\\.)?${PARAM}\\]|${KEBAB}`;
 // Expo Router: (group), (a,b), [param], [...rest], _layout, +not-found, +html, name+api, plus its other reserved + files.
 const EXPO_SEGMENT = new RegExp(`^(${EXPO_FOLDER}|_layout|\\+(?:not-found|html|native-intent|middleware)|(?:${KEBAB}|\\[${PARAM}\\])\\+api)$`);

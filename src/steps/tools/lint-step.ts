@@ -1,15 +1,18 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { detectRouter, type Router } from '#src/apps/router';
 import { OXLINT_CONFIG } from '#src/source/known-names';
 import { manifestBin, packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
+import { isRouteFile } from '#src/steps/structure/naming';
 import type { App, Finding, Step } from '#src/types';
 import { inChunks, tail, unique } from './tool-output';
 
 const LINTED_FILE = /\.[cm]?[jt]sx?$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
+const FILENAME_RULE = '(filename-case)';
 
 function textOf(value: JsonValue | undefined): string {
   return typeof value === 'string' ? value : '';
@@ -38,6 +41,11 @@ function diagnosticFindings(stdout: string): Finding[] | null {
     .map((diagnostic) => ({ file: textOf(diagnostic['filename']), ...positionOf(diagnostic), text: diagnosticText(diagnostic) }));
 }
 
+// Route files follow the router's own grammar, which the structure step checks; only the detected router's folder is let off filename-case.
+function isRouteFileName(finding: Finding, router: Router | null): boolean {
+  return router !== null && finding.text.includes(FILENAME_RULE) && isRouteFile(finding.file, router);
+}
+
 async function lintChunk(app: App, files: string[]): Promise<Finding[]> {
   const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', join(app.dir, OXLINT_CONFIG), '--type-aware', '--deny-warnings', '--format', 'json', ...files];
   const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
@@ -60,7 +68,8 @@ export const lintStep: Step = {
     if (files.length === 0) return [{ file: '', text: 'lint edilecek kaynak dosyası yok' }];
     const results: Finding[] = [];
     for (const chunk of inChunks(files)) results.push(...(await lintChunk(app, chunk)));
+    const router = await detectRouter(app.dir, app.dependencies);
     // Project-wide diagnostics such as tsconfig errors repeat in every chunk.
-    return unique(results);
+    return unique(results).filter((finding) => !isRouteFileName(finding, router));
   },
 };

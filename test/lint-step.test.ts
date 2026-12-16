@@ -54,4 +54,20 @@ describe('lintStep', () => {
     const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
     expect(findings).toEqual([expect.objectContaining({ file: 'src/hash.ts', line: 1, text: expect.stringContaining('no-cycle') })]);
   });
+
+  it('lets off filename-case only in the detected router folder', async () => {
+    const clean = 'export const total = 1;\n';
+    const dir = await makeProject({
+      ...PROJECT,
+      'tsr.config.json': '{ "routesDirectory": "src/pages/" }',
+      'src/pages/$postId.ts': clean,
+      'src/routes/$postId.ts': clean,
+    });
+    const files = async (dependencies: string[]): Promise<string[]> => {
+      const outcome = await lintStep.run(makeApp(dir, { hasReact: false, dependencies, ignore: [] }), dir);
+      return Array.isArray(outcome) ? outcome.map((finding) => finding.file).sort() : [];
+    };
+    expect(await files(['@tanstack/react-router'])).toEqual(['src/routes/$postId.ts']);
+    expect(await files([])).toEqual(['src/pages/$postId.ts', 'src/routes/$postId.ts']);
+  });
 });

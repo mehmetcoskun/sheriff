@@ -5,13 +5,5 @@
   "rules": {
     "react/rules-of-hooks": "error",
     "react/only-export-components": "off"
-  },
-  "overrides": [
-    {
-      "files": ["**/routes/**", "**/app/**"],
-      "rules": {
-        "unicorn/filename-case": "off"
-      }
-    }
-  ]
+  }
 }

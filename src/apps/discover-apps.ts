@@ -7,10 +7,10 @@ import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
 import { discoverFolders, listedFolders, ROOT_FOLDER } from './app-folders';
 import { readProjectConfig, type ProjectConfig } from './project-config';
+import { detectRouter, type Router } from './router';
 
 const SOURCE_DIRS = ['src', 'test'];
 // Expo Router keeps its screens in a root app/ folder, which is source like src/.
-const EXPO_ROUTER_DIR = 'app';
 const LOCALES_FOLDER = 'locales';
 const REPO_ID = 'repo';
 
@@ -39,11 +39,18 @@ function appId(folder: string): string {
   return folder === REPO_ID ? `./${REPO_ID}` : folder;
 }
 
+// A router folder outside src, such as Expo's app/ or a TanStack routesDirectory of pages/, is source the router reads.
+function withRouterRoot(sourceDirs: string[], router: Router | null): string[] {
+  const root = router?.root;
+  if (!root || root === '.' || sourceDirs.some((sourceDir) => root === sourceDir || root.startsWith(`${sourceDir}/`))) return sourceDirs;
+  return [...sourceDirs, root];
+}
+
 async function loadApp(root: string, folder: string, config: ProjectConfig): Promise<App> {
   const dir = folder === ROOT_FOLDER ? root : join(root, folder);
   const manifest = parseJsonc(await readFile(join(dir, 'package.json'), 'utf8'));
   const dependencies = isRecord(manifest) ? DEPENDENCY_GROUPS.flatMap((group) => keysOf(manifest[group])) : [];
-  const candidates = dependencies.includes('expo-router') ? [...SOURCE_DIRS, EXPO_ROUTER_DIR] : SOURCE_DIRS;
+  const candidates = withRouterRoot(SOURCE_DIRS, await detectRouter(dir, dependencies));
   const sourceDirs = candidates.filter((sourceDir) => existsSync(join(dir, sourceDir)));
   return {
     name: appId(folder),
