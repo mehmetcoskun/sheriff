@@ -62,26 +62,28 @@ function implementsMigration(node: AstNode, ancestors: AstNode[]): boolean {
   return children(node, 'implements').some((item) => isPackageName(child(item, 'expression'), MIGRATION_INTERFACE, ancestors));
 }
 
-// The value a setting ends up with, a later entry or spread winning; undefined when no entry sets it or a spread cannot be read (R10.0: no verdict).
-function entryOf(object: Located, name: string, index: CodeIndex, depth = 0): Located | undefined {
+// The value a setting ends up with, a later entry or spread winning: the entry, `absent` when no entry surely sets it, `unknown` when a spread or key that may set it cannot be read (R10.0: no verdict).
+type Entry = Located | 'absent' | 'unknown';
+
+function entryOf(object: Located, name: string, index: CodeIndex, depth = 0): Entry {
   for (const property of children(object.node, 'properties').toReversed()) {
     if (property.type === 'SpreadElement') {
       const spread = depth < MAX_ALIASES ? objectLiteralOf(child(property, 'argument'), object.file, index) : null;
-      const found = spread ? entryOf(spread, name, index, depth + 1) : undefined;
-      if (found || !spread) return found;
+      const found = spread ? entryOf(spread, name, index, depth + 1) : 'unknown';
+      if (found !== 'absent') return found;
       continue;
     }
     const key = propertyName(property, object.file, index);
     const value = child(property, 'value');
-    if (key === null) return undefined;
+    if (key === null) return 'unknown';
     if (key === name && value) return { node: value, file: object.file };
   }
-  return undefined;
+  return 'absent';
 }
 
 // Proven on: a non-empty list, glob or table of migrations, or `migrationsRun: true`; `[] as const`, `false`, a constant that is `false` and an unknown value are not.
-function isOn(value: Located | undefined, index: CodeIndex): boolean {
-  if (!value) return false;
+function isOn(value: Entry, index: CodeIndex): boolean {
+  if (typeof value === 'string') return false;
   const known = staticValue(value.node, value.file, index);
   if (known !== NOT_STATIC)
     return known === true || (typeof known === 'string' && known.length > 0) || (typeof known === 'object' && known !== null && Object.keys(known).length > 0);
@@ -119,8 +121,8 @@ function moduleSettings(call: AstNode, ancestors: AstNode[], file: CodeFile, ind
   const module = object?.type === 'Identifier' ? importOf(nameOf(object) ?? '', ancestors) : null;
   if (!isSetup || module?.source !== NEST_TYPEORM) return [];
   const options = objectLiteralOf(children(call, 'arguments')[0], file, index);
-  const entry = options ? entryOf(options, USE_FACTORY, index) : undefined;
-  const factory = entry ? resolvedExpression(entry.node, entry.file, index) : null;
+  const entry = options ? entryOf(options, USE_FACTORY, index) : 'absent';
+  const factory = typeof entry === 'string' ? null : resolvedExpression(entry.node, entry.file, index);
   const returned = factory && FUNCTIONS.has(factory.node.type) ? returnedValues(factory) : [];
   const fromFactory = factory ? returned.map((value) => objectLiteralOf(value, factory.file, index)) : [];
   return [options, ...fromFactory].filter((found): found is Located => found !== null);

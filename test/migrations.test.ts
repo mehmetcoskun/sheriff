@@ -66,6 +66,13 @@ describe('migration settings followed across files and values (R10.0, R10.2, rev
     expect(textsOf(nested)).toEqual([]);
   });
 
+  it('gives no verdict when a later spread that cannot be read may override the setting, even through a constant', () => {
+    const nested = [ORM, 'const override = { ...loadSettings() };', 'export const source = new DataSource({ migrationsRun: true, ...override });'];
+    expect(textsOf(nested)).toEqual([]);
+    const closed = [ORM, "const override = { type: 'postgres' };", 'export const source = new DataSource({ migrationsRun: true, ...override });'];
+    expect(textsOf(closed)).toEqual(['3 migration yok: TypeORM ayarında migrationsRun']);
+  });
+
   it('follows a setting imported from another file', () => {
     const files = {
       'src/settings.ts': ["export const settings = { type: 'postgres', migrations: ['dist/migrations/*.js'] };"],
