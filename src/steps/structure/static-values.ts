@@ -10,6 +10,8 @@ type Static = string | number | boolean | null | undefined | Static[] | { [key: 
 type Result = Static | typeof NOT_STATIC;
 
 const NEGATE = '-';
+const LENGTH = 'length';
+const INDEX = /^(0|[1-9]\d*)$/;
 
 // Names are followed this many steps (`const A = B`, `ROOTS.customers`) before the value counts as unknown.
 const MAX_STEPS = 32;
@@ -56,9 +58,19 @@ function memberValue(node: AstNode, context: Context): Result {
   const object = evaluate(field(node, 'object'), context);
   const isComputed = field(node, 'computed') === true;
   const key = isComputed ? stringOf(evaluate(field(node, 'property'), context)) : nameOf(field(node, 'property'));
-  if (key === null || object === NOT_STATIC || typeof object !== 'object' || object === null) return NOT_STATIC;
-  if (!Object.hasOwn(object, key)) return NOT_STATIC;
-  return Array.isArray(object) ? object[Number(key)] : object[key];
+  return key === null || object === NOT_STATIC ? NOT_STATIC : propertyValue(object, key);
+}
+
+// A property of a static value as JavaScript reads it: a list's `length` and its numbered items, a string's `length`, an object's own keys; anything else (a method, a missing key) is not static.
+function propertyValue(object: Static, key: string): Result {
+  const isIndex = INDEX.test(key);
+  if (Array.isArray(object)) {
+    if (key === LENGTH) return object.length;
+    return isIndex && Number(key) < object.length ? object[Number(key)] : NOT_STATIC;
+  }
+  if (typeof object === 'string') return key === LENGTH ? object.length : NOT_STATIC;
+  if (typeof object !== 'object' || object === null) return NOT_STATIC;
+  return Object.hasOwn(object, key) ? object[key] : NOT_STATIC;
 }
 
 function literalValue(node: AstNode): Result {

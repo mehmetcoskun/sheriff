@@ -220,3 +220,24 @@ describe('duplicate queries: transformers and document identity (review 13)', ()
     expect(await run({ 'src/use-both.ts': file })).toEqual([]);
   });
 });
+
+describe('duplicate queries: changes through another name and list properties (review 13)', () => {
+  const source = (lines: string[], key: string): string[] => [
+    IMPORT,
+    ...lines,
+    `export const useA = () => useQuery({ queryKey: ${key}, queryFn: () => fetch('/a') });`,
+  ];
+
+  it('leaves a key changed through another name for the same list unknown', async () => {
+    const indirect = source(["const key = ['a'];", 'const other = key;', "other.push('b');"], 'key');
+    expect(await run({ 'src/use-a.ts': indirect, 'src/use-b.ts': keyed("['a']") })).toEqual([]);
+  });
+
+  it("reads a list's length, and leaves a property it cannot read unknown", async () => {
+    const length = source(["const tags = ['a'];"], "['x', tags.length]");
+    expect(await run({ 'src/use-a.ts': length, 'src/use-b.ts': keyed("['x', 1]") })).toHaveLength(1);
+    expect(await run({ 'src/use-a.ts': length, 'src/use-b.ts': keyed("['x', null]") })).toEqual([]);
+    const missing = source(["const tags = ['a'];"], "['x', tags[5]]");
+    expect(await run({ 'src/use-a.ts': missing, 'src/use-b.ts': keyed("['x', undefined]") })).toEqual([]);
+  });
+});
