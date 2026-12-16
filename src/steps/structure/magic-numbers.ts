@@ -1,10 +1,10 @@
 import { Visitor, type Expression, type Statement } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
+import { TEST_CODE_FILE } from '#src/source/test-files';
 import type { Finding } from '#src/types';
 
 const ALLOWED = new Set([-1, 0, 1, 2]);
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
-const TEST_FILE = /\.(test|spec|e2e-spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\//;
 
 type Range = { start: number; end: number };
 
@@ -30,7 +30,7 @@ function namedConstantRanges(body: Statement[]): Range[] {
 
 // oxlint's no-magic-numbers skips object values and JSX attributes; these are the places a bare number hides most often.
 export function magicNumberFindings(source: ParsedSource): Finding[] {
-  if (TEST_FILE.test(source.path)) return [];
+  if (TEST_CODE_FILE.test(source.path)) return [];
   const named = namedConstantRanges(source.program.body);
   const findings: Finding[] = [];
   const check = (value: Expression): void => {

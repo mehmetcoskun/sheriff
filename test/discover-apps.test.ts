@@ -55,7 +55,9 @@ describe('discoverApps', () => {
     const { apps } = await discoverApps(root);
     expect(apps.map((app) => app.name)).toEqual(['web']);
   });
+});
 
+describe('discoverApps workspaces and errors', () => {
   it('expands workspaces into root-relative ids, keeps uncommitted apps and opens a linked folder once', async () => {
     const root = await makeProject({
       'package.json': JSON.stringify({ name: 'root', workspaces: ['apps/*', 'packages/*'] }),

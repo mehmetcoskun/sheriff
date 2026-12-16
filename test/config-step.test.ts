@@ -1,6 +1,8 @@
-import { copyFile, mkdir } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { dirname, join, matchesGlob } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
+import { TEST_CODE_FILE } from '#src/source/test-files';
 import { configStep } from '#src/steps/config/config-step';
 import type { App, StepOutcome } from '#src/types';
 import { linkSheriff, linkTools, makeApp, makeProject } from './fixture';
@@ -88,7 +90,9 @@ describe('configStep oxlint', () => {
       'istisna: eslint/max-lines = ["error",{"max":250,"skipBlankLines":false,"skipComments":true}] (tüm dosyalar)',
     ]);
   });
+});
 
+describe('configStep oxlint limits', () => {
   it('fails a core rule missing from the profile when turned off, a wider allow list and a lowered category', async () => {
     const config = {
       extends: [PROFILE],
@@ -242,5 +246,30 @@ describe('configStep old tools', () => {
       'Expo uygulamasında jest, jest-expo preset ile çalışır',
       'Maestro testi kullanılmaz',
     ]);
+  });
+});
+
+describe('oxlint.base.json test override', () => {
+  it('covers exactly the files sheriff treats as test code, and keeps the 80-line function limit there', async () => {
+    const profile = parseJsonc(await readFile(join(import.meta.dirname, '..', 'oxlint.base.json'), 'utf8'));
+    const overrides = isRecord(profile) && Array.isArray(profile['overrides']) ? profile['overrides'] : [];
+    const testOverride = overrides.find((override) => isRecord(override) && isRecord(override['rules']) && override['rules']['eslint/max-lines'] !== undefined);
+    const globs = isRecord(testOverride) && Array.isArray(testOverride['files']) ? testOverride['files'].filter((glob) => typeof glob === 'string') : [];
+    const paths = [
+      'src/a.spec.tsx',
+      'src/a.test.mjs',
+      'src/a.e2e-spec.cts',
+      'test/helper.ts',
+      'src/__tests__/a.ts',
+      'src/a.ts',
+      'src/latest/a.ts',
+      'src/contest.ts',
+    ];
+    for (const path of paths)
+      expect(
+        globs.some((glob) => matchesGlob(path, glob)),
+        path,
+      ).toBe(TEST_CODE_FILE.test(path));
+    expect(isRecord(testOverride) && isRecord(testOverride['rules']) ? testOverride['rules']['eslint/max-lines-per-function'] : null).toBeUndefined();
   });
 });

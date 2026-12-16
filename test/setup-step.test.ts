@@ -66,7 +66,9 @@ describe('setupStep', () => {
     expect(texts).toContain('.githooks/commit-msg: kanca mesajı denetlemeli: exec bun run --silent check commit-msg "$1"');
     expect(texts).toContain('package.json: check betiği yalnız sheriff olmalı ("check": "sheriff")');
   });
+});
 
+describe('setupStep pre-push and root', () => {
   it('accepts a pre-push hook running several apps under set -e and a hooks path written as ./.githooks', async () => {
     const root = await wiredRoot();
     await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nset -e\nbun run --cwd api test:e2e\ncd web\nbun run test:e2e\n');

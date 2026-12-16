@@ -65,10 +65,36 @@
   },
   "overrides": [
     {
-      "files": ["**/*.test.ts", "**/*.spec.ts", "**/*.test.tsx", "**/*.e2e-spec.ts", "**/test/**"],
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.test.mts",
+        "**/*.test.cts",
+        "**/*.test.js",
+        "**/*.test.jsx",
+        "**/*.test.mjs",
+        "**/*.test.cjs",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/*.spec.mts",
+        "**/*.spec.cts",
+        "**/*.spec.js",
+        "**/*.spec.jsx",
+        "**/*.spec.mjs",
+        "**/*.spec.cjs",
+        "**/*.e2e-spec.ts",
+        "**/*.e2e-spec.tsx",
+        "**/*.e2e-spec.mts",
+        "**/*.e2e-spec.cts",
+        "**/*.e2e-spec.js",
+        "**/*.e2e-spec.jsx",
+        "**/*.e2e-spec.mjs",
+        "**/*.e2e-spec.cjs",
+        "**/test/**",
+        "**/__tests__/**"
+      ],
       "rules": {
         "eslint/no-magic-numbers": "off",
-        "eslint/max-lines-per-function": "off",
         "eslint/max-lines": [
           "error",
           {

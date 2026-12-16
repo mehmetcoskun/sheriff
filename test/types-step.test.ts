@@ -60,7 +60,9 @@ describe('typesStep', () => {
     await linkTools(covered);
     expect(await typesStep.run(makeApp(covered), covered)).toEqual([]);
   });
+});
 
+describe('typesStep references and missing setup', () => {
   it('fails a reference that points nowhere instead of skipping it', async () => {
     const dir = await makeProject({ 'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }) });
     await linkTools(dir);
