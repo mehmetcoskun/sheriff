@@ -89,3 +89,17 @@ describe('queryHookFindings', () => {
     expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([4, 4, 8]);
   });
 });
+
+describe('queryHookFindings namespace copies (review 5)', () => {
+  it('follows a copied namespace and leaves a parameter named like the namespace alone (review 5)', () => {
+    const source = parse('src/user-list.tsx', [
+      "import * as rq from '@tanstack/react-query';",
+      'const api = rq;',
+      'const again = api;',
+      'export function A() { return api.useQuery({}); }',
+      'export function B() { return again.useMutation({}); }',
+      'export function run(rq: { useQuery: () => number }) { return rq.useQuery(); }',
+    ]);
+    expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([4, 5]);
+  });
+});

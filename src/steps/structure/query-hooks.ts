@@ -21,7 +21,23 @@ function queryImports(source: ParsedSource): QueryImports {
   const entries = imports.flatMap((entry) => entry.entries);
   const names = entries.filter((entry) => entry.importName.kind === 'Name' && isQueryApi(entry.importName.name ?? '')).map((entry) => entry.localName.value);
   const namespaces = entries.filter((entry) => entry.importName.kind === 'NamespaceObject').map((entry) => entry.localName.value);
-  return { names: new Set([...names, ...destructuredApis(source, new Set(namespaces))]), namespaces: new Set(namespaces) };
+  const namespaceSet = withAliases(source, new Set(namespaces));
+  return { names: new Set([...names, ...destructuredApis(source, namespaceSet)]), namespaces: namespaceSet };
+}
+
+// `const api = rq` reaches the namespace under another name, also through a chain of such copies; copying an API itself is already a use.
+function withAliases(source: ParsedSource, known: Set<string>): Set<string> {
+  const names = new Set(known);
+  let size = -1;
+  while (size !== names.size) {
+    size = names.size;
+    walk(source.program, (node) => {
+      const id = field(node, 'id');
+      const isCopy = node.type === 'VariableDeclarator' && isNode(id) && id.type === 'Identifier' && names.has(nameOf(field(node, 'init')) ?? '');
+      if (isCopy) names.add(nameOf(id) ?? '');
+    });
+  }
+  return names;
 }
 
 const NOT_REFERENCES: Record<string, string> = { MemberExpression: 'property', Property: 'key' };
@@ -70,8 +86,9 @@ export function queryHookFindings(source: ParsedSource): Finding[] {
   const findings: Finding[] = [];
   walk(source.program, (node, ancestors) => {
     if (!isQueryReference(node, ancestors.at(-1), imports) || isBinding(ancestors)) return;
-    const name = field(node, 'name');
-    if (typeof name === 'string' && isShadowed(name, ancestors)) return;
+    // `rq.useQuery` is the namespace's only while `rq` is; a parameter named rq is something else.
+    const name = node.type === 'MemberExpression' ? nameOf(field(node, 'object')) : nameOf(node);
+    if (name !== null && isShadowed(name, ancestors)) return;
     findings.push({ file: source.path, ...source.at(node.start), text: 'sorgu ya da mutasyon adı olan bir use-*.ts hook’unda durmalı' });
   });
   return findings;
