@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runChecks } from '#src/run-checks';
@@ -6,6 +6,7 @@ import { missingDependencies } from '#src/source/app-bin';
 import { makeApp, makeProject } from './fixture';
 
 const OPTIONS = { isJson: true, isQuiet: true, isHook: false, only: 'web' };
+const UNREADABLE = 0o000;
 const TOOL_STEPS = ['config', 'types', 'lint', 'format', 'booleans', 'unused', 'tests'];
 
 async function webProject(): Promise<string> {
@@ -45,7 +46,23 @@ describe('an app whose dependencies are not installed', () => {
     await writeFile(join(root, 'node_modules', 'vitest', 'package.json'), '{ broken');
     expect(missingDependencies(web, root)).toEqual(['vitest (bozuk kurulum)']);
     await writeFile(join(root, 'node_modules', 'vitest', 'package.json'), JSON.stringify({ version: '3.0.0-beta.1' }));
-    expect(missingDependencies(web, root)).toEqual([]);
+    expect(missingDependencies(web, root)).toEqual(['vitest (kurulu 3.0.0-beta.1, istenen 3)']);
     expect(missingDependencies(web, web)).toEqual(['vitest']);
+  });
+});
+
+describe('install guard: ranges outside semver, pre-releases and unreadable manifests', () => {
+  it('only asks a workspace package to be there, takes a pre-release its range names, and reports an unreadable manifest', async () => {
+    const manifest = { name: 'web', dependencies: { shared: 'workspace:*', beta: '^1.0.0-beta.0', locked: '1' } };
+    const root = await makeProject({
+      'web/package.json': JSON.stringify(manifest),
+      'node_modules/shared/package.json': JSON.stringify({ name: 'shared' }),
+      'node_modules/beta/package.json': JSON.stringify({ version: '1.0.0-beta.2' }),
+      'node_modules/locked/package.json': JSON.stringify({ version: '1.0.0' }),
+    });
+    const web = join(root, 'web');
+    expect(missingDependencies(web, root)).toEqual([]);
+    await chmod(join(root, 'node_modules', 'locked', 'package.json'), UNREADABLE);
+    expect(missingDependencies(web, root)).toEqual(['locked (package.json okunamadı: EACCES)']);
   });
 });

@@ -32,20 +32,28 @@ function installedDependencies(appDir: string): [string, string][] {
   });
 }
 
-function installedVersion(manifestPath: string): string | null {
-  const manifest = parseJsonc(readFileSync(manifestPath, 'utf8'));
-  const version = isRecord(manifest) ? manifest['version'] : null;
-  return typeof version === 'string' ? version : null;
+type Installed = { version: string | null } | { problem: string };
+
+// An unreadable manifest is a finding of its own, not a crash of the whole run.
+function installedVersion(manifestPath: string): Installed {
+  try {
+    const manifest = parseJsonc(readFileSync(manifestPath, 'utf8'));
+    const version = isRecord(manifest) ? manifest['version'] : null;
+    return { version: typeof version === 'string' ? version : null };
+  } catch (error) {
+    return { problem: error instanceof Error && 'code' in error ? String(error.code) : String(error) };
+  }
 }
 
-// What is wrong with one declared package: absent, unreadable, or a version outside the range; ranges that are not semver (workspace:, github:…) only need to exist.
+// Absent, unreadable or outside its semver range (pre-releases as semver itself allows); workspace:, github: or file: only need to exist.
 function installProblem(appDir: string, root: string, [name, range]: [string, string]): string | null {
   const manifestPath = findUp(appDir, root, join(name, 'package.json'));
   if (manifestPath === null) return name;
-  const version = installedVersion(manifestPath);
-  if (version === null) return `${name} (bozuk kurulum)`;
-  const isSemverRange = validRange(range) !== null;
-  return isSemverRange && !satisfies(version, range, { includePrerelease: true }) ? `${name} (kurulu ${version}, istenen ${range})` : null;
+  const installed = installedVersion(manifestPath);
+  if ('problem' in installed) return `${name} (package.json okunamadı: ${installed.problem})`;
+  if (validRange(range) === null) return null;
+  if (installed.version === null) return `${name} (bozuk kurulum)`;
+  return satisfies(installed.version, range) ? null : `${name} (kurulu ${installed.version}, istenen ${range})`;
 }
 
 // Each declared package must resolve from the app as far up as the project root, in a version its range allows; a node_modules folder alone may hold someone else's packages.
