@@ -274,3 +274,19 @@ describe('duplicatesStep renaming against the line before and by declaration (re
     ]);
   });
 });
+
+describe('duplicatesStep JavaScript tokens (review 11)', () => {
+  it('keeps operators of more than one character whole', async () => {
+    const lines = (body: string): string[] => ['x', 'y', 'z', 'p', 'q', 'r'].map((name) => `  ${name}(${body});`);
+    expect(await texts({ 'src/first.ts': fn('first', lines('a++ + b')), 'src/second.ts': fn('second', lines('a + ++b')) })).toEqual([]);
+    expect(await texts({ 'src/first.ts': fn('first', lines('a?.b ?? c')), 'src/second.ts': fn('second', lines('a ? .5 : c')) })).toEqual([]);
+  });
+
+  it('keeps the spaces inside a template line as its content', async () => {
+    const block = (indent: string): string[] => ['  const text = `', ...['one', 'two', 'three', 'four', 'five', 'six'].map((word) => `${indent}${word}`), '`;'];
+    expect(await texts({ 'src/first.ts': fn('first', block('  ')), 'src/second.ts': fn('second', block('    ')) })).toEqual([]);
+    expect(await texts({ 'src/first.ts': fn('first', block('  ')), 'src/second.ts': fn('second', block('  ')) })).toEqual([
+      'src/second.ts:2 7 satır src/first.ts:2 ile aynı',
+    ]);
+  });
+});

@@ -11,8 +11,9 @@ type Range = { start: number; end: number; kind: 'skip' | 'literal' | 'graphql';
 
 const GRAPHQL_TAGS = new Set(['gql', 'graphql']);
 
-// Words and numbers are one token, every other visible character its own: `x(i+1)` and `x(i + 1)` read alike.
-const CODE_TOKEN = /[\p{L}\p{N}_$]+|\S/gu;
+// ECMAScript's punctuators of more than one character, longest first, so `a++ + b` and `a + ++b` stay apart; a name is one token, any other visible character its own: `x(i+1)` and `x(i + 1)` read alike.
+const CODE_TOKEN =
+  />>>=|\.\.\.|===|!==|\*\*=|<<=|>>=|>>>|&&=|\|\|=|\?\?=|=>|==|!=|<=|>=|&&|\|\||\?\?|\?\.(?!\d)|\+\+|--|\+=|-=|\*=|\/=|%=|&=|\|=|\^=|<<|>>|\*\*|[\p{L}\p{N}_$]+|\S/gu;
 // Names standing as keys are part of a shape, never a local binding: `a.prev`, `{ prev: 1 }`, `{ prev }`.
 const KEY_FIELDS: Record<string, string> = {
   MemberExpression: 'property',
@@ -61,7 +62,8 @@ function sourceFacts(source: ParsedSource): { literals: Range[]; locals: Map<num
       literals.push(...ranges);
     }
     const value = field(node, 'value');
-    const isText = node.type === 'Literal' && (typeof value === 'string' || field(node, 'regex') !== undefined);
+    // Strings, numbers (`1_000`, `0x1f`, `1e3`, `10n`) and regular expressions are kept exactly as written.
+    const isText = node.type === 'Literal' && value !== null && typeof value !== 'boolean';
     const isPlainTemplate = node.type === 'TemplateElement' && !graphql.has(node.start);
     if (isText || isPlainTemplate) literals.push({ start: node.start, end: node.end, kind: 'literal' });
     const name = node.type === 'Identifier' ? nameOf(node) : null;
@@ -80,14 +82,12 @@ function codeTokens(text: string, from: number, to: number, locals: Map<number, 
   });
 }
 
-// A literal spanning lines is one token on each of its lines; the indentation of a line inside it is layout, the rest is kept as written.
+// A literal spanning lines is one token on each of its lines, its content kept whole, the spaces inside a template line included.
 function literalTokens(text: string, range: Range): Token[] {
-  const parts = text.slice(range.start, range.end).split('\n');
   const tokens: Token[] = [];
   let offset = range.start;
-  for (const part of parts) {
-    const kept = parts.length > 1 ? part.trim() : part;
-    if (kept !== '') tokens.push({ offset: offset + part.indexOf(kept), text: kept, local: null, isCounted: true });
+  for (const part of text.slice(range.start, range.end).split('\n')) {
+    if (part.trim() !== '') tokens.push({ offset, text: part, local: null, isCounted: true });
     offset += part.length + 1;
   }
   return tokens;
