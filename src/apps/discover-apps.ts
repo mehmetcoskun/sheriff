@@ -46,10 +46,14 @@ function appId(folder: string): string {
   return folder === REPO_ID ? `./${REPO_ID}` : folder;
 }
 
+// Without a configured folder every `routes` folder is a route root, so one beside `src` is source too.
+const DEFAULT_ROUTES = 'routes';
+
 // A router folder outside src, such as Expo's app/ or a TanStack routesDirectory of pages/, is source the router reads.
 function withRouterRoot(sourceDirs: string[], router: Router | null): string[] {
-  const root = router?.root;
-  if (!root || root === '.' || sourceDirs.some((sourceDir) => root === sourceDir || root.startsWith(`${sourceDir}/`))) return sourceDirs;
+  if (!router) return sourceDirs;
+  const root = router.root ?? DEFAULT_ROUTES;
+  if (root === '.' || sourceDirs.some((sourceDir) => root === sourceDir || root.startsWith(`${sourceDir}/`))) return sourceDirs;
   return [...sourceDirs, root];
 }
 

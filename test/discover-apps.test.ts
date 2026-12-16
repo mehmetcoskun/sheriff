@@ -105,7 +105,7 @@ describe('discoverApps workspaces and errors', () => {
     expect((await discoverApps(root)).apps[0]?.localesDirs).toEqual(['src/features/pay/locales', 'src/locales']);
   });
 
-  it('adds a TanStack routesDirectory outside src as source, once', async () => {
+  it('adds a TanStack routesDirectory outside src as source, once, and a top-level routes folder when none is configured', async () => {
     const root = await makeProject({
       'web/package.json': JSON.stringify({ dependencies: { '@tanstack/react-router': '1' } }),
       'web/tsr.config.json': '{ "routesDirectory": "./pages/" }',
@@ -114,9 +114,13 @@ describe('discoverApps workspaces and errors', () => {
       'admin/package.json': JSON.stringify({ dependencies: { '@tanstack/react-router': '1' } }),
       'admin/tsr.config.json': '{ "routesDirectory": "src/routes" }',
       'admin/src/main.tsx': '',
+      'site/package.json': JSON.stringify({ dependencies: { '@tanstack/react-router': '1' } }),
+      'site/src/main.tsx': '',
+      'site/routes/index.tsx': '',
     });
     expect((await discoverApps(root)).apps.map((app) => [app.name, app.sourceDirs])).toEqual([
       ['admin', ['src']],
+      ['site', ['src', 'routes']],
       ['web', ['src', 'pages']],
     ]);
   });
