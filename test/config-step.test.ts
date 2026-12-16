@@ -171,6 +171,21 @@ describe('configStep tsconfig', () => {
 });
 
 describe('configStep old tools', () => {
+  it('fails eslint packages and scripts, and a jest-expo preset that is only a comment', async () => {
+    const jestConfig = "// preset: 'jest-expo'\nmodule.exports = { preset: 'react-native' };\n";
+    const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
+    const app = await sheriffApp(
+      { 'jest.config.js': jestConfig, '.prettierrc.mjs': prettier },
+      { dependencies: ['expo', 'jest', 'jest-expo', 'eslint', 'eslint-config-expo'], scripts: { check: 'eslint . && tsc' } },
+    );
+    expect((await run(app)).texts).toEqual([
+      'eslint kullanılmaz; paket kaldırılmalı: eslint',
+      'eslint kullanılmaz; paket kaldırılmalı: eslint-config-expo',
+      'eslint / expo lint kullanılmaz (betik check: eslint . && tsc)',
+      'Expo uygulamasında jest, jest-expo preset ile çalışır',
+    ]);
+  });
+
   it('accepts an Expo app whose jest uses the jest-expo preset', async () => {
     const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
     const manifest = JSON.stringify({ name: 'mobile', jest: { preset: 'jest-expo' } });
@@ -190,7 +205,7 @@ describe('configStep old tools', () => {
     expect((await run(app)).texts).toEqual([
       "Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: './tailwind.config.js' olmalı",
       'eslint kullanılmaz; lint sheriff ile oxlint',
-      'expo lint kullanılmaz (betik: lint)',
+      'eslint / expo lint kullanılmaz (betik lint: expo lint)',
       'Expo uygulamasında @testing-library/react-native kullanılmaz; test yalnız jest + jest-expo',
       'Expo uygulamasında jest, jest-expo preset ile çalışır',
       'Maestro testi kullanılmaz',
