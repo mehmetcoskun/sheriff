@@ -27,8 +27,8 @@ describe('unusedStep', () => {
     });
     const app = makeApp(dir, { ignore: ['src/legacy/**'] });
     expect(findingsOf(await unusedStep.run(app, dir))).toEqual([
-      { file: 'package.json', line: 1, text: 'kullanılmayan geliştirme paketi: vitest' },
-      { file: 'src/a.ts', line: 2, text: 'kullanılmayan export: onlyLegacy' },
+      { file: 'package.json', line: 1, column: 71, text: 'kullanılmayan geliştirme paketi: vitest' },
+      { file: 'src/a.ts', line: 2, column: 14, text: 'kullanılmayan export: onlyLegacy' },
     ]);
   });
 });
@@ -43,7 +43,9 @@ describe('unusedStep knip setup and report (2.16)', () => {
       'src/tool.ts': 'console.log(1);',
       'src/gql/graphql.ts': 'export const generated = 1;',
     });
-    expect(findingsOf(await unusedStep.run(makeApp(dir), dir))).toEqual([{ file: 'src/index.ts', line: 3, text: 'kullanılmayan export: unusedEntry' }]);
+    expect(findingsOf(await unusedStep.run(makeApp(dir), dir))).toEqual([
+      { file: 'src/index.ts', line: 3, column: 14, text: 'kullanılmayan export: unusedEntry' },
+    ]);
   });
 
   it('names both sides of a duplicate export and says when knip itself fails', async () => {
@@ -52,10 +54,12 @@ describe('unusedStep knip setup and report (2.16)', () => {
       'src/index.ts': "import first, { named } from './a';\nconsole.log(first, named);",
       'src/a.ts': 'export const named = 1;\nexport default named;',
     });
-    expect(findingsOf(await unusedStep.run(makeApp(dir), dir))).toEqual([{ file: 'src/a.ts', line: 1, text: 'iki adla export edilmiş: named, default' }]);
+    expect(findingsOf(await unusedStep.run(makeApp(dir), dir))).toEqual([
+      { file: 'src/a.ts', line: 1, column: 14, text: 'iki adla export edilmiş: named, default' },
+    ]);
     const broken = await makeProject({ 'package.json': '{}', 'knip.ts': 'throw new Error("bad");' });
     const outcome = await unusedStep.run(makeApp(broken), broken);
-    expect(findingsOf(outcome)[0]?.text).toMatch(/^knip çalışmadı: /);
+    expect(findingsOf(outcome).map((finding) => finding.text)).toEqual(['knip ayarı okunamadı: error: bad', expect.stringMatching(/^knip çalışmadı: /)]);
   });
 
   it('leaves the exports of a package’s published entry files alone', async () => {

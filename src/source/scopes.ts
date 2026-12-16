@@ -32,7 +32,8 @@ function declarationIn(statement: unknown, name: string): AstNode | null {
   const exported = EXPORTS.has(statement.type) ? field(statement, 'declaration') : null;
   if (isNode(exported)) return declarationIn(exported, name);
   if (statement.type === 'ImportDeclaration') return importDeclaration(statement, name);
-  if (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration') return nameOf(field(statement, 'id')) === name ? statement : null;
+  if (statement.type === 'FunctionDeclaration' || statement.type === 'ClassDeclaration' || statement.type === 'TSEnumDeclaration')
+    return nameOf(field(statement, 'id')) === name ? statement : null;
   if (statement.type !== 'VariableDeclaration') return null;
   const declarations = field(statement, 'declarations');
   const found = Array.isArray(declarations) ? declarations.find((declarator: unknown) => isNode(declarator) && bindsName(field(declarator, 'id'), name)) : null;

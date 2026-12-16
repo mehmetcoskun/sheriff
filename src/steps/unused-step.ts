@@ -7,9 +7,10 @@ import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { userIgnoredFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
+import { exposedEnums, isExposedMember } from './exposed-enums';
 import { knipSetup } from './knip-config';
 
-type KnipEntry = { name?: string; namespace?: string; line?: number };
+type KnipEntry = { name?: string; namespace?: string; line?: number; col?: number };
 type KnipIssue = { [kind: string]: unknown };
 type KnipReport = { issues?: KnipIssue[] };
 
@@ -43,15 +44,20 @@ function isEntry(value: unknown): value is KnipEntry {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-// `duplicates` and `cycles` list a group of names per issue; the rest one name each, a namespace export as `ns.name`.
-function entryFinding(file: string, kind: string, entry: unknown): Finding | null {
+function entryName(part: unknown): string {
+  if (!isEntry(part)) return typeof part === 'string' ? part : JSON.stringify(part);
+  if (part.name === undefined) return JSON.stringify(part);
+  return part.namespace ? `${part.namespace}.${part.name}` : part.name;
+}
+
+// `duplicates` and `cycles` list a group of names per issue; the rest one name each, a namespace export as `ns.name`; an unknown shape shows as it came.
+function entryFinding(file: string, kind: string, entry: unknown): Finding {
   const label = KNIP_KINDS[kind] ?? kind;
   if (kind === 'files') return { file, text: label };
-  const group = Array.isArray(entry) ? entry.filter(isEntry) : [entry].filter(isEntry);
-  const [first] = group;
-  if (!first) return null;
-  const names = group.map((part) => (part.namespace ? `${part.namespace}.${part.name ?? ''}` : (part.name ?? ''))).join(', ');
-  return { file, line: first.line, text: `${label}: ${names}` };
+  const group: unknown[] = Array.isArray(entry) ? entry : [entry];
+  const [first] = group.filter(isEntry);
+  const place = first?.line === undefined ? {} : { line: first.line, ...(first.col === undefined ? {} : { column: first.col }) };
+  return { file, ...place, text: `${label}: ${group.map(entryName).join(', ')}` };
 }
 
 // Every kind the report carries is shown, an unknown one under knip's own name, so a newer knip never hides a finding.
@@ -60,7 +66,7 @@ function knipFindings(report: KnipReport): Finding[] {
     const file = typeof issue['file'] === 'string' ? issue['file'] : '';
     return Object.entries(issue)
       .filter(([kind, entries]) => !ROW_KEYS.has(kind) && Array.isArray(entries))
-      .flatMap(([kind, entries]) => (Array.isArray(entries) ? entries.flatMap((entry) => entryFinding(file, kind, entry) ?? []) : []));
+      .flatMap(([kind, entries]) => (Array.isArray(entries) ? entries.map((entry) => entryFinding(file, kind, entry)) : []));
   });
 }
 
@@ -71,11 +77,21 @@ function isExportFinding(finding: Finding): boolean {
   return EXPORT_KINDS.some((label) => finding.text.startsWith(`${label}:`));
 }
 
-// A package's `exports` map is its public face: what those files export is used by the projects that install it, not inside it.
+// Every file an `exports` field points at: a string, a subpath map, conditions (`import`, `require`, `types`) nested at any depth, or fallback lists.
+function exportTargets(value: JsonValue | undefined): string[] {
+  if (typeof value === 'string') return [value.replace(LEADING_DOT, '')];
+  if (Array.isArray(value)) return value.flatMap(exportTargets);
+  return isRecord(value) ? Object.values(value).flatMap(exportTargets) : [];
+}
+
+// A package's `exports` field is its public face: what those files export is used by the projects that install it, not inside it.
 function publishedFiles(manifest: JsonValue): Set<string> {
-  const exportsMap = isRecord(manifest) ? manifest['exports'] : undefined;
-  const targets = isRecord(exportsMap) ? Object.values(exportsMap) : [];
-  return new Set(targets.flatMap((target) => (typeof target === 'string' ? [target.replace(LEADING_DOT, '')] : [])));
+  return new Set(exportTargets(isRecord(manifest) ? manifest['exports'] : undefined));
+}
+
+function publishedNotes(published: Set<string>, findings: Finding[]): Finding[] {
+  const kept = [...published].filter((file) => findings.some((finding) => finding.file === file && isExportFinding(finding)));
+  return kept.map((file) => ({ file: 'package.json', text: `${file} package.json exports girişi; export'ları paketi kuranlarca kullanılır sayıldı` }));
 }
 
 async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]; notes: Finding[] }> {
@@ -85,14 +101,14 @@ async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]
   // Knip's own ignore options only hide results; a left-out file must not count as a user of what it imports.
   const { code, stdout, output } = await withoutFiles(app.dir, await userIgnoredFiles(app), (dir) => runCommand(argv, dir));
   const json = stdout.slice(stdout.indexOf('{'), stdout.lastIndexOf('}') + 1);
-  if (code === KNIP_FAILED || !json) return { findings: [{ file: '', text: `knip çalışmadı: ${output.trim()}` }], notes: setup.notes };
+  if (code === KNIP_FAILED || !json) return { findings: [...setup.findings, { file: '', text: `knip çalışmadı: ${output.trim()}` }], notes: setup.notes };
   const report: KnipReport = JSON.parse(json);
   // Generated code stays in the run, since the app imports it, but nothing in it is reported.
+  const shown = knipFindings(report).filter((finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)));
   const published = publishedFiles(manifest);
-  const findings = knipFindings(report).filter(
-    (finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)) && !(published.has(finding.file) && isExportFinding(finding)),
-  );
-  return { findings, notes: setup.notes };
+  const exposed = await exposedEnums(app);
+  const findings = shown.filter((finding) => !(published.has(finding.file) && isExportFinding(finding)) && !isExposedMember(finding, exposed));
+  return { findings: [...setup.findings, ...findings], notes: [...setup.notes, ...publishedNotes(published, shown)] };
 }
 
 export const unusedStep: Step = {

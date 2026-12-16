@@ -1,49 +1,114 @@
 import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { runCommand } from '#src/source/run-command';
 import type { Finding } from '#src/types';
 
 const JSON_CONFIGS = ['knip.json', 'knip.jsonc', '.knip.json', '.knip.jsonc'];
-const CODE_CONFIGS = ['knip.ts', 'knip.config.ts', 'knip.js', 'knip.config.js'];
+const CODE_CONFIGS = ['knip.ts', 'knip.config.ts', 'knip.js', 'knip.config.js', 'knip.mts', 'knip.mjs'];
 const DEFAULT_CONFIG = join(import.meta.dirname, '..', '..', 'knip.default.json');
 const MERGED_LISTS = ['ignore', 'ignoreDependencies', 'ignoreBinaries'];
+const ENTRY_EXPORTS = 'includeEntryExports';
+const WORKSPACES = 'workspaces';
+const IGNORED_DEPENDENCIES = 'ignoreDependencies';
+const RULE_OFF = 'off';
+const ERROR_LINE = /^\s*(error|\w*Error):/;
+// Loads a knip setting written as code the way knip does, a function called, and prints its value; RegExps and functions as text.
+const EVALUATE = [
+  'const loaded = await import(process.argv[1]);',
+  "let config = loaded.default ?? loaded; if (typeof config === 'function') config = await config();",
+  "console.log(JSON.stringify(config, (key, value) => value instanceof RegExp ? String(value) : typeof value === 'function' ? '[function]' : value));",
+].join('\n');
 
-// The arguments knip runs with, and a note when the app's own setting could not take sheriff's defaults in.
-export type KnipSetup = { args: string[]; notes: Finding[] };
+// The arguments knip runs with, findings for a setting that turns sheriff's checks off, notes on what the app's own setting excepts.
+export type KnipSetup = { args: string[]; findings: Finding[]; notes: Finding[] };
 
 type Config = { [key: string]: JsonValue };
+type Own = { config: Config; file: string; isCode: boolean } | { problem: Finding } | null;
 
 async function readObject(path: string): Promise<Config | null> {
   const { value, error } = parseJsoncChecked(await readFile(path, 'utf8'));
   return error === null && isRecord(value) ? value : null;
 }
 
-function merged(own: Config, defaults: Config): Config {
-  const lists = MERGED_LISTS.map((key) => {
-    const mine = own[key];
-    const theirs = defaults[key];
-    return [key, [...(Array.isArray(mine) ? mine : []), ...(Array.isArray(theirs) ? theirs : [])]];
-  });
-  return { ...own, ...Object.fromEntries(lists), includeEntryExports: true };
+// Knip takes a single string where it takes a list; both are read as a list.
+function shown(value: JsonValue): string {
+  return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-async function ownConfig(appDir: string, manifest: JsonValue): Promise<Config | string | null> {
+function listOf(value: JsonValue | undefined): JsonValue[] {
+  if (Array.isArray(value)) return value;
+  return value === undefined || value === null ? [] : [value];
+}
+
+// Every workspace gets includeEntryExports too, since a workspace's own value wins over the top-level one in knip.
+function withEntryExports(workspaces: JsonValue | undefined): JsonValue | undefined {
+  if (!isRecord(workspaces)) return workspaces;
+  return Object.fromEntries(Object.entries(workspaces).map(([name, value]) => [name, isRecord(value) ? { ...value, [ENTRY_EXPORTS]: true } : value]));
+}
+
+function merged(own: Config, defaults: Config): Config {
+  const lists = MERGED_LISTS.map((key) => [key, [...listOf(own[key]), ...listOf(defaults[key])]]);
+  const workspaces = withEntryExports(own[WORKSPACES]);
+  return { ...own, ...Object.fromEntries(lists), [ENTRY_EXPORTS]: true, ...(workspaces === undefined ? {} : { [WORKSPACES]: workspaces }) };
+}
+
+// R2.12: a setting may add ignores, but not switch a kind of finding or entry exports off.
+function disablingFindings(config: Config, file: string, isCode: boolean): Finding[] {
+  const excluded = listOf(config['exclude']).map((kind) => `knip ayarı ${shown(kind)} denetimini kapatıyor (exclude)`);
+  const included = listOf(config['include']);
+  const only = included.length > 0 ? [`knip ayarı yalnız ${included.map(shown).join(', ')} denetimlerini açıyor (include)`] : [];
+  const rules = isRecord(config['rules']) ? Object.entries(config['rules']).filter(([, level]) => level === RULE_OFF) : [];
+  const off = rules.map(([kind]) => `knip ayarı ${kind} denetimini kapatıyor (rules)`);
+  const workspaces = isRecord(config[WORKSPACES]) ? Object.values(config[WORKSPACES]) : [];
+  const isEntryOff = [config, ...workspaces].some((part) => isRecord(part) && part[ENTRY_EXPORTS] === false);
+  // A JSON setting is rewritten with the value forced; one written as code keeps its own value, which wins over the command line.
+  const entry = isCode && isEntryOff ? [`knip ayarı ${ENTRY_EXPORTS} değerini kapatıyor`] : [];
+  return [...excluded, ...only, ...off, ...entry].map((text) => ({ file, text }));
+}
+
+async function codeConfig(appDir: string, file: string): Promise<Own> {
+  const { code, stdout, output } = await runCommand(['bun', '-e', EVALUATE, pathToFileURL(join(appDir, file)).href], appDir);
+  const { value, error } = parseJsoncChecked(stdout.trim());
+  // The runtime's own error line says why, ahead of the source excerpt it prints.
+  const reason = output.split('\n').find((line) => ERROR_LINE.test(line)) ?? output.trim().split('\n')[0] ?? '';
+  if (code !== 0 || error !== null || !isRecord(value)) return { problem: { file, text: `knip ayarı okunamadı: ${reason.trim()}` } };
+  return { config: value, file, isCode: true };
+}
+
+async function ownConfig(appDir: string, manifest: JsonValue): Promise<Own> {
   const file = JSON_CONFIGS.find((name) => existsSync(join(appDir, name)));
-  if (file) return (await readObject(join(appDir, file))) ?? file;
+  if (file) {
+    const config = await readObject(join(appDir, file));
+    return config ? { config, file, isCode: false } : { problem: { file, text: 'knip ayarı ayrıştırılamıyor' } };
+  }
   const inManifest = isRecord(manifest) ? manifest['knip'] : undefined;
-  if (isRecord(inManifest)) return inManifest;
-  return CODE_CONFIGS.find((name) => existsSync(join(appDir, name))) ?? null;
+  if (isRecord(inManifest)) return { config: inManifest, file: 'package.json', isCode: false };
+  const code = CODE_CONFIGS.find((name) => existsSync(join(appDir, name)));
+  return code ? codeConfig(appDir, code) : null;
+}
+
+// R6.2: a package the app loads at run time is excepted in its own knip setting, and the report says so.
+function exceptionNotes(own: Own): Finding[] {
+  if (own === null || 'problem' in own) return [];
+  return listOf(own.config[IGNORED_DEPENDENCIES]).map((name) => ({ file: own.file, text: `knip istisnası (ignoreDependencies): ${shown(name)}` }));
 }
 
 // The app may keep its own knip setting (R1.4); sheriff's ignores and includeEntryExports (R2.12) are added to it in a copy outside the app.
 export async function knipSetup(appDir: string, manifest: JsonValue, scratch: string): Promise<KnipSetup> {
   const defaults = (await readObject(DEFAULT_CONFIG)) ?? {};
   const own = await ownConfig(appDir, manifest);
-  // A setting written as code cannot be merged; it runs as written and sheriff's ignores apply to its results.
-  if (typeof own === 'string')
-    return { args: ['--include-entry-exports'], notes: [{ file: own, text: 'knip ayarı birleştirilemedi (kod ya da bozuk JSON); kendi hâliyle çalıştı' }] };
+  if (own !== null && 'problem' in own) return { args: ['--include-entry-exports'], findings: [own.problem], notes: [] };
+  const findings = own ? disablingFindings(own.config, own.file, own.isCode) : [];
+  const notes = exceptionNotes(own);
+  // A setting written as code runs as written, since its RegExps and functions do not survive a copy; sheriff's ignores apply to its results.
+  if (own?.isCode) {
+    const note = { file: own.file, text: 'knip ayarı kod biçiminde; sheriff varsayılanları eklenmeden kendi hâliyle çalıştı' };
+    return { args: ['--include-entry-exports'], findings, notes: [note, ...notes] };
+  }
   const path = join(scratch, 'knip.json');
-  await writeFile(path, JSON.stringify(own === null ? merged({}, defaults) : merged(own, defaults)));
-  return { args: ['--config', path], notes: [] };
+  await writeFile(path, JSON.stringify(merged(own?.config ?? {}, defaults)));
+  return { args: ['--config', path], findings, notes };
 }
