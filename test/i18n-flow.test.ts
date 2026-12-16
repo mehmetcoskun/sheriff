@@ -104,9 +104,21 @@ describe('i18nStep prefixes (review 7)', () => {
 describe('i18nStep partly traced keys (review 8)', () => {
   it('counts the traced branch and still shows the call when another branch cannot be traced', async () => {
     const source = "export const label = (isOn: boolean, value: string) => t(isOn ? 'items' : value);";
-    expect(await run({ 'src/locales/tr.json': JSON.stringify({ items: 'Öğeler' }), 'src/a.ts': source })).toEqual([
-      { file: 'src/a.ts', line: 1, text: 'çeviri anahtarının bir kolu statik izlenemiyor' },
-    ]);
+    expect(await run({ 'src/locales/tr.json': JSON.stringify({ items: 'Öğeler' }), 'src/a.ts': source })).toEqual({
+      findings: [],
+      notes: [{ file: 'src/a.ts', line: 1, text: 'çeviri anahtarının bir kolu statik izlenemiyor; o kol denetlenemedi' }],
+    });
+  });
+
+  it('still reports a missing key beside a call it cannot follow, but no key as unused (R11.3)', async () => {
+    const source = "export const label = (value: string) => [t('menu.ghost'), t(value)];";
+    expect(await run({ 'src/locales/tr.json': JSON.stringify({ menu: { open: 'Aç', close: 'Kapat' } }), 'src/a.ts': source })).toEqual({
+      findings: [{ file: 'src/a.ts', line: 1, text: 'çeviri dosyasında yok: menu.ghost' }],
+      notes: [
+        { file: 'src/a.ts', line: 1, text: 'çeviri anahtarı statik izlenemiyor; denetlenemedi' },
+        { file: '', text: '2 anahtarın kullanılmadığı kanıtlanamadı: statik izlenemeyen çeviri çağrısı var' },
+      ],
+    });
   });
 });
 

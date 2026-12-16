@@ -38,7 +38,9 @@ function languageFindings(languages: Map<string, LanguageKeys>, usages: KeyUsage
   });
 }
 
-function keyFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages, sites: Map<string, KeySite>): Finding[] {
+type Checked = { findings: Finding[]; notes: Finding[] };
+
+function keyFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages, sites: Map<string, KeySite>): Checked {
   const keys = new Set(sites.keys());
   const bases = new Set([...keys].map(baseKey));
   const everywhere = (key: string, mode: KeyMode): boolean => isPresent(key, mode, keys, bases);
@@ -52,10 +54,15 @@ function keyFindings(languages: Map<string, LanguageKeys>, usages: KeyUsages, si
     return named.has(key) || named.has(base) || [...usages.dynamic.keys()].some((prefix) => base.startsWith(prefix));
   };
   const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', ...sites.get(key), text: `kullanılmayan çeviri: ${key}` }));
-  // A key whose source could not be followed is shown at its call, so a check that could not be made is never a silent pass.
-  const open = usages.open.map((site) => ({ ...site, text: 'çeviri anahtarı statik izlenemiyor' }));
-  const partial = usages.partial.map((site) => ({ ...site, text: 'çeviri anahtarının bir kolu statik izlenemiyor' }));
-  return [...missing, ...languageFindings(languages, usages, everywhere), ...unused, ...open, ...partial];
+  // R11.3: a call that could not be followed proves no key wrong; it is a note at the call, so the check that could not be made is never a silent pass.
+  const open = usages.open.map((site) => ({ ...site, text: 'çeviri anahtarı statik izlenemiyor; denetlenemedi' }));
+  const partial = usages.partial.map((site) => ({ ...site, text: 'çeviri anahtarının bir kolu statik izlenemiyor; o kol denetlenemedi' }));
+  const findings = [...missing, ...languageFindings(languages, usages, everywhere)];
+  if (open.length + partial.length === 0) return { findings: [...findings, ...unused], notes: [] };
+  // Such a call may read any key, so no key can be shown unused while it stands.
+  const unproven =
+    unused.length > 0 ? [{ file: '', text: `${String(unused.length)} anahtarın kullanılmadığı kanıtlanamadı: statik izlenemeyen çeviri çağrısı var` }] : [];
+  return { findings, notes: [...open, ...partial, ...unproven] };
 }
 
 function mergedLanguages(folders: LocaleKeys[]): Map<string, LanguageKeys> {
@@ -76,6 +83,8 @@ export const i18nStep: Step = {
     const sites = new Map([...languages.values()].reverse().flatMap(({ keys }) => [...keys]));
     const problems = folders.flatMap((folder) => folder.problems);
     const { usages, turkish } = await appCode(app);
-    return [...problems, ...keyFindings(languages, usages, sites), ...parityFindings(languages), ...countedFindings(languages, usages), ...turkish];
+    const keys = keyFindings(languages, usages, sites);
+    const findings = [...problems, ...keys.findings, ...parityFindings(languages), ...countedFindings(languages, usages), ...turkish];
+    return keys.notes.length > 0 ? { findings, notes: keys.notes } : findings;
   },
 };

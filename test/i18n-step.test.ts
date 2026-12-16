@@ -108,10 +108,13 @@ describe('i18nStep key usages (2.15)', () => {
   it('stops at constants that refer to each other', async () => {
     const source = ['const first = second;', 'const second = first;', 'export const text = t(first);'].join('\n');
     const dir = await makeProject({ 'src/locales/tr.json': JSON.stringify({ a: 'A' }), 'src/a.ts': source });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
-      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: a' },
-      { file: 'src/a.ts', line: 3, text: 'çeviri anahtarı statik izlenemiyor' },
-    ]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual({
+      findings: [],
+      notes: [
+        { file: 'src/a.ts', line: 3, text: 'çeviri anahtarı statik izlenemiyor; denetlenemedi' },
+        { file: '', text: '1 anahtarın kullanılmadığı kanıtlanamadı: statik izlenemeyen çeviri çağrısı var' },
+      ],
+    });
   });
 
   it('follows a key through a parameter, an imported constant and only the property t() reads', async () => {
@@ -134,11 +137,13 @@ describe('i18nStep key usages (2.15)', () => {
       'src/tone.ts': "export function tone() { return { key: 'status.on' }; }\nexport const shown = () => t(tone().key);",
       'src/other.ts': "const unrelated = { labelKey: 'label.other' };\nexport const read = (entry: { labelKey: string }) => t(entry.labelKey);",
     });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
-      { file: 'src/link.tsx', line: 1, text: 'çeviri dosyasında yok: nav.ghost' },
-      { file: 'src/locales/tr.json', line: 1, text: 'kullanılmayan çeviri: label.other' },
-      { file: 'src/other.ts', line: 2, text: 'çeviri anahtarı statik izlenemiyor' },
-    ]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual({
+      findings: [{ file: 'src/link.tsx', line: 1, text: 'çeviri dosyasında yok: nav.ghost' }],
+      notes: [
+        { file: 'src/other.ts', line: 2, text: 'çeviri anahtarı statik izlenemiyor; denetlenemedi' },
+        { file: '', text: '1 anahtarın kullanılmadığı kanıtlanamadı: statik izlenemeyen çeviri çağrısı var' },
+      ],
+    });
   });
 
   it('leaves a translation file sheriff.json ignores out, like every other step does', async () => {
