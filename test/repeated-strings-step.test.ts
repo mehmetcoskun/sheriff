@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { repeatedStringsStep } from '#src/steps/strings/repeated-strings-step';
-import type { StepOutcome } from '#src/types';
+import type { App, StepOutcome } from '#src/types';
 import { findingsOf, linkTools, makeApp, makeProject } from './fixture';
 
 const TSCONFIG = JSON.stringify({
@@ -10,33 +10,34 @@ const TSCONFIG = JSON.stringify({
 const JSX_TYPES =
   'declare global { namespace JSX { interface Element {} interface IntrinsicElements { div: { className?: string; title?: string; style?: Record<string, string> } } } }\nexport {};';
 
-async function outcomeOf(files: Record<string, string>): Promise<StepOutcome> {
+async function outcomeOf(files: Record<string, string>, others: App[]): Promise<StepOutcome> {
   const dir = await makeProject({ 'tsconfig.json': TSCONFIG, 'src/jsx.d.ts': JSX_TYPES, ...files });
   await linkTools(dir);
-  return repeatedStringsStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir);
+  const app = makeApp(dir, { localesDirs: ['src/locales'] });
+  return repeatedStringsStep.run(app, dir, [app, ...others]);
 }
 
-async function textsOf(files: Record<string, string>): Promise<string[]> {
-  return findingsOf(await outcomeOf(files)).map((finding) => `${finding.file}:${String(finding.line ?? 0)} ${finding.text}`);
+async function textsOf(files: Record<string, string>, others: App[] = []): Promise<string[]> {
+  return findingsOf(await outcomeOf(files, others)).map((finding) => `${finding.file}:${String(finding.line ?? 0)} ${finding.text}`);
 }
 
 describe('repeatedStringsStep (R11.6)', () => {
   it('fails the same text written as a value twice in the app, once per text at its first place', async () => {
     const files = {
-      'src/a.ts': "export const save = () => localStorage.setItem('authToken', 'x');\nexport const read = () => localStorage.getItem('authToken');",
-      'src/b.ts': "export const clear = () => localStorage.removeItem('authToken');",
+      'src/a.ts': "export const save = () => localStorage.setItem('auth-token', 'x');\nexport const read = () => localStorage.getItem('auth-token');",
+      'src/b.ts': "export const clear = () => localStorage.removeItem('auth-token');",
     };
-    expect(await textsOf(files)).toEqual(["src/a.ts:1 tekrar eden yazı 'authToken' 3 yerde (ayrıca src/a.ts:2, src/b.ts:1); adlı bir sabite taşınmalı"]);
+    expect(await textsOf(files)).toEqual(["src/a.ts:1 tekrar eden yazı 'auth-token' 3 yerde (ayrıca src/a.ts:2, src/b.ts:1); adlı bir sabite taşınmalı"]);
   });
 
   it('leaves alone a text whose type is a union of strings that names it, in a value, a comparison and a case', async () => {
     const source = [
-      "type Mode = 'light' | 'dark';",
+      "type Mode = 'light-mode' | 'dark-mode';",
       'declare function paint(mode: Mode): void;',
-      "export const first = () => paint('dark');",
-      "export const second: Mode = 'dark';",
-      "export const isDark = (mode: Mode) => mode === 'dark';",
-      "export const label = (mode: Mode) => { switch (mode) { case 'dark': return 1; default: return 2; } };",
+      "export const first = () => paint('dark-mode');",
+      "export const second: Mode = 'dark-mode';",
+      "export const isDark = (mode: Mode) => mode === 'dark-mode';",
+      "export const label = (mode: Mode) => { switch (mode) { case 'dark-mode': return 1; default: return 2; } };",
       "export const kind = (value: unknown) => typeof value === 'string' || typeof value === 'string';",
     ].join('\n');
     expect(await textsOf({ 'src/a.ts': source })).toEqual([]);
@@ -47,10 +48,10 @@ describe('repeatedStringsStep (R11.6)', () => {
       "'use client';",
       "import { a } from './shared';",
       "export { a } from './shared';",
-      "export const KEYS = { title: 'title', other: 'title' };",
-      "export const record = { 'title': 1, other: { title: 2 } };",
-      "export const pick = (value: Record<string, number>) => value['title'] ?? value['title'];",
-      "export type Name = 'title' | 'other';",
+      "export const KEYS = { title: 'page title', other: 'page title' };",
+      "export const record = { 'page title': 1, other: { 'page title': 2 } };",
+      "export const pick = (value: Record<string, number>) => value['page title'] ?? value['page title'] ?? ('page title' in value);",
+      "export type Name = 'page title' | 'other';",
       "export const shown = [t('page.title'), t('page.title')];",
       "export const view = <div>{'title text'}{'title text'}</div>;",
       'declare function t(key: string): string;',
@@ -58,7 +59,7 @@ describe('repeatedStringsStep (R11.6)', () => {
     const files = {
       'src/shared.ts': "'use client';\nexport const a = 1;",
       'src/a.tsx': source,
-      'src/a.test.ts': "export const one = 'repeated';\nexport const two = 'repeated';",
+      'src/a.test.ts': "export const one = 'repeated text';\nexport const two = 'repeated text';",
     };
     expect(await textsOf(files)).toEqual([]);
   });
@@ -119,5 +120,50 @@ describe('repeatedStringsStep exemptions (R11.6)', () => {
     expect(await textsOf({ 'src/spend.ts': source })).toEqual([
       "src/spend.ts:8 tekrar eden yazı 'created at' 2 yerde (ayrıca src/spend.ts:11); adlı bir sabite taşınmalı",
     ]);
+  });
+});
+
+describe('repeatedStringsStep same meaning only (R12.1)', () => {
+  it('leaves alone a word or dotted path, SQL through an alias, a size and a colour; counts a URL and other punctuation', async () => {
+    const files = {
+      'src/a.ts':
+        "export const a = ['POST', 'POST', 'user_id', 'user_id', 'Müşteri', 'Müşteri', 'sale.lines', 'sale.lines', '0px', '0px', '1.5rem', '1.5rem', '#ffffff', '#ffffff', 'c.id = :id', 'c.id = :id', 'COALESCE(s.total, 0)', 'COALESCE(s.total, 0)', 'https://api.example.com/v1', 'https://api.example.com/v1', 'user-id', 'user-id'];",
+    };
+    expect(await textsOf(files)).toEqual([
+      "src/a.ts:1 tekrar eden yazı 'https://api.example.com/v1' 2 yerde (ayrıca src/a.ts:1); adlı bir sabite taşınmalı",
+      "src/a.ts:1 tekrar eden yazı 'user-id' 2 yerde (ayrıca src/a.ts:1); adlı bir sabite taşınmalı",
+    ]);
+  });
+
+  it('leaves alone translation keys: in its own locales, in braces in JSX, behind a prefix in another app, and read by its own calls', async () => {
+    const otherDir = await makeProject({ 'locales/tr.json': JSON.stringify({ errors: { campaigns: { 'no-phones': 'Telefon yok' } } }) });
+    const other = makeApp(otherDir, { name: 'web-admin', localesDirs: ['locales'] });
+    const source = [
+      'declare function toast(key: string): void;',
+      'declare function Trans(props: { i18nKey: string }): JSX.Element;',
+      "export const failed = () => [toast('menu.toast.save-failed'), toast('menu.toast.save-failed')];",
+      "export const sent = () => [toast('campaigns.no-phones'), toast('campaigns.no-phones')];",
+      "export const labels = [<Trans i18nKey={'save.label-text'} />, <Trans i18nKey={'save.label-text'} />];",
+      "export const unknown = [toast('campaigns.no-emails'), toast('campaigns.no-emails')];",
+    ].join('\n');
+    const files = { 'src/a.tsx': source, 'src/locales/tr.json': JSON.stringify({ menu: { toast: { 'save-failed': 'Kaydedilemedi' } } }) };
+    expect(await textsOf(files, [other])).toEqual([
+      "src/a.tsx:6 tekrar eden yazı 'campaigns.no-emails' 2 yerde (ayrıca src/a.tsx:6); adlı bir sabite taşınmalı",
+    ]);
+  });
+
+  it('leaves alone class lists in an object field, a classNames table and a table read inside cn, and counts the same table read elsewhere', async () => {
+    const source = [
+      'declare function cn(...parts: unknown[]): string;',
+      "export const cell = { className: 'text-right font-semibold' };",
+      "export const total = { className: 'text-right font-semibold' };",
+      "export const picker = { classNames: { day: 'size-9 p-0', today: 'size-9 p-0' } };",
+      "const sizes = { sm: 'max-w-sm', xl: 'max-w-4xl' };",
+      "const widths = { sm: 'max-w-sm', xl: 'max-w-4xl' };",
+      'export const box = (size: keyof typeof sizes, width: keyof typeof widths) => cn(sizes[size], widths[width]);',
+      "const labels = { one: 'two words', other: 'two words' };",
+      'export const label = (key: keyof typeof labels) => labels[key];',
+    ].join('\n');
+    expect(await textsOf({ 'src/a.ts': source })).toEqual(["src/a.ts:8 tekrar eden yazı 'two words' 2 yerde (ayrıca src/a.ts:8); adlı bir sabite taşınmalı"]);
   });
 });

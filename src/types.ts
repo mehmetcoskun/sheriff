@@ -35,7 +35,7 @@ export type App = {
 export type Step = {
   key: string;
   title: string;
-  run: (app: App, root: string) => Promise<StepOutcome>;
+  run: (app: App, root: string, apps?: App[]) => Promise<StepOutcome>;
   // Steps that run the app's own tools or read its installed types say nothing useful before `bun install`.
   isInstallNeeded?: boolean;
 };

@@ -28,10 +28,16 @@ const VALUE_TS = new Set([
 const TRANSLATION_CALLS = new Set([TRANSLATE_FUNCTION, 'useTranslation', 'useT', 'getFixedT', 'withTranslation']);
 const TRANSLATION_ATTRIBUTES = new Set(['i18nKey', 'ns']);
 const JSX_PARENTS = new Set(['JSXElement', 'JSXFragment']);
+// R12.1: an identifier-like word or a dotted path of them (a column, `'POST'`, a query-key part, `'sale.lines'` behind a query's own alias) may name unrelated things; the same meaning cannot be proven, so it is not counted.
+const NAME_PATH = /^[\p{L}_$][\p{L}\p{N}_$]*(\.[\p{L}_$][\p{L}\p{N}_$]*)*$/u;
+// SQL reaching a column through the query's own alias (`'c.id = :id'`, `'COALESCE(s.total, 0)'`): `c` is a campaign in one query and a customer in the next.
+const ALIASED_COLUMN = /(^|[\s(,])[\p{L}_][\p{L}\p{N}_]*\.[\p{L}_"][\p{L}\p{N}_"]*($|[\s),=<>!])/u;
+// A size such as `'0px'` or `'1.5rem'` and a colour such as `'#ffffff'` are a look like an inline style (KK 44), not wording.
+const LOOK_VALUE = /^(-?\d*\.?\d+(px|r?em|%|vh|vw|vmin|vmax|ch|pt|ms|s|deg|fr)|#[\da-f]{3,8})$/i;
 // A token without spaces in a decorator names something in the framework's schema: an argument, a column, a relation, a route, often a member of a class in another file (R10.0).
 const SCHEMA_NAME = /^\S+$/;
-// KK 44, not KK 45: a repeated look becomes a named component, so class lists, inline styles and SVG paint are not texts to name.
-const STYLE_ATTRIBUTE = /^(className|class|style|fill|stroke)$|(ClassName|Style)$/;
+// KK 44, not KK 45: a repeated look becomes a named component, so class lists, inline styles and SVG paint are not texts to name, as an attribute or an object's field.
+const STYLE_NAME = /^(className|classNames|class|style|fill|stroke)$|(ClassName|ClassNames|Style)$/;
 const CLASS_CALLS = new Set(['cn', 'clsx', 'classNames', 'classnames', 'twMerge', 'twJoin', 'cva', 'tv']);
 
 // `@Args('input')`, `@Index(['organizationId'])`, `@JoinColumn({ name: 'user_id' })`, `@Get(':id')`: names, not repeated wording; a description with spaces still counts.
@@ -61,30 +67,45 @@ function isKey(node: AstNode, holder: AstNode): boolean {
   return holder.type === 'MemberExpression' && field(holder, 'property') === node;
 }
 
-// Translation keys and namespaces belong to the i18n check; text shown between JSX tags is the translations' business too.
+// Translation keys and namespaces belong to the i18n check, written plainly or in braces (`i18nKey={'a.b'}`); text shown between JSX tags is the translations' business too.
 function isTranslation(node: AstNode, ancestors: AstNode[]): boolean {
   const holder = ancestors.at(-1);
-  if (holder?.type === 'JSXAttribute') return TRANSLATION_ATTRIBUTES.has(nameOf(field(holder, 'name')) ?? '');
+  if (ancestors.some((ancestor) => ancestor.type === 'JSXAttribute' && TRANSLATION_ATTRIBUTES.has(nameOf(field(ancestor, 'name')) ?? ''))) return true;
   if (holder?.type === 'JSXExpressionContainer') return JSX_PARENTS.has(ancestors.at(GRANDPARENT)?.type ?? '');
   return ancestors.some((ancestor) => ancestor.type === 'CallExpression' && TRANSLATION_CALLS.has(calleeName(ancestor)) && ancestor.start < node.start);
 }
 
-function isStyling(ancestors: AstNode[]): boolean {
-  return ancestors.some(
-    (ancestor) =>
-      (ancestor.type === 'JSXAttribute' && STYLE_ATTRIBUTE.test(nameOf(field(ancestor, 'name')) ?? '')) ||
-      (ancestor.type === 'CallExpression' && CLASS_CALLS.has(calleeName(ancestor))),
-  );
+function isStylingHolder(ancestor: AstNode): boolean {
+  if (ancestor.type === 'JSXAttribute') return STYLE_NAME.test(nameOf(field(ancestor, 'name')) ?? '');
+  if (ancestor.type === 'Property') return STYLE_NAME.test(nameOf(field(ancestor, 'key')) ?? '');
+  return ancestor.type === 'CallExpression' && CLASS_CALLS.has(calleeName(ancestor));
 }
 
-function isExempt(node: AstNode, ancestors: AstNode[]): boolean {
+// Names read where a look is chosen: `cn(base, sizes[size])` makes the `sizes` table a table of class lists.
+function stylingNames(source: ParsedSource): Set<string> {
+  const names = new Set<string>();
+  walk(source.program, (node, ancestors) => {
+    const name = nameOf(node);
+    if (node.type === 'Identifier' && name !== null && ancestors.some(isStylingHolder)) names.add(name);
+  });
+  return names;
+}
+
+function isStyling(ancestors: AstNode[], styled: Set<string>): boolean {
+  if (ancestors.some(isStylingHolder)) return true;
+  const declarator = ancestors.findLast((ancestor) => ancestor.type === 'VariableDeclarator');
+  const name = declarator ? nameOf(field(declarator, 'id')) : null;
+  return name !== null && styled.has(name);
+}
+
+function isExempt(node: AstNode, ancestors: AstNode[], styled: Set<string>): boolean {
   const holder = ancestors.at(-1);
   if (!holder) return true;
   if (holder.type === 'ExpressionStatement' && field(holder, 'directive') !== undefined && field(holder, 'directive') !== null) return true;
   if (ancestors.some((ancestor) => ancestor.type.startsWith('TS') && !VALUE_TS.has(ancestor.type))) return true;
   const value = field(node, 'value');
   const isDecorated = typeof value === 'string' && isSchemaName(value, ancestors);
-  return isModuleName(node, holder) || isKey(node, holder) || isTranslation(node, ancestors) || isDecorated || isStyling(ancestors);
+  return isModuleName(node, holder) || isKey(node, holder) || isTranslation(node, ancestors) || isDecorated || isStyling(ancestors, styled);
 }
 
 function contextOf(node: AstNode, holder: AstNode | undefined): StringContext {
@@ -95,11 +116,21 @@ function contextOf(node: AstNode, holder: AstNode | undefined): StringContext {
 // R11.6: every string written where a value goes, apart from what names a module, a member, a type or a translation, and apart from an UPPER_SNAKE constant's own value.
 export function stringSites(source: ParsedSource): StringSite[] {
   const named = namedConstantRanges(source.program.body);
+  const styled = stylingNames(source);
   const sites: StringSite[] = [];
   walk(source.program, (node, ancestors) => {
     const value = field(node, 'value');
-    if (node.type !== 'Literal' || typeof value !== 'string' || value.length < MIN_LENGTH || !LETTER.test(value)) return;
-    if (isInNamedValue(node, ancestors, named) || isExempt(node, ancestors)) return;
+    if (
+      node.type !== 'Literal' ||
+      typeof value !== 'string' ||
+      value.length < MIN_LENGTH ||
+      !LETTER.test(value) ||
+      NAME_PATH.test(value) ||
+      ALIASED_COLUMN.test(value) ||
+      LOOK_VALUE.test(value)
+    )
+      return;
+    if (isInNamedValue(node, ancestors, named) || isExempt(node, ancestors, styled)) return;
     sites.push({ value, start: node.start, end: node.end, line: source.at(node.start).line, context: contextOf(node, ancestors.at(-1)) });
   });
   return sites;

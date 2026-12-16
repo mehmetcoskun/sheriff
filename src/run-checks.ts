@@ -13,7 +13,8 @@ import type { App, Finding, Report, Step, StepOutcome, StepResult } from './type
 
 const MS_PER_SECOND = 1000;
 
-type RunContext = { root: string; isJson: boolean };
+// Every app discovery found, so a step can read what another app defines, such as its translations.
+type RunContext = { root: string; isJson: boolean; apps: App[] };
 
 function failureText(error: unknown): string {
   return error instanceof ToolTimeout ? error.message : `denetim çalışmadı: ${String(error)}`;
@@ -23,7 +24,7 @@ async function runStep(step: Step, app: App, project: string, context: RunContex
   reportProgress(context.isJson, { project, key: step.key, state: 'start' });
   const started = performance.now();
   // Whatever breaks inside a step is the check's own failure, never a rule the code broke.
-  const outcome = await step.run(app, context.root).catch((error: unknown) => [toolError(failureText(error))]);
+  const outcome = await step.run(app, context.root, context.apps).catch((error: unknown) => [toolError(failureText(error))]);
   const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
   const result = toResult(outcome, seconds);
   reportProgress(context.isJson, {
@@ -114,7 +115,7 @@ export type Roots = { repo: string; apps: string };
 export async function runChecks(roots: Roots, discovery: Discovery, options: CliOptions): Promise<Report> {
   const { only, isJson } = options;
   const root = roots.repo;
-  const appContext = { root: roots.apps, isJson };
+  const appContext = { root: roots.apps, isJson, apps: discovery.apps };
   const toRepo = (dir: string): string => join(root, relative(roots.apps, dir));
   const apps = discovery.apps.filter((app) => !only || app.name === only);
   const setup = setupStep(discovery.apps, root);
@@ -129,7 +130,7 @@ export async function runChecks(roots: Roots, discovery: Discovery, options: Cli
       repoSteps.filter((step) => step !== setup),
       repoApp(root),
       REPO_PROJECT,
-      { root, isJson },
+      { root, isJson, apps: discovery.apps },
     ),
     runSteps([setup], repoApp(roots.apps), REPO_PROJECT, appContext),
   ]);

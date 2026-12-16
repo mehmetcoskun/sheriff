@@ -11,6 +11,7 @@ import { LITERAL_QUERY, lookupTypes, NO_TYPESCRIPT, NO_TYPESCRIPT_PROJECT, type 
 import { toolError } from '#src/steps/tools/tool-output';
 import type { Finding, Step } from '#src/types';
 import { stringSites, type StringSite } from './string-sites';
+import { translationKeys } from './translation-keys';
 
 type Placed = StringSite & { path: string };
 
@@ -46,7 +47,7 @@ export const repeatedStringsStep: Step = {
   key: 'strings',
   isInstallNeeded: true,
   title: 'Tekrar eden yazı adlı sabittir',
-  run: async (app, root) => {
+  run: async (app, root, apps = [app]) => {
     const graph = await tsconfigProjects(app.dir);
     // Translation files hold the texts themselves; their wording is the i18n check's business.
     const isLocale = (path: string): boolean => app.localesDirs.some((dir) => path.startsWith(`${dir}/`));
@@ -63,7 +64,9 @@ export const repeatedStringsStep: Step = {
     const queries: TypeQuery[] = candidates.map((site) => ({ kind: LITERAL_QUERY, file: join(appDir, site.path), name: site.value, ...site }));
     const lookup = queries.length === 0 ? { answers: [], problem: null, unchecked: [] } : await lookupTypes(app, graph.projects, typescriptDir, queries);
     if (lookup.problem !== null) return [toolError(`tip denetleyicisi çalışmadı: ${lookup.problem}`, TSCONFIG_FILE)];
-    const findings = [...repeated(provenPlaces(appDir, candidates, lookup.answers))].map(([value, group]) => toFinding(value, group));
+    const proven = provenPlaces(appDir, candidates, lookup.answers);
+    const keys = proven.length === 0 ? new Set<string>() : await translationKeys(app, apps);
+    const findings = [...repeated(proven.filter((site) => !keys.has(site.value)))].map(([value, group]) => toFinding(value, group));
     const notes = lookup.unchecked.map((file) => ({
       file: relative(appDir, file),
       text: 'hiçbir tsconfig projesinde değil; tekrar eden yazıları denetlenemedi',

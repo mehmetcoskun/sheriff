@@ -1,21 +1,15 @@
-import { parseSource, sourceModeOf } from '#src/source/parse-source';
+import { sourceModeOf } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
-import { sourceFiles } from '#src/source/source-files';
-import { moduleResolver } from '#src/steps/structure/module-resolver';
 import type { App, Finding, Step } from '#src/types';
-import { codeIndex } from './code-index';
-import { collectKeyUsages, emptyUsages, type KeyMode, type KeyUsages } from './key-usages';
+import { appSources, keyUsagesOf } from './app-usages';
+import type { KeyMode, KeyUsages } from './key-usages';
 import { localeKeys, type KeySite, type LanguageKeys, type LocaleKeys } from './locale-keys';
 import { baseKey, countedFindings, parityFindings } from './plurals';
 import { turkishTextFindings } from './turkish-text';
 
-// The whole app is read first, since a key may sit in a constant another file exports.
 async function appCode(app: App): Promise<{ usages: KeyUsages; turkish: Finding[] }> {
-  const usages = emptyUsages();
-  const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app, path)));
-  const index = codeIndex(sources, app.aliases, moduleResolver(app.dir));
-  for (const file of index.files.values()) collectKeyUsages(file, index, usages);
-  return { usages, turkish: sources.flatMap((source) => turkishTextFindings(source, app.localesDirs)) };
+  const sources = await appSources(app);
+  return { usages: keyUsagesOf(app, sources), turkish: sources.flatMap((source) => turkishTextFindings(source, app.localesDirs)) };
 }
 
 // The keys a mode of asking reads: a plain call the full key, a counted one the key or its plural forms.
