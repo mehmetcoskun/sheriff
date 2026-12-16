@@ -1,3 +1,5 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { formatStep } from '#src/steps/tools/format-step';
 import { makeApp, makeProject } from './fixture';
@@ -33,5 +35,28 @@ describe('formatStep', () => {
       'bun.lock': '{ "lockfileVersion": 1 }',
     });
     expect(await formatStep.run(makeApp(dir), dir)).toEqual([]);
+  });
+
+  it('reports a file prettier cannot parse next to the unformatted ones', async () => {
+    const dir = await makeProject({ ...CONFIG, 'src/broken.ts': 'const x = ;\n', 'src/bad.ts': 'export const a = "x"\n' });
+    expect(await formatStep.run(makeApp(dir), dir)).toEqual([
+      { file: 'src/broken.ts', text: 'prettier okuyamıyor: SyntaxError: Expression expected. (1:11)' },
+      { file: 'src/bad.ts', text: 'prettier biçiminde değil' },
+    ]);
+  });
+
+  it('checks lists longer than one command line in parts, and fails an app with nothing left to check', async () => {
+    const many = Object.fromEntries(Array.from({ length: 450 }, (_unused, index) => [`src/f${index}.ts`, `export const value${index} = 1;\n`]));
+    const dir = await makeProject({ ...CONFIG, ...many, 'src/f449.ts': 'export const last = "x"\n' });
+    expect(await formatStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/f449.ts', text: 'prettier biçiminde değil' }]);
+    const empty = await makeProject({ '.gitignore': '*\n', 'src/a.ts': 'x' });
+    expect(await formatStep.run(makeApp(empty), empty)).toEqual([{ file: '', text: 'biçimi denetlenecek dosya yok (hepsi ignore edilmiş ya da git dışı)' }]);
+  });
+
+  it('sees a file added after an earlier listing in the same process', async () => {
+    const dir = await makeProject({ ...CONFIG, 'src/a.ts': "export const a = 'x';\n" });
+    expect(await formatStep.run(makeApp(dir), dir)).toEqual([]);
+    await writeFile(join(dir, 'src', 'b.ts'), 'export const b = "x"\n');
+    expect(await formatStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/b.ts', text: 'prettier biçiminde değil' }]);
   });
 });
