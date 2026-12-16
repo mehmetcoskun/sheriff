@@ -1,11 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { i18nStep } from '#src/steps/i18n/i18n-step';
-import { makeApp, makeProject } from './fixture';
-
-const run = async (files: Record<string, string>): Promise<unknown> => {
-  const dir = await makeProject(files);
-  return i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir);
-};
+import { runI18n as run } from './i18n-fixture';
 
 describe('i18nStep key flow by binding (review 7)', () => {
   it('reads a name where it is declared, not any same-named constant of the file', async () => {

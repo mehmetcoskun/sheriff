@@ -2,16 +2,21 @@ import type { JsonValue } from '#src/source/parse-jsonc';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 
-// A translation module read without running it: its messages, a file that only gathers other files, or a reason it cannot be read.
+// A translation module read without running it: its messages, a file holding no messages of its own, or a reason it cannot be read.
 export type ScriptMessages = { messages: JsonValue } | { isGathering: true } | { problem: string };
+// The name of the translation file an import request loads (`./cart.json` → `cart`), or null when it is not one of the inventory's translation files.
+export type TranslationImport = (request: string) => string | null;
 
-// A value that comes from another module; a file made only of these gathers translations kept elsewhere.
-const IMPORTED = Symbol('imported');
-type Value = JsonValue | typeof IMPORTED;
-type Scope = { constants: Map<string, AstNode>; imports: Set<string> };
+// A value another module holds, by the request that loads it.
+class Imported {
+  constructor(readonly request: string) {}
+}
+type Value = JsonValue | Imported;
+type Scope = { constants: Map<string, AstNode>; imports: Map<string, string>; translationFile: TranslationImport };
 
 const TRANSPARENT = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression']);
 const TYPE_ONLY = new Set(['TSTypeAliasDeclaration', 'TSInterfaceDeclaration', 'ImportDeclaration']);
+const DEFAULT_EXPORT = 'default';
 
 class Unreadable extends Error {}
 
@@ -20,7 +25,7 @@ function unwrapped(node: AstNode): AstNode {
   return TRANSPARENT.has(node.type) && isNode(inner) ? unwrapped(inner) : node;
 }
 
-function scopeOf(source: ParsedSource): Scope {
+function scopeOf(source: ParsedSource, translationFile: TranslationImport): Scope {
   const constants = new Map<string, AstNode>();
   for (const statement of source.program.body) {
     const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
@@ -28,35 +33,48 @@ function scopeOf(source: ParsedSource): Scope {
     for (const declarator of declaration.declarations)
       if (declarator.id.type === 'Identifier' && declarator.init) constants.set(declarator.id.name, declarator.init);
   }
-  const imports = new Set(source.module.staticImports.flatMap((entry) => entry.entries.map((part) => part.localName.value)));
-  return { constants, imports };
+  const imports = new Map(source.module.staticImports.flatMap((entry) => entry.entries.map((part) => [part.localName.value, entry.moduleRequest.value])));
+  return { constants, imports, translationFile };
 }
 
-function propertyKey(property: AstNode): string | null {
-  if (field(property, 'computed') === true) return null;
+function propertyKey(property: AstNode): string {
   const key = field(property, 'key');
-  return isNode(key) ? nameOf(key) : null;
+  const literal = isNode(key) ? field(key, 'value') : null;
+  if (field(property, 'computed') !== true) return nameOf(key) ?? '';
+  if (typeof literal === 'string') return literal;
+  throw new Unreadable('anahtarı çalışırken hesaplanan bir alan var');
 }
 
-function objectValue(node: AstNode, scope: Scope, seen: Set<string>): Value {
+// `{ cart }` with `import cart from './cart.json'` gathers a file of the inventory under its own name; anything else imported is out of reach.
+function gathered(key: string, value: Imported, scope: Scope): void {
+  const file = scope.translationFile(value.request);
+  if (file === null) throw new Unreadable(`${key} başka modülden geliyor (${value.request})`);
+  if (file !== key) throw new Unreadable(`${key} alanı ${value.request} dosyasını başka adla topluyor`);
+}
+
+function objectValue(node: AstNode, scope: Scope, seen: Set<string>): JsonValue {
   const properties = field(node, 'properties');
   const messages: Record<string, JsonValue> = {};
-  let isOnlyImported = Array.isArray(properties) && properties.length > 0;
   for (const property of Array.isArray(properties) ? properties.filter(isNode) : []) {
-    const isSpread = property.type === 'SpreadElement';
-    const value = evaluate(field(property, isSpread ? 'argument' : 'value'), scope, seen);
-    isOnlyImported &&= value === IMPORTED;
-    if (value === IMPORTED) continue;
-    const key = isSpread ? null : propertyKey(property);
-    if (isSpread && typeof value === 'object' && value !== null && !Array.isArray(value)) Object.assign(messages, value);
-    // A computed key is chosen at run time and names no translation.
-    else if (key !== null) messages[key] = value;
+    if (property.type === 'SpreadElement') {
+      const spread = evaluate(field(property, 'argument'), scope, seen);
+      if (spread instanceof Imported) throw new Unreadable(`yayılan değer başka modülden geliyor (${spread.request})`);
+      if (typeof spread !== 'object' || spread === null || Array.isArray(spread)) throw new Unreadable('yayılan değer bir nesne değil');
+      Object.assign(messages, spread);
+      continue;
+    }
+    const key = propertyKey(property);
+    const value = evaluate(field(property, 'value'), scope, seen);
+    // A gathered file is read on its own, under its own name.
+    if (value instanceof Imported) gathered(key, value, scope);
+    else messages[key] = value;
   }
-  return isOnlyImported ? IMPORTED : messages;
+  return messages;
 }
 
 function constantValue(name: string, scope: Scope, seen: Set<string>): Value {
-  if (scope.imports.has(name)) return IMPORTED;
+  const request = scope.imports.get(name);
+  if (request !== undefined) return new Imported(request);
   const init = scope.constants.get(name);
   if (!init || seen.has(name)) throw new Unreadable(`${name} aynı dosyada sabit değil`);
   return evaluate(init, scope, new Set([...seen, name]));
@@ -82,6 +100,14 @@ function templateText(node: AstNode): string {
   return typeof cooked === 'string' ? cooked : '';
 }
 
+// `export { default } from './tr.json'` passes a translation file on; from anywhere else it is out of reach.
+function reExportProblem(statement: AstNode, scope: Scope): string | null {
+  const request = nameOf(field(statement, 'source'));
+  const specifiers = field(statement, 'specifiers');
+  const isDefault = Array.isArray(specifiers) && specifiers.some((part: unknown) => isNode(part) && nameOf(field(part, 'exported')) === DEFAULT_EXPORT);
+  return request !== null && isDefault && scope.translationFile(request) === null ? `default export başka modülden geliyor (${request})` : null;
+}
+
 // Types, imports and re-exports hold no messages; an exported value does.
 function isDeclarationOnly(statement: AstNode): boolean {
   if (TYPE_ONLY.has(statement.type)) return true;
@@ -95,16 +121,24 @@ function defaultExport(source: ParsedSource): AstNode | null {
   return null;
 }
 
-// `export default { … }` or `export default tr` with `const tr = { … }`; a file of types or imports only holds no messages itself.
-export function scriptMessages(path: string, text: string): ScriptMessages {
+function withoutDefault(source: ParsedSource, scope: Scope): ScriptMessages {
+  if (!source.program.body.every(isDeclarationOnly)) return { problem: 'default export yok' };
+  const problem = source.program.body.map((statement) => reExportProblem(statement, scope)).find((found) => found !== null);
+  return problem ? { problem } : { isGathering: true };
+}
+
+// `export default { … }` or `export default tr` with `const tr = { … }`; a file of types, or one gathering inventory files, holds no messages itself.
+export function scriptMessages(path: string, text: string, translationFile: TranslationImport): ScriptMessages {
   const source = parseText(path, text);
+  const [error] = source.errors;
+  if (error !== undefined) return { problem: `sözdizimi hatası: ${error}` };
+  const scope = scopeOf(source, translationFile);
   const exported = defaultExport(source);
-  if (!exported) {
-    return source.program.body.every(isDeclarationOnly) ? { isGathering: true } : { problem: 'default export yok' };
-  }
+  if (!exported) return withoutDefault(source, scope);
   try {
-    const value = evaluate(exported, scopeOf(source), new Set());
-    return value === IMPORTED ? { isGathering: true } : { messages: value };
+    const value = evaluate(exported, scope, new Set());
+    if (value instanceof Imported) throw new Unreadable(`default export başka modülden geliyor (${value.request})`);
+    return { messages: value };
   } catch (error) {
     if (error instanceof Unreadable) return { problem: error.message };
     throw error;
