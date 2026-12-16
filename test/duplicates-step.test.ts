@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duplicatesStep } from '#src/steps/duplicates-step';
-import { makeApp, makeProject } from './fixture';
+import { findingsOf, makeApp, makeProject } from './fixture';
 
 const IMPORTS = Array.from({ length: 8 }, (_unused, index) => `import { helperNumber${index}, otherHelper${index} } from './helpers-${index}';`);
 const BODY = [
@@ -25,7 +25,7 @@ describe('duplicatesStep', () => {
 
   it('reports a real copied block', async () => {
     const dir = await makeProject({ 'src/first.ts': BODY.join('\n'), 'src/second.ts': ['export const offset = 3;', ...BODY].join('\n') });
-    const findings = await duplicatesStep.run(makeApp(dir), dir);
+    const findings = findingsOf(await duplicatesStep.run(makeApp(dir), dir));
     expect(findings).toHaveLength(1);
     expect(findings[0]?.text).toMatch(/satır src\/(first|second)\.ts:\d+ ile aynı/);
   });

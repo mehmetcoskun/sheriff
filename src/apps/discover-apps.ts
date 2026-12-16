@@ -10,6 +10,7 @@ import { readProjectConfig } from './project-config';
 const ROOT_APP = '.';
 const SOURCE_DIRS = ['src', 'test'];
 const LOCALES_FOLDER = 'locales';
+const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'peerDependencies'];
 const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'out', 'build', 'coverage']);
 
 function isSkipped(name: string): boolean {
@@ -18,6 +19,11 @@ function isSkipped(name: string): boolean {
 
 function keysOf(value: JsonValue | undefined): string[] {
   return isRecord(value) ? Object.keys(value) : [];
+}
+
+function stringsOf(value: JsonValue | undefined): Record<string, string> {
+  if (!isRecord(value)) return {};
+  return Object.fromEntries(Object.entries(value).flatMap(([key, text]) => (typeof text === 'string' ? [[key, text]] : [])));
 }
 
 async function findLocales(dir: string, sourceDirs: string[]): Promise<string | null> {
@@ -33,17 +39,18 @@ async function loadApp(root: string, folder: string, ignore: string[]): Promise<
   const dir = folder === ROOT_APP ? root : join(root, folder);
   const manifest = parseJsonc(await readFile(join(dir, 'package.json'), 'utf8'));
   const sourceDirs = SOURCE_DIRS.filter((sourceDir) => existsSync(join(dir, sourceDir)));
-  const dependencies = isRecord(manifest) ? [...keysOf(manifest['dependencies']), ...keysOf(manifest['devDependencies'])] : [];
+  const dependencies = isRecord(manifest) ? DEPENDENCY_GROUPS.flatMap((group) => keysOf(manifest[group])) : [];
   const packageName = isRecord(manifest) && typeof manifest['name'] === 'string' ? manifest['name'] : basename(dir);
   return {
     name: folder === ROOT_APP ? packageName : folder,
     dir,
     sourceDirs,
     hasReact: dependencies.includes('react'),
+    dependencies,
     localesDir: await findLocales(dir, sourceDirs),
     aliases: await detectAliases(dir, manifest),
     ignore,
-    scripts: isRecord(manifest) ? keysOf(manifest['scripts']) : [],
+    scripts: isRecord(manifest) ? stringsOf(manifest['scripts']) : {},
   };
 }
 

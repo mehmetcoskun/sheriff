@@ -1,7 +1,7 @@
 import { discoverApps } from './apps/discover-apps';
 import { reportProgress } from './report/progress';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
-import type { App, Report, Step, StepResult } from './types';
+import type { App, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
 const REPO_PROJECT = 'repo';
@@ -9,14 +9,18 @@ const REPO_PROJECT = 'repo';
 type RunContext = { root: string; isJson: boolean };
 
 async function runStep(step: Step, app: App, project: string, context: RunContext): Promise<StepResult> {
-  if (!step.appliesTo(app)) return { status: 'na', count: 0, items: [], seconds: 0 };
   reportProgress(context.isJson, { project, key: step.key, state: 'start' });
   const started = performance.now();
-  const items = await step.run(app, context.root).catch((error: unknown) => [{ file: '', text: `denetim çalışmadı: ${String(error)}` }]);
+  const outcome = await step.run(app, context.root).catch((error: unknown) => [{ file: '', text: `denetim çalışmadı: ${String(error)}` }]);
   const seconds = Math.round((performance.now() - started) / MS_PER_SECOND);
-  const result: StepResult = { status: items.length === 0 ? 'pass' : 'fail', count: items.length, items, seconds };
+  const result = toResult(outcome, seconds);
   reportProgress(context.isJson, { project, key: step.key, state: 'done', seconds, statuses: { [step.key]: { status: result.status, count: result.count } } });
   return result;
+}
+
+function toResult(outcome: StepOutcome, seconds: number): StepResult {
+  if (!Array.isArray(outcome)) return { status: 'na', count: 0, items: [], seconds, reason: outcome.reason };
+  return { status: outcome.length === 0 ? 'pass' : 'fail', count: outcome.length, items: outcome, seconds };
 }
 
 async function runSteps(steps: Step[], app: App, project: string, context: RunContext): Promise<Record<string, StepResult>> {
@@ -25,7 +29,7 @@ async function runSteps(steps: Step[], app: App, project: string, context: RunCo
 }
 
 function repoApp(root: string): App {
-  return { name: REPO_PROJECT, dir: root, sourceDirs: [], hasReact: false, localesDir: null, aliases: [], ignore: [], scripts: [] };
+  return { name: REPO_PROJECT, dir: root, sourceDirs: [], hasReact: false, dependencies: [], localesDir: null, aliases: [], ignore: [], scripts: {} };
 }
 
 export async function runChecks(root: string, only: string | null, isJson: boolean): Promise<Report> {

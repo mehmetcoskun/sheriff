@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
 import { commitFindings, commitsStep, privateNotesStep } from '#src/steps/repo-steps';
-import { makeApp, makeProject } from './fixture';
+import { findingsOf, makeApp, makeProject } from './fixture';
 
 async function git(dir: string, ...args: string[]): Promise<void> {
   await runCommand(['git', '-c', 'user.name=test', '-c', 'user.email=test@example.com', ...args], dir);
@@ -36,7 +36,9 @@ describe('repo steps on a real repository', () => {
     await git(dir, 'add', 'CLAUDE.md');
     await git(dir, 'commit', '-q', '-m', 'add notes');
     const app = makeApp(dir);
-    expect((await commitsStep.run(app, dir)).map((finding) => finding.text)).toEqual(['commit başlığı [FEAT]/[UPDATE]/[FIX]: ile başlamalı: add notes']);
+    expect(findingsOf(await commitsStep.run(app, dir)).map((finding) => finding.text)).toEqual([
+      'commit başlığı [FEAT]/[UPDATE]/[FIX]: ile başlamalı: add notes',
+    ]);
     expect(await privateNotesStep.run(app, dir)).toEqual([{ file: 'CLAUDE.md', text: 'iç not repoya girmez (.git/info/exclude)' }]);
   });
 });

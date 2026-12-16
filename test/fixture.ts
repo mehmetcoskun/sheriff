@@ -1,9 +1,11 @@
-import { mkdir, mkdtemp, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
-import type { App } from '#src/types';
+import type { App, Finding, StepOutcome } from '#src/types';
+
+const SHERIFF_MODULES = join(import.meta.dirname, '..', 'node_modules');
 
 export async function makeProject(files: Record<string, string>): Promise<string> {
   const dir = await mkdtemp(join(tmpdir(), 'sheriff-test-'));
@@ -17,9 +19,33 @@ export async function makeProject(files: Record<string, string>): Promise<string
 }
 
 export function makeApp(dir: string, overrides: Partial<App> = {}): App {
-  return { name: 'web', dir, sourceDirs: ['src'], hasReact: true, localesDir: null, aliases: [], ignore: GENERATED_IGNORE, scripts: [], ...overrides };
+  return {
+    name: 'web',
+    dir,
+    sourceDirs: ['src'],
+    hasReact: true,
+    dependencies: [],
+    localesDir: null,
+    aliases: [],
+    ignore: GENERATED_IGNORE,
+    scripts: {},
+    ...overrides,
+  };
 }
 
 export function parse(path: string, lines: string[]): ParsedSource {
   return parseText(path, lines.join('\n'));
+}
+
+const LINKED_TOOLS = ['.bin', 'vitest', 'typescript'];
+
+// Steps that run an app's own tools find them in node_modules; sheriff's copies stand in, but caches stay in the fixture's own folder.
+export async function linkTools(dir: string): Promise<void> {
+  await mkdir(join(dir, 'node_modules'));
+  await Promise.all(LINKED_TOOLS.map((name) => symlink(join(SHERIFF_MODULES, name), join(dir, 'node_modules', name))));
+}
+
+export function findingsOf(outcome: StepOutcome): Finding[] {
+  if (!Array.isArray(outcome)) throw new Error(`step did not apply: ${outcome.reason}`);
+  return outcome;
 }

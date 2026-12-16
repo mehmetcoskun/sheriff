@@ -20,7 +20,7 @@ describe('discoverApps', () => {
     const apps = await discoverApps(root);
     expect(apps.map((app) => app.name)).toEqual(['backend', 'kiosk']);
     expect(apps[0]).toMatchObject({ sourceDirs: ['src', 'test'], hasReact: false, localesDir: null, aliases: [{ prefix: '#/', target: 'src' }] });
-    expect(apps[1]).toMatchObject({ sourceDirs: ['src'], hasReact: true, localesDir: 'src/renderer/src/locales', scripts: ['lint'] });
+    expect(apps[1]).toMatchObject({ sourceDirs: ['src'], hasReact: true, localesDir: 'src/renderer/src/locales', scripts: { lint: 'oxlint src' } });
     expect(apps[1]?.aliases).toEqual([{ prefix: '@/', target: 'src/renderer/src' }]);
   });
 

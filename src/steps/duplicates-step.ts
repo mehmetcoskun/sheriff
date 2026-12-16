@@ -43,8 +43,8 @@ async function runClones(app: App): Promise<Clone[]> {
 export const duplicatesStep: Step = {
   key: 'duplicates',
   title: 'Tekrar eden kod yok (6 satır ve üstü)',
-  appliesTo: (app) => app.sourceDirs.length > 0,
   run: async (app) => {
+    if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
     const clones = await runClones(app);
     const base = await realpath(app.dir);
     const importOnly = await Promise.all(clones.map((clone) => isImportOnly(clone.firstFile)));

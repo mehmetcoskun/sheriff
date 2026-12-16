@@ -31,7 +31,6 @@ function parseCommits(output: string): CommitRecord[] {
 export const commitsStep: Step = {
   key: 'commits',
   title: 'Push edilmemiş commit’ler [FEAT]/[UPDATE]/[FIX] biçiminde, co-author yok',
-  appliesTo: () => true,
   run: async (_app, root) => {
     const format = `--format=%h${FIELD_SEPARATOR}%s${FIELD_SEPARATOR}%b${RECORD_SEPARATOR}`;
     const { code, stdout } = await runCommand(['git', 'log', '@{u}..HEAD', format], root);
@@ -42,7 +41,6 @@ export const commitsStep: Step = {
 export const privateNotesStep: Step = {
   key: 'privateNotes',
   title: 'CLAUDE.md, roadmap ve iç notlar repoda değil',
-  appliesTo: () => true,
   run: async (_app, root) => {
     const { stdout } = await runCommand(['git', 'ls-files'], root);
     return stdout

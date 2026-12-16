@@ -14,8 +14,8 @@ function sourceFindings(app: App, source: ParsedSource): Finding[] {
 export const structureStep: Step = {
   key: 'structure',
   title: 'Dosya/klasör adları, dosya başına bileşen, hook, import ve yorum düzeni',
-  appliesTo: (app) => app.sourceDirs.length > 0,
   run: async (app) => {
+    if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
     const files = await sourceFiles(app);
     const perFile = await Promise.all(files.map(async (path) => [...namingFindings(path), ...sourceFindings(app, await parseSource(app.dir, path))]));
     return perFile.flat();

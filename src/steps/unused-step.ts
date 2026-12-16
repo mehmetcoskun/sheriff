@@ -52,7 +52,6 @@ function configArgs(app: App, manifest: JsonValue): string[] {
 export const unusedStep: Step = {
   key: 'unused',
   title: 'Kullanılmayan dosya, export ve paket yok',
-  appliesTo: () => true,
   run: async (app) => {
     const manifest = parseJsonc(await readFile(join(app.dir, 'package.json'), 'utf8'));
     const argv = ['bun', packageBin('knip', 'bin/knip-bun.js'), '--reporter', 'json', '--no-progress', '--no-config-hints', ...configArgs(app, manifest)];

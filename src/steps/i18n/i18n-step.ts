@@ -40,8 +40,8 @@ function keyFindings(keys: Set<string>, usages: KeyUsages): Finding[] {
 export const i18nStep: Step = {
   key: 'i18n',
   title: 'Çeviri anahtarları eksiksiz ve kullanılıyor',
-  appliesTo: (app) => app.localesDir !== null,
   run: async (app) => {
+    if (app.localesDir === null) return { reason: 'locales klasörü yok' };
     const byLanguage = await localeKeys(join(app.dir, app.localesDir ?? ''));
     const keys = new Set([...byLanguage.values()].flat());
     return [...keyFindings(keys, await appUsages(app)), ...parityFindings(byLanguage)];

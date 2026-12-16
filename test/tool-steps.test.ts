@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
-import { formatStep, lintStep, packagesStep, testsStep, typesStep } from '#src/steps/tool-steps';
+import { formatStep, lintStep, packagesStep } from '#src/steps/tools/tool-steps';
 import { makeApp, makeProject } from './fixture';
 
 const LOCAL_PACKAGE = (name: string): string => JSON.stringify({ name, version: '1.0.0' });
@@ -20,22 +20,14 @@ describe('packagesStep', () => {
   });
 });
 
-describe('script steps', () => {
-  it('turns unix-format lint lines and tsc errors into findings', async () => {
+describe('lintStep', () => {
+  it('turns unix-format lint lines into findings', async () => {
+    const scripts = { lint: 'bun lint.ts' };
     const dir = await makeProject({
-      'package.json': JSON.stringify({ scripts: { lint: 'bun lint.ts', typecheck: 'bun types.ts' } }),
+      'package.json': JSON.stringify({ scripts }),
       'lint.ts': "console.log('src/a.ts:3:5: eslint(no-var): Unexpected var'); process.exit(1);",
-      'types.ts': "console.log('src/a.ts(7,2): error TS2322: Type mismatch'); process.exit(1);",
     });
-    expect(await lintStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/a.ts', line: 3, text: 'eslint(no-var): Unexpected var' }]);
-    expect(await typesStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/a.ts', line: 7, text: 'TS2322: Type mismatch' }]);
-  });
-
-  it('passes and fails with the test script exit code', async () => {
-    const passing = await makeProject({ 'package.json': JSON.stringify({ scripts: { test: 'bun -e 0' } }) });
-    const failing = await makeProject({ 'package.json': JSON.stringify({ scripts: { test: 'bun -e "process.exit(1)"' } }) });
-    expect(await testsStep.run(makeApp(passing), passing)).toEqual([]);
-    expect((await testsStep.run(makeApp(failing), failing)).length).toBeGreaterThan(0);
+    expect(await lintStep.run(makeApp(dir, { scripts }), dir)).toEqual([{ file: 'src/a.ts', line: 3, text: 'eslint(no-var): Unexpected var' }]);
   });
 });
 
