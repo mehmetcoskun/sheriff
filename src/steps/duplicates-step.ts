@@ -7,8 +7,8 @@ import { findCopies, type CodeFile } from './duplicates/copies';
 
 // Six meaningful lines is where a copy stops being a coincidence and starts being a missing shared piece.
 const MIN_CLONE_LINES = 6;
-// Code in every script flavour is compared with each other; translation files and styles repeat by nature.
-const CODE_FILE = /\.[cm]?[jt]sx?$/;
+// Code in every script flavour and GraphQL documents are compared with each other; translation files and styles repeat by nature.
+const CODE_FILE = /\.([cm]?[jt]sx?|graphql|gql)$/;
 
 async function codeFiles(app: App): Promise<CodeFile[]> {
   // The shared inventory, file by file, so the copy search sees exactly what every other step checks.

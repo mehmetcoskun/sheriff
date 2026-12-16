@@ -97,11 +97,14 @@ describe('duplicatesStep meaningful lines', () => {
     expect(await texts(files)).toEqual(['src/gamma.ts:2 7 satır src/delta.ts:2 ile aynı']);
   });
 
-  it('counts GraphQL selections in templates as lines', async () => {
+  it('counts GraphQL selections in templates and documents as lines', async () => {
     const fields = ['accountId', 'name', 'currency', 'enabled', 'lastSyncedAt', 'lastError'];
     const query = (name: string): string => [`  query ${name} {`, '    account {', ...fields.map((field) => `      ${field}`), '    }', '  }'].join('\n');
     const documents = ['export const FIRST = gql`', query('First'), '`;', 'export const SECOND = gql`', query('Second'), '`;'].join('\n');
-    expect(await texts({ 'src/documents.ts': documents })).toEqual(['src/documents.ts:15 7 satır src/documents.ts:3 ile aynı']);
+    expect(await texts({ 'src/documents.ts': documents, 'src/third.graphql': ['# shared', query('Third')].join('\n') })).toEqual([
+      'src/documents.ts:15 7 satır src/documents.ts:3 ile aynı',
+      'src/third.graphql:3 7 satır src/documents.ts:3 ile aynı',
+    ]);
   });
 
   it('reports a run of repeated lines inside one file once, without overlapping itself', async () => {
