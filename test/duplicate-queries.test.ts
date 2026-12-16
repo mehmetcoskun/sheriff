@@ -274,3 +274,34 @@ describe('duplicate queries: a queryFn declared as a named function (review 13)'
     expect(await run({ 'src/documents.ts': documents, 'src/use-a.ts': file('A', 1), 'src/use-b.ts': file('B', 2) })).toEqual([]);
   });
 });
+
+describe('duplicate queries: the call that really sends a document (review 14)', () => {
+  const MESSAGE = 'aynı GraphQL belgesi iki sorguda: CUSTOMERS';
+  const file = (name: string, body: string, extra: string[] = []): string[] => [
+    ...hook(name, '').slice(0, -1),
+    "import { print } from 'graphql';",
+    ...extra,
+    `export const ${name} = () => useQuery({ queryKey: ['${name}'], queryFn: () => ${body} });`,
+  ];
+  const fetchBody = (id: number): string =>
+    `fetch('/graphql', { method: 'POST', body: JSON.stringify({ query: print(CUSTOMERS), variables: { id: ${String(id)} } }) })`;
+
+  it('reads a fetch body of JSON.stringify({ query, variables })', async () => {
+    expect(await run({ 'src/use-a.ts': file('useA', fetchBody(1)), 'src/use-b.ts': file('useB', fetchBody(2)) })).toEqual([]);
+    expect(await run({ 'src/use-a.ts': file('useA', fetchBody(1)), 'src/use-b.ts': file('useB', fetchBody(1)) })).toEqual([
+      `src/use-b.ts:5 ${MESSAGE} (önce: src/use-a.ts:5)`,
+    ]);
+  });
+
+  it('reads the inner call of a wrapper with its own variables', async () => {
+    const retried = (id: number): string => `withRetry(request(CUSTOMERS, { id: ${String(id)} }))`;
+    const extra = ['declare function withRetry<T>(value: T): T;'];
+    expect(await run({ 'src/use-a.ts': file('useA', retried(1), extra), 'src/use-b.ts': file('useB', retried(2), extra) })).toEqual([]);
+  });
+
+  it('gives no verdict on a document passed through a wrapper it does not know', async () => {
+    const extra = ['declare function wrap<T>(value: T): T;'];
+    const wrapped = (id: number): string => `request(wrap(CUSTOMERS), { id: ${String(id)} })`;
+    expect(await run({ 'src/use-a.ts': file('useA', wrapped(1), extra), 'src/use-b.ts': file('useB', wrapped(1), extra) })).toEqual([]);
+  });
+});

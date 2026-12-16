@@ -2,7 +2,7 @@ import { MAX_ALIASES } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
-import { codeIndex, declarationOf, type CodeFile, type CodeIndex, type Located } from '#src/steps/i18n/code-index';
+import { codeIndex, declarationOf, packageImportOf, type CodeFile, type CodeIndex, type Located } from '#src/steps/i18n/code-index';
 import { children } from '#src/steps/i18n/key-sources';
 import type { App, Finding } from '#src/types';
 import type { ModuleResolver } from './module-resolver';
@@ -18,6 +18,8 @@ type Seen = Map<string, string>;
 
 const VARIABLES = 'variables';
 const QUERY_FN = 'queryFn';
+// `print` of graphql, graphql-tag or Apollo: the document as text, nothing else changed.
+const TRANSFORMERS = /^(graphql|graphql-tag|@apollo\/client)(\/[\w/-]+)?#print$/;
 // urql and Apollo's client take the document as `query` (or `document` in graphql-request's object form).
 const DOCUMENT_KEYS = ['query', 'document'];
 const NO_VARIABLES = 'none';
@@ -102,34 +104,47 @@ function documentOf(reference: Located, index: CodeIndex): Document | null {
 // A place a document is sent from, with the variables sent beside it: `undefined` when none are, null when they cannot be known.
 type Sent = { document: Located; variables: Located | 'open' | undefined };
 
+// `print(DOC)` turns a document into the text a request sends; only these known transformers carry it, an unknown wrapper may send anything.
+function isTransformer(node: AstNode, file: CodeFile, index: CodeIndex): boolean {
+  const callee = field(node, 'callee');
+  const imported = node.type === 'CallExpression' && isNode(callee) && callee.type === 'Identifier' ? packageImportOf({ node: callee, file }, index) : null;
+  return imported !== null && TRANSFORMERS.test(imported);
+}
+
+// The document an argument stands for: a name, or one passed through a known transformer; null for anything else.
+function documentNode(argument: AstNode, file: CodeFile, index: CodeIndex): AstNode | null {
+  if (argument.type === 'Identifier' || argument.type === 'MemberExpression') return argument;
+  const [first] = children(argument, 'arguments');
+  return isTransformer(argument, file, index) && first ? documentNode(first, file, index) : null;
+}
+
+// `{ query: DOC, variables }`, `JSON.stringify({ query: print(DOC), variables })` in a fetch body included.
 function sentWith(holder: Located, index: CodeIndex): Sent[] {
-  const document = DOCUMENT_KEYS.map((key) => optionEntry(holder, key, index)).find((entry) => entry !== null);
-  if (!document || document === 'open') return [];
+  const entry = DOCUMENT_KEYS.map((key) => optionEntry(holder, key, index)).find((found) => found !== null);
+  const node = entry && entry !== 'open' ? documentNode(entry.node, entry.file, index) : null;
+  if (!entry || entry === 'open' || !node) return [];
   const variables = optionEntry(holder, VARIABLES, index);
-  return [{ document, variables: variables ?? undefined }];
+  return [{ document: { node, file: entry.file }, variables: variables ?? undefined }];
 }
 
-// What an argument hands on as the document: itself, or what a transformer wrapped around it takes (`print(DOC)`).
-function carried(argument: AstNode): AstNode[] {
-  return argument.type === 'CallExpression' ? children(argument, 'arguments').flatMap(carried) : [argument];
-}
-
-// The sending call is the outermost one: `request(print(DOC), vars)` sends DOC with `vars`; `print(DOC)` itself sends nothing.
+// A call whose result another call takes: `withRetry(request(DOC))`.
 function isInsideCall(node: AstNode, parent: AstNode | undefined): boolean {
   return parent?.type === 'CallExpression' && children(parent, 'arguments').includes(node);
 }
 
-// Inside `queryFn`, a call that takes the document: `request(DOC, vars)`, `client.query({ query: DOC, variables })`.
+// Inside `queryFn`, every call that takes the document, each with its own variables: `request(print(DOC), vars)`, `client.query({ query: DOC, variables })`; a call handed to another one without variables may be completed there, so it proves nothing.
 function sentFrom(fn: Located, index: CodeIndex): Sent[] {
   const sent: Sent[] = [];
   walk(fn.node, (node, ancestors) => {
-    if (node.type !== 'CallExpression' || isInsideCall(node, ancestors.at(-1))) return;
+    if (node.type !== 'CallExpression' || isTransformer(node, fn.file, index)) return;
+    const isHandedOn = isInsideCall(node, ancestors.at(-1));
     const args = children(node, 'arguments');
     args.forEach((argument, position) => {
       const next = args[position + 1];
-      const variables = next ? { node: next, file: fn.file } : undefined;
+      const document = argument.type === 'ObjectExpression' ? null : documentNode(argument, fn.file, index);
       if (argument.type === 'ObjectExpression') sent.push(...sentWith({ node: argument, file: fn.file }, index));
-      else sent.push(...carried(argument).map((document) => ({ document: { node: document, file: fn.file }, variables })));
+      else if (document && (next || !isHandedOn))
+        sent.push({ document: { node: document, file: fn.file }, variables: next ? { node: next, file: fn.file } : undefined });
     });
   });
   return sent;
