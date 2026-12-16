@@ -4,8 +4,8 @@ import { sourceFiles } from '#src/source/source-files';
 import { moduleResolver } from '#src/steps/structure/module-resolver';
 import type { App, Finding, Step } from '#src/types';
 import { codeIndex } from './code-index';
-import { collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
-import { localeKeys, type KeySite } from './locale-keys';
+import { collectKeyUsages, emptyUsages, type KeyMode, type KeyUsages } from './key-usages';
+import { localeKeys, type KeySite, type LanguageKeys, type LocaleKeys } from './locale-keys';
 import { baseKey, countedFindings, parityFindings } from './plurals';
 import { turkishTextFindings } from './turkish-text';
 
@@ -18,21 +18,34 @@ async function appCode(app: App): Promise<{ usages: KeyUsages; turkish: Finding[
   return { usages, turkish: sources.flatMap((source) => turkishTextFindings(source, app.localesDirs)) };
 }
 
+// The keys a mode of asking reads: a plain call the full key, a counted one the key or its plural forms.
+function isPresent(key: string, mode: KeyMode, keys: Set<string>, bases: Set<string>): boolean {
+  return keys.has(key) || (mode !== 'plain' && bases.has(key));
+}
+
 function keyFindings(keys: Set<string>, usages: KeyUsages, sites: Map<string, KeySite>): Finding[] {
-  const baseKeys = new Set([...keys].map(baseKey));
-  // The full key first: `t('reason_other')` names a key of its own before it is read as a plural form.
-  const isPresent = (key: string): boolean => keys.has(key) || baseKeys.has(key);
-  const missing = [...usages.used]
-    .filter(([key]) => !isPresent(key))
-    .map(([key, site]) => ({ file: site.file, line: site.line, text: `çeviri dosyasında yok: ${key}` }));
+  const bases = new Set([...keys].map(baseKey));
+  const modes: KeyMode[] = ['plain', 'counted', 'ordinal'];
+  // Without a count i18next reads the full key only: `t('items')` beside `items_one` and `items_other` shows the key itself.
+  const missing = modes.flatMap((mode) =>
+    [...usages.byMode[mode]].filter(([key]) => !isPresent(key, mode, keys, bases)).map(([key, site]) => ({ ...site, text: `çeviri dosyasında yok: ${key}` })),
+  );
+  const named = new Set(modes.flatMap((mode) => [...usages.byMode[mode].keys()]));
   const isUsed = (key: string): boolean => {
     const base = baseKey(key);
-    return usages.used.has(key) || usages.used.has(base) || [...usages.dynamic.keys()].some((prefix) => base.startsWith(prefix));
+    return named.has(key) || named.has(base) || [...usages.dynamic.keys()].some((prefix) => base.startsWith(prefix));
   };
   const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', ...sites.get(key), text: `kullanılmayan çeviri: ${key}` }));
   // A key whose source could not be followed is shown at its call, so a check that could not be made is never a silent pass.
-  const open = usages.open.map((site) => ({ file: site.file, line: site.line, text: 'çeviri anahtarı statik izlenemiyor' }));
+  const open = usages.open.map((site) => ({ ...site, text: 'çeviri anahtarı statik izlenemiyor' }));
   return [...missing, ...unused, ...open];
+}
+
+function mergedLanguages(folders: LocaleKeys[]): Map<string, LanguageKeys> {
+  const languages = new Map<string, LanguageKeys>();
+  for (const folder of folders)
+    for (const [language, { keys }] of folder.languages) languages.set(language, { keys: new Map([...(languages.get(language)?.keys ?? []), ...keys]) });
+  return languages;
 }
 
 export const i18nStep: Step = {
@@ -42,12 +55,10 @@ export const i18nStep: Step = {
     if (app.localesDirs.length === 0) return { reason: 'locales klasörü yok' };
     const inventory = await projectFiles(app);
     const folders = await Promise.all(app.localesDirs.map((folder) => localeKeys(app.dir, folder, inventory)));
-    const byLanguage = new Map<string, string[]>();
-    for (const folder of folders) for (const [language, keys] of folder.byLanguage) byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...keys]);
-    const keys = new Set([...byLanguage.values()].flat());
+    const languages = mergedLanguages(folders);
+    const sites = new Map([...languages.values()].reverse().flatMap(({ keys }) => [...keys]));
     const problems = folders.flatMap((folder) => folder.problems);
-    const sites = new Map(folders.flatMap((folder) => [...folder.sites]));
     const { usages, turkish } = await appCode(app);
-    return [...problems, ...keyFindings(keys, usages, sites), ...parityFindings(byLanguage), ...countedFindings(byLanguage, usages.counted), ...turkish];
+    return [...problems, ...keyFindings(new Set(sites.keys()), usages, sites), ...parityFindings(languages), ...countedFindings(languages, usages), ...turkish];
   },
 };

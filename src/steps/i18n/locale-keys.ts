@@ -15,20 +15,31 @@ const RELATIVE = /^\.\.?\//;
 const INDEX = 'index';
 const LANGUAGE_NAMES = new Intl.DisplayNames(['en'], { type: 'language', fallback: 'code' });
 
-// Where a key is written: the first translation file holding it and its line there.
+// Where a key is written: the translation file and its line there.
 export type KeySite = { file: string; line: number };
-export type LocaleKeys = { byLanguage: Map<string, string[]>; sites: Map<string, KeySite>; problems: Finding[] };
+// The keys of one language, each where it is written.
+export type LanguageKeys = { keys: Map<string, KeySite> };
+export type LocaleKeys = { languages: Map<string, LanguageKeys>; problems: Finding[] };
 
 function flatten(messages: JsonValue, prefix: string): string[] {
   if (!isRecord(messages)) return prefix ? [prefix] : [];
   return Object.entries(messages).flatMap(([key, value]) => flatten(value, prefix ? `${prefix}.${key}` : key));
 }
 
+// The one place a file or folder name becomes a language: `en_US` is the tag `en-US`; null when it is no valid tag.
+function languageTag(name: string): string | null {
+  try {
+    return Intl.getCanonicalLocales(name.replaceAll('_', '-'))[0] ?? null;
+  } catch {
+    return null;
+  }
+}
+
 // A script in a language folder or named after a language (`tr.ts`, `en_US.ts`); `load.ts` beside them is a helper, not a translation.
 function isLanguage(name: string): boolean {
   try {
-    const tag = name.replaceAll('_', '-');
-    return LANGUAGE_NAMES.of(tag) !== tag;
+    const tag = languageTag(name);
+    return tag !== null && LANGUAGE_NAMES.of(tag) !== tag;
   } catch {
     return false;
   }
@@ -76,8 +87,7 @@ export async function localeKeys(appDir: string, localesDir: string, inventory: 
     .filter((path) => path.startsWith(prefix))
     .map((path) => path.slice(prefix.length))
     .filter(isTranslationFile);
-  const byLanguage = new Map<string, string[]>();
-  const sites = new Map<string, KeySite>();
+  const languages = new Map<string, LanguageKeys>();
   const problems: Finding[] = [];
   for (const file of files) {
     const result = await fileMessages({ folder, localesDir }, file, files);
@@ -87,14 +97,19 @@ export async function localeKeys(appDir: string, localesDir: string, inventory: 
       continue;
     }
     const [first = '', ...rest] = file.replace(TRANSLATION_FILE, '').split('/');
-    const isPerScreen = rest.length > 0;
-    const language = isPerScreen ? first : basename(first);
+    const language = languageTag(first);
+    const shown = join(localesDir, file);
+    if (language === null) {
+      problems.push({ file: shown, text: `çeviri dosyasının adı geçerli bir dil etiketi değil: ${first}` });
+      continue;
+    }
     const screen = rest.filter((part, position) => !(part === INDEX && position === rest.length - 1)).join('.');
-    byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...flatten(result.messages, screen)]);
-    for (const [key, line] of result.lines) {
-      const full = screen ? `${screen}.${key}` : key;
-      if (!sites.has(full)) sites.set(full, { file: join(localesDir, file), line });
+    const keys = languages.get(language)?.keys ?? new Map<string, KeySite>();
+    languages.set(language, { keys });
+    for (const key of flatten(result.messages, screen)) {
+      const line = result.lines.get(screen ? key.slice(screen.length + 1) : key) ?? 1;
+      if (!keys.has(key)) keys.set(key, { file: shown, line });
     }
   }
-  return { byLanguage, sites, problems };
+  return { languages, problems };
 }

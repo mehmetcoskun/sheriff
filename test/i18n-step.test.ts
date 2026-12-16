@@ -42,7 +42,9 @@ describe('i18nStep', () => {
       'src/locales/tr.json': JSON.stringify({ pay: 'Öde' }),
       'src/pay.ts': "export const a = [t('pay'), t('cancel')];",
     });
-    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: 'tr', text: 'çevirisi eksik: cancel' }]);
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([
+      { file: 'src/locales/en.json', line: 1, text: 'tr çevirisi eksik: cancel' },
+    ]);
   });
 
   it('does not read a key from a comment', async () => {
@@ -67,7 +69,7 @@ describe('i18nStep translation files (R1.12)', () => {
       'src/cart.ts': "export const a = [t('cart.title'), t('pay.title')];",
     });
     const app = makeApp(dir, { localesDirs: ['src/features/pay/locales', 'src/locales'] });
-    expect(await i18nStep.run(app, dir)).toEqual([{ file: 'en', text: 'çevirisi eksik: cart.title' }]);
+    expect(await i18nStep.run(app, dir)).toEqual([{ file: 'src/locales/tr/cart.json', line: 1, text: 'en çevirisi eksik: cart.title' }]);
   });
 
   it('fails a translation file it cannot read without running it', async () => {
@@ -163,7 +165,10 @@ describe('i18nStep plural forms (2.15)', () => {
       'src/locales/ja.json': JSON.stringify({ items: 'x', title: 'T' }),
       'src/page.ts': "export const page = (count: number) => [t('items', { count }), t('title')];",
     };
-    expect(await run(files)).toEqual([{ file: 'ru', text: 'çoğul biçimi eksik: items (_many)' }]);
+    expect(await run(files)).toEqual([
+      { file: 'src/page.ts', line: 1, text: 'ja çoğul biçimi eksik: items (_other)' },
+      { file: 'src/page.ts', line: 1, text: 'ru çoğul biçimi eksik: items (_many)' },
+    ]);
   });
 
   it('takes the full key first, so a key ending in a plural word is its own key', async () => {
@@ -171,6 +176,6 @@ describe('i18nStep plural forms (2.15)', () => {
       'src/locales/en.json': JSON.stringify({ reason_other: 'Other reason', status: 'Status' }),
       'src/page.ts': "export const page = () => [t('reason_other'), t('status', { count: 2 })];",
     };
-    expect(await run(files)).toEqual([{ file: 'en', text: 'çoğul biçimi eksik: status (_one, _other)' }]);
+    expect(await run(files)).toEqual([{ file: 'src/page.ts', line: 1, text: 'en çoğul biçimi eksik: status (_one, _other)' }]);
   });
 });

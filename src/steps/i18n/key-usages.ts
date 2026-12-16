@@ -5,20 +5,23 @@ import { children, elementsOf, unwrapped, valuesOf, type Flow } from './key-sour
 
 // Where a key is used: the file and line of the t() call, so a missing key can be found.
 type Site = { file: string; line: number };
-// Keys the code names, prefixes it builds keys from at run time, keys called with a count, and calls whose key could not be traced.
-export type KeyUsages = { used: Map<string, Site>; dynamic: Map<string, Site>; counted: Set<string>; open: Site[] };
+// How a key is asked for: plainly (the full key is read), with a count (plural forms), or with a count and `ordinal: true`.
+export type KeyMode = 'plain' | 'counted' | 'ordinal';
+// Keys the code names by how they are asked for, prefixes it builds keys from at run time, and calls whose key could not be traced.
+export type KeyUsages = { byMode: Record<KeyMode, Map<string, Site>>; dynamic: Map<string, Site>; open: Site[] };
 
 type Keys = { exact: string[]; prefixes: string[]; isOpen: boolean };
 
 const KEY_ATTRIBUTE = 'i18nKey';
 const COUNT = 'count';
 const KEY_PREFIX = 'keyPrefix';
+const ORDINAL = 'ordinal';
 const HOOK = 'useTranslation';
 // i18next's own separator between a namespace and its key: `t('cart:title')`.
 const NAMESPACE_SEPARATOR = ':';
 
 export function emptyUsages(): KeyUsages {
-  return { used: new Map(), dynamic: new Map(), counted: new Set(), open: [] };
+  return { byMode: { plain: new Map(), counted: new Map(), ordinal: new Map() }, dynamic: new Map(), open: [] };
 }
 
 function templateKeys(node: AstNode): Keys {
@@ -56,9 +59,19 @@ function calleeName(node: AstNode): string | null {
   return callee.type === 'MemberExpression' ? nameOf(field(callee, 'property')) : nameOf(callee);
 }
 
-function hasCount(options: AstNode | undefined): boolean {
+function optionValue(options: AstNode | undefined, name: string): AstNode | null {
   const object = options ? unwrapped(options) : null;
-  return object?.type === 'ObjectExpression' && children(object, 'properties').some((entry) => nameOf(field(entry, 'key')) === COUNT);
+  if (object?.type !== 'ObjectExpression') return null;
+  const entry = children(object, 'properties').find((property) => nameOf(field(property, 'key')) === name);
+  const value = entry ? field(entry, 'value') : null;
+  return isNode(value) ? value : null;
+}
+
+// i18next picks plural forms only when a count is passed, and ordinal forms when `ordinal: true` comes with it.
+function modeOf(options: AstNode | undefined): KeyMode {
+  if (optionValue(options, COUNT) === null) return 'plain';
+  const ordinal = optionValue(options, ORDINAL);
+  return ordinal !== null && field(ordinal, 'value') === true ? 'ordinal' : 'counted';
 }
 
 function literalText(node: AstNode | undefined): string | null {
@@ -81,10 +94,16 @@ function keyPrefix(call: AstNode, file: CodeFile, index: CodeIndex): string {
   return parts.flatMap((part) => (part ? [`${part}.`] : [])).join('');
 }
 
-function record(keys: Keys, site: Site, usages: KeyUsages, isCounted: boolean): void {
-  for (const key of keys.exact) if (!usages.used.has(key)) usages.used.set(key, site);
+// `<Trans i18nKey="items" count={n} />` asks for the plural forms as t() with a count does.
+function transMode(element: AstNode | undefined): KeyMode {
+  const attributes = element ? children(element, 'attributes') : [];
+  return attributes.some((attribute) => nameOf(field(attribute, 'name')) === COUNT) ? 'counted' : 'plain';
+}
+
+function record(keys: Keys, site: Site, usages: KeyUsages, mode: KeyMode): void {
+  const named = usages.byMode[mode];
+  for (const key of keys.exact) if (!named.has(key)) named.set(key, site);
   for (const prefix of keys.prefixes) if (!usages.dynamic.has(prefix)) usages.dynamic.set(prefix, site);
-  if (isCounted) for (const key of keys.exact) usages.counted.add(key);
   // A call with nothing traced to a source is shown, so an unchecked key never passes unseen.
   if (keys.exact.length === 0 && keys.prefixes.length === 0) usages.open.push(site);
 }
@@ -99,14 +118,15 @@ function withPrefix(keys: Keys, prefix: string): Keys {
 
 // Only what reaches t() or an i18nKey counts; a string elsewhere is text, not a key.
 export function collectKeyUsages(file: CodeFile, index: CodeIndex, usages: KeyUsages): void {
-  walk(file.source.program, (node) => {
+  walk(file.source.program, (node, ancestors) => {
     const site = { file: file.source.path, line: file.source.at(node.start).line };
     const flow: Flow = { index, seen: new Set() };
     if (node.type === 'CallExpression' && calleeName(node) === TRANSLATE_FUNCTION) {
       const [key, options] = children(node, 'arguments');
-      if (key) record(withPrefix(keysOf(key, file, flow), keyPrefix(node, file, index)), site, usages, hasCount(options));
+      if (key) record(withPrefix(keysOf(key, file, flow), keyPrefix(node, file, index)), site, usages, modeOf(options));
     }
     const value = field(node, 'value');
-    if (node.type === 'JSXAttribute' && nameOf(field(node, 'name')) === KEY_ATTRIBUTE && isNode(value)) record(keysOf(value, file, flow), site, usages, false);
+    if (node.type === 'JSXAttribute' && nameOf(field(node, 'name')) === KEY_ATTRIBUTE && isNode(value))
+      record(keysOf(value, file, flow), site, usages, transMode(ancestors.at(-1)));
   });
 }
