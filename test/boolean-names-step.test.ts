@@ -129,8 +129,18 @@ describe('booleanNamesStep exemptions (review 4)', () => {
       ].join('\n'),
     };
     expect(await namesIn(files, ['fromMe'])).toEqual(['src/button.tsx:3 disabled', 'src/button.tsx:5 loud']);
-    const outcome = await outcomeOf({ 'src/a.ts': 'export const fromMe = true;' }, ['fromMe']);
+    const outcome = await outcomeOf({ 'src/a.ts': 'export class Message { fromMe = true; }' }, ['fromMe']);
     expect(outcome).toEqual({ findings: [], notes: [{ file: 'sheriff.json', text: 'externalNames ile muaf (dış protokol adı): fromMe' }] });
+  });
+
+  it('frees only fields and members under an external name, not a local variable or parameter of that name (R11.7)', async () => {
+    const source = [
+      'export type Message = { fromMe: boolean };',
+      'export const fromMe = true;',
+      'export function show(fromMe: boolean) { return fromMe; }',
+      'export const read = ({ fromMe }: Message) => fromMe;',
+    ].join('\n');
+    expect(await namesIn({ 'src/a.ts': source }, ['fromMe'])).toEqual(['src/a.ts:2 fromMe', 'src/a.ts:3 fromMe']);
   });
 
   it('treats a _ parameter the function reads like any other name', async () => {

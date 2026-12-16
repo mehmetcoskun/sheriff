@@ -4,8 +4,8 @@ import { bindingOf } from '#src/source/scopes';
 import { nameOf, walk, type AstNode } from '#src/source/walk';
 import { isPropertyName } from '#src/steps/structure/underscore-reads';
 
-// `isPlatformMember`: a type member named like an HTML boolean attribute, free when the checker finds it in a component's props.
-export type Candidate = { name: string; start: number; end: number; isPlatformMember?: boolean };
+// `isPlatformMember`: a type member named like an HTML boolean attribute, free when the checker finds it in a component's props; `isMember`: a class field or type member, not a local binding.
+export type Candidate = { name: string; start: number; end: number; isPlatformMember?: boolean; isMember?: boolean };
 
 // A leading underscore marks a private or unused name, not a yes/no question, so `_isOpen` passes and `_active` does not.
 const BOOLEAN_NAME = /^_*(is|has|can)[A-Z]|^_*(IS|HAS|CAN)_|^_$/;
@@ -63,8 +63,8 @@ function chosenBindings(pattern: BindingPattern | ParamPattern | null, text: str
 // `'visible': boolean` names a member as much as `visible: boolean` does.
 function keyCandidate(key: PropertyKey, isComputed: boolean): Candidate[] {
   if (isComputed) return [];
-  if (key.type === 'Identifier') return [at(key.name, key)];
-  return key.type === 'Literal' && typeof key.value === 'string' ? [quoted(key.value, key)] : [];
+  if (key.type === 'Identifier') return [{ ...at(key.name, key), isMember: true }];
+  return key.type === 'Literal' && typeof key.value === 'string' ? [{ ...quoted(key.value, key), isMember: true }] : [];
 }
 
 // `_flag` promises the parameter is unused; one the function reads has broken that promise and is judged like any other name.
@@ -95,7 +95,9 @@ export function booleanCandidates(source: ParsedSource, externalNames: Set<strin
       candidates.push(...keys.map((key) => (PLATFORM_PROPS.has(key.name) ? { ...key, isPlatformMember: true } : key)));
     },
   }).visit(source.program);
-  return candidates.filter((candidate) => !BOOLEAN_NAME.test(candidate.name) && !externalNames.has(candidate.name));
+  // R11.7: an external protocol fixes the name of a field it sends, never the name of a local variable or parameter.
+  const isExternal = (candidate: Candidate): boolean => candidate.isMember === true && externalNames.has(candidate.name);
+  return candidates.filter((candidate) => !BOOLEAN_NAME.test(candidate.name) && !isExternal(candidate));
 }
 
 // Places a name is handed on under the same name: a JSX attribute or an object key, whose receiving property the checker can name.
