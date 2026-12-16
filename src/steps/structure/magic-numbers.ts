@@ -60,6 +60,12 @@ function isExempt(node: AstNode, ancestors: AstNode[]): boolean {
   return holder.type === 'CallExpression' && RADIX_FUNCTIONS.has(calleeName(holder)) && Array.isArray(args) && args[RADIX_ARGUMENT] === value;
 }
 
+// The number as written (0x1f1e6, 10_000), so the finding can be found by searching the file.
+function sourceText(source: ParsedSource, node: AstNode, value: number): string {
+  const written = source.text.slice(node.start, node.end);
+  return value < 0 ? `-${written}` : written;
+}
+
 // The only magic-number check: oxlint's rule cannot leave numbers in object types alone, and skips object values and JSX attributes.
 export function magicNumberFindings(source: ParsedSource): Finding[] {
   if (TEST_CODE_FILE.test(source.path)) return [];
@@ -69,7 +75,11 @@ export function magicNumberFindings(source: ParsedSource): Finding[] {
     const number = signedValue(node, ancestors.at(-1));
     if (number === null || ALLOWED.has(number) || named.some((range) => node.start >= range.start && node.end <= range.end) || isExempt(node, ancestors))
       return;
-    findings.push({ file: source.path, line: source.lineOf(node.start), text: `sihirli sayı ${number}; adı olan bir sabite (UPPER_SNAKE) taşınmalı` });
+    findings.push({
+      file: source.path,
+      line: source.lineOf(node.start),
+      text: `sihirli sayı ${sourceText(source, node, number)}; adı olan bir sabite (UPPER_SNAKE) taşınmalı`,
+    });
   });
   return findings;
 }

@@ -69,4 +69,11 @@ describe('magicNumberFindings', () => {
     for (const path of ['src/a.test.ts', 'src/a.spec.tsx', 'test/helper.ts', 'src/__tests__/a.ts', 'test/a.e2e-spec.ts'])
       expect(linesOf(path, ['export const sample = { timeout: 500 };'])).toEqual([]);
   });
+
+  it('names the number as it is written in the file', () => {
+    const texts = magicNumberFindings(parse('src/flags.ts', ['export const flag = { base: 0x1f1e6, delay: 10_000, drift: -1.5 };'])).map(
+      (finding) => finding.text.split(';')[0],
+    );
+    expect(texts).toEqual(['sihirli sayı 0x1f1e6', 'sihirli sayı 10_000', 'sihirli sayı -1.5']);
+  });
 });
