@@ -1,3 +1,4 @@
+import { GRANDPARENT } from '#src/source/known-names';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 
 // A language picker names each language in itself (`Türkçe`, `Türkmen dili`), the same in every translation, so that name stays in code.
@@ -8,8 +9,6 @@ const ENDONYMS = new Map(ENDONYM_LANGUAGES.map((code) => [new Intl.DisplayNames(
 // Where a picker keeps a language's code beside its name: `{ value: 'tr', label: 'Türkçe' }`, `<option value="tr">`; `country` or `title` is no language code.
 const CODE_NAMES = new Set(['value', 'code', 'locale', 'lang', 'language', 'languageCode', 'lng', 'id', 'key', 'hrefLang']);
 const EQUALITY = new Set(['===', '==', '!==', '!=']);
-// The object holding a property, and the opening element holding an attribute, sit just above it among the ancestors.
-const TWO_UP = -2;
 
 // The language a locale code names, `tr-TR` and `tr` alike; null for what is no locale code.
 function languageOf(value: unknown): string | null {
@@ -45,7 +44,7 @@ function comparesWith(test: unknown, code: string): boolean {
 function elementHasCode(node: AstNode, ancestors: AstNode[], code: string): boolean {
   const parent = ancestors.at(-1);
   const isAttributeValue = parent?.type === 'JSXAttribute' && field(parent, 'value') === node;
-  const opening = parent?.type === 'JSXElement' ? field(parent, 'openingElement') : ancestors.at(TWO_UP);
+  const opening = parent?.type === 'JSXElement' ? field(parent, 'openingElement') : ancestors.at(GRANDPARENT);
   const isPicked = parent?.type === 'JSXElement' || isAttributeValue;
   return isPicked && isNode(opening) && hasCodeEntry(field(opening, 'attributes'), code, 'value');
 }
@@ -57,6 +56,6 @@ export function isLanguageName(text: string, node: AstNode, ancestors: AstNode[]
   if (code === undefined || !parent) return false;
   if (parent.type === 'ConditionalExpression') return field(parent, 'test') !== node && comparesWith(field(parent, 'test'), code);
   if (parent.type !== 'Property' || field(parent, 'value') !== node) return elementHasCode(node, ancestors, code);
-  const object = ancestors.at(TWO_UP);
+  const object = ancestors.at(GRANDPARENT);
   return nameOf(field(parent, 'key')) === code || (object?.type === 'ObjectExpression' && hasCodeEntry(field(object, 'properties'), code, 'value'));
 }

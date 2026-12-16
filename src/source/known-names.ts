@@ -23,3 +23,9 @@ export const REQUIRE = 'require';
 export const TURKISH_LETTER = /[çğıöşüÇĞİÖŞÜ]/;
 // The report's project for what belongs to the repository rather than to one app.
 export const REPO_PROJECT = 'repo';
+// The global `undefined`, a value of its own wherever a name is read.
+export const UNDEFINED = 'undefined';
+// A `const` alias is followed this many steps back to what it holds; a longer chain is not something anyone writes.
+export const MAX_ALIASES = 8;
+// Among a node's ancestors: the node holding its parent, as an object holds a property or an opening element an attribute.
+export const GRANDPARENT = -2;

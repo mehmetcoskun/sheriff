@@ -59,3 +59,66 @@ describe('duplicate queries (R3.8)', async () => {
     expect(await run({ 'src/use-a.ts': local('useA'), 'src/use-b.ts': local('useB') })).toEqual([]);
   });
 });
+
+const APOLLO = "import { useQuery } from '@apollo/client';";
+const keyed = (key: string): string[] => [IMPORT, `export const useKeyed = () => useQuery({ queryKey: ${key}, queryFn: () => fetch('/x') });`];
+
+describe('duplicate queries: static keys and documents (R9.1)', () => {
+  it('resolves every static key part, spreads and objects in any key order, as TanStack hashes them', async () => {
+    const pairs = [
+      ["['x', true]", "['x', true]"],
+      ["['x', null]", "['x', null]"],
+      ["['x', -1]", "['x', -1]"],
+      ["['x', { a: 1, b: 2 }]", "['x', { b: 2, a: 1 }]"],
+      ["['x', ...['a']]", "['x', 'a']"],
+    ];
+    for (const [first = '', second = ''] of pairs) {
+      expect(await run({ 'src/use-a.ts': keyed(first), 'src/use-b.ts': keyed(second) })).toHaveLength(1);
+    }
+    expect(await run({ 'src/use-a.ts': keyed("['x', 1]"), 'src/use-b.ts': keyed("['x', '1']") })).toEqual([]);
+  });
+
+  it('takes the key an options spread leaves, options held in a constant and the package namespace', async () => {
+    const spread = [IMPORT, "export const useA = () => useQuery({ queryKey: ['x'], ...{ queryKey: ['a'] }, queryFn: () => fetch('/a') });"];
+    expect(await run({ 'src/use-a.ts': spread, 'src/use-b.ts': keyed("['x']") })).toEqual([]);
+    const held = [IMPORT, "const options = { queryKey: ['held', 'key'], queryFn: () => fetch('/h') };", 'export const useA = () => useQuery(options);'];
+    const spaced = [
+      "import * as rq from '@tanstack/react-query';",
+      "export const useB = () => rq.useQuery({ queryKey: ['held', 'key'], queryFn: () => fetch('/h') });",
+    ];
+    expect(await run({ 'src/use-a.ts': held, 'src/use-b.ts': spaced })).toEqual([
+      'src/use-b.ts:2 aynı queryKey iki sorguda: ["held","key"] (önce: src/use-a.ts:3)',
+    ]);
+  });
+
+  it('follows a document through a const alias but not a property of the same name', async () => {
+    const aliased = [APOLLO, "import { CUSTOMERS } from './documents';", 'const LIST = CUSTOMERS;', 'export const useA = () => useQuery(LIST);'];
+    const direct = [APOLLO, "import { CUSTOMERS } from './documents';", 'export const useB = () => useQuery(CUSTOMERS);'];
+    expect(await run({ 'src/use-a.ts': aliased, 'src/use-b.ts': direct })).toEqual([
+      'src/use-b.ts:3 aynı GraphQL belgesi iki sorguda: CUSTOMERS (önce: src/use-a.ts:4)',
+    ]);
+    const property = (name: string): string[] => [
+      IMPORT,
+      `export const ${name} = () => useQuery({ queryKey: ['${name}'], queryFn: () => fetch('/p'), select: (row: { CUSTOMERS: string }) => row.CUSTOMERS });`,
+    ];
+    expect(await run({ 'src/use-a.ts': property('useA'), 'src/use-b.ts': property('useB') })).toEqual([]);
+  });
+
+  it('fails one document only when it is sent with the same static variables', async () => {
+    const sent = (name: string, variables: string): string[] => [
+      IMPORT,
+      "import { CUSTOMERS } from './documents';",
+      `export const ${name} = (id: string) => useQuery({ queryKey: ['${name}', id], queryFn: () => request(CUSTOMERS, ${variables}) });`,
+    ];
+    expect(await run({ 'src/use-a.ts': sent('useA', '{ id }'), 'src/use-b.ts': sent('useB', '{ id, limit: 1 }') })).toEqual([]);
+    expect(await run({ 'src/use-a.ts': sent('useA', '{ page: 1, size: 5 }'), 'src/use-b.ts': sent('useB', '{ size: 5, page: 1 }') })).toEqual([
+      'src/use-b.ts:3 aynı GraphQL belgesi iki sorguda: CUSTOMERS (önce: src/use-a.ts:3)',
+    ]);
+    const apollo = (name: string): string[] => [
+      APOLLO,
+      "import { CUSTOMERS } from './documents';",
+      `export const ${name} = (id: string) => useQuery(CUSTOMERS, { variables: { id } });`,
+    ];
+    expect(await run({ 'src/use-a.ts': apollo('useA'), 'src/use-b.ts': apollo('useB') })).toEqual([]);
+  });
+});

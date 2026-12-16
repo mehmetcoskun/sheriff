@@ -1,4 +1,4 @@
-import { FUNCTIONS } from '#src/source/known-names';
+import { FUNCTIONS, UNDEFINED } from '#src/source/known-names';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 import { callersOf, declarationOf, isDeclaration, type CodeIndex, type Located } from './code-index';
 
@@ -24,7 +24,6 @@ const MAP = 'map';
 const FLAT_MAP = 'flatMap';
 const CLOSED: Values = { found: [], isOpen: false };
 const OPEN: Values = { found: [], isOpen: true };
-const UNDEFINED = 'undefined';
 
 export function unwrapped(node: AstNode): AstNode {
   const key = TRANSPARENT[node.type];
