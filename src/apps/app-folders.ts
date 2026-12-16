@@ -16,7 +16,7 @@ function hasManifest(root: string, folder: string): boolean {
   return existsSync(join(root, folder, 'package.json'));
 }
 
-function workspacePatterns(manifest: JsonValue): string[] | null {
+export function workspacePatterns(manifest: JsonValue): string[] | null {
   if (!isRecord(manifest)) return null;
   const workspaces = manifest['workspaces'];
   const list = isRecord(workspaces) ? workspaces['packages'] : workspaces;

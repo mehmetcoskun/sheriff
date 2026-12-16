@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
 import { packagesStep } from '#src/steps/tools/packages-step';
@@ -17,5 +18,38 @@ describe('packagesStep', () => {
     expect(await packagesStep.run(makeApp(dir), dir)).toEqual([]);
     await writeFile(`${dir}/package.json`, JSON.stringify({ name: 'x', dependencies: { a: 'file:./a', b: 'file:./b' } }));
     expect(await packagesStep.run(makeApp(dir), dir)).toHaveLength(1);
+  });
+
+  it('compares a workspace member with its entry in the root bun.lock', async () => {
+    const root = await makeProject({
+      'package.json': JSON.stringify({ name: 'root', workspaces: ['apps/*'] }),
+      'libs/a/package.json': LOCAL_PACKAGE('a'),
+      'apps/web/package.json': JSON.stringify({ name: 'web', dependencies: { a: 'file:../../libs/a' } }),
+    });
+    await runCommand(['bun', 'install'], root);
+    const app = makeApp(join(root, 'apps', 'web'), { dependencies: ['a'] });
+    expect(await packagesStep.run(app, root)).toEqual([]);
+    await writeFile(
+      join(root, 'apps', 'web', 'package.json'),
+      JSON.stringify({ name: 'web', dependencies: { a: 'file:../../libs/a' }, devDependencies: { b: '1' } }),
+    );
+    expect(await packagesStep.run(app, root)).toEqual([
+      { file: 'package.json', text: 'bun.lock ile uyuşmayan bağımlılık (elle düzenlenmiş): devDependencies.b' },
+    ]);
+  });
+
+  it('fails other lockfiles and a missing bun.lock, but not an app without dependencies', async () => {
+    const dir = await makeProject({ 'package.json': JSON.stringify({ name: 'x', dependencies: { a: '1' } }), 'package-lock.json': '{}' });
+    expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([
+      { file: 'package-lock.json', text: 'yalnız bun.lock kullanılır; package-lock.json kaldırılmalı' },
+      { file: 'bun.lock', text: 'bun.lock yok; paketler bun add ile kurulmalı' },
+    ]);
+    const bare = await makeProject({ 'package.json': JSON.stringify({ name: 'x' }) });
+    expect(await packagesStep.run(makeApp(bare), bare)).toEqual([]);
+  });
+
+  it('reports a broken bun.lock as one tool error, not as a hand edit', async () => {
+    const dir = await makeProject({ 'package.json': JSON.stringify({ name: 'x', dependencies: { a: '1' } }), 'bun.lock': '{ broken' });
+    expect(await packagesStep.run(makeApp(dir, { dependencies: ['a'] }), dir)).toEqual([{ file: '', text: expect.stringMatching(/^araç hatası: /) }]);
   });
 });
