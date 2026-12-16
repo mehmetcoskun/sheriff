@@ -15,11 +15,13 @@ const UNIT_TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\/)/;
 const E2E_TEST_FILE = /\.e2e-spec\.[cm]?[jt]sx?$/;
 const REPORT_FILE = 'report.json';
 const FS_CACHE_FLAG = '--no-fsModuleCache';
+const FS_CACHE_OPTION = /^\s+--fsModuleCache\s/m;
 
 // Runners keep caches inside the app; they are switched off or sent to a scratch folder so a check never writes into the project.
 async function vitestArgv(bin: string, scratch: string): Promise<string[]> {
   const { stdout } = await runCommand([bin, 'run', '--help'], scratch);
-  const cacheFlags = stdout.includes('fsModuleCache') ? ['--no-cache', FS_CACHE_FLAG] : ['--no-cache'];
+  // Vitest 5 caches modules on disk by default; older versions keep that behind an experimental switch that is off.
+  const cacheFlags = FS_CACHE_OPTION.test(stdout) ? ['--no-cache', FS_CACHE_FLAG] : ['--no-cache'];
   return [bin, 'run', ...cacheFlags, '--reporter=json', `--outputFile=${join(scratch, REPORT_FILE)}`];
 }
 
