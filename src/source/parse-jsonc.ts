@@ -27,14 +27,16 @@ function toValue(node: Expression | null): JsonValue {
   return Object.fromEntries(entries);
 }
 
-export type ParsedJson = { value: JsonValue; error: string | null };
+export type ParsedJson = { value: JsonValue; error: string | null; offset: number };
 
 // tsconfig files allow comments and trailing commas, which a JavaScript object literal also allows.
 export function parseJsoncChecked(text: string): ParsedJson {
   const { program, errors } = parseSync('config.ts', `(${text})`, { preserveParens: false });
   const [statement] = program.body;
   const value = statement && statement.type === 'ExpressionStatement' ? toValue(statement.expression) : null;
-  return { value, error: errors[0]?.message ?? null };
+  const [first] = errors;
+  // The text is read inside `( … )`, so the parser's offsets are one past the file's.
+  return { value, error: first?.message ?? null, offset: Math.max(0, (first?.labels[0]?.start ?? 1) - 1) };
 }
 
 export function parseJsonc(text: string): JsonValue {

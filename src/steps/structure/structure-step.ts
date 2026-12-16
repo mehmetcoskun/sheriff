@@ -11,6 +11,7 @@ import { emptyTestFindings } from './empty-tests';
 import { englishNameFindings } from './english-names';
 import { hookFindings } from './hooks';
 import { importFindings } from './imports';
+import { jsonFileFindings } from './json-files';
 import { magicNumberFindings } from './magic-numbers';
 import { migrationAppFindings } from './migration-scripts';
 import { migrationCodeFindings } from './migrations';
@@ -62,6 +63,7 @@ export const structureStep: Step = {
         ...sources.flatMap((source) => sourceFindings(app, source, facts)),
         ...migrationAppFindings(app, inventory),
         ...nativeFolderFindings(app, inventory, await nativeEntries(app.dir)),
+        ...(await jsonFileFindings(app.dir, inventory)),
         ...duplicateQueryFindings(app, sources, facts.resolve),
         ...sharedConstantFindings(index),
         ...migrationCodeFindings(index),

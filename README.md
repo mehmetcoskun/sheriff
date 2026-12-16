@@ -27,6 +27,7 @@ Her uygulama için:
 - `lint`: oxlint, tip bilgili, `--deny-warnings`.
 - `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
 - `structure`: oxc-parser AST'si üzerinden.
+  - **Bozuk JSON:** uygulamanın her `.json` dosyası katı JSON olmalı (yorum, sondaki virgül, tek tırnak yok); `.jsonc`, `tsconfig*.json`/`jsconfig*.json`, `.vscode/` ve `.devcontainer` dosyaları JSONC olarak okunur. Okunamayan dosya nedeniyle dosya:satırda kırmızı (ayarı okuyan araç sessizce boş saymasın).
   - **Sözdizimi hatası:** ayrıştırıcının toparlanarak okuduğu her hata, gösterdiği dosya:satır:sütunda kırmızı (öteki denetimler o dosyada yazarın kastettiği kodu değil bir tahmini okur).
   - **Adlar:**
     - Dosya ve klasör adları kebab-case.

@@ -7,7 +7,7 @@ describe('parseJsonc (2.18)', () => {
   });
 
   it('reads comments and trailing commas, as tsconfig allows', () => {
-    expect(parseJsoncChecked('{\n  // why\n  "a": 1,\n}')).toEqual({ value: { a: 1 }, error: null });
+    expect(parseJsoncChecked('{\n  // why\n  "a": 1,\n}')).toEqual({ value: { a: 1 }, error: null, offset: 0 });
   });
 
   it('gives no number for a minus on something else', () => {
