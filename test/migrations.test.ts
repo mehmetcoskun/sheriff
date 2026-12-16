@@ -145,4 +145,22 @@ describe('migration files and scripts (R3.11, R9.2)', () => {
       'migration yok: cli betiği',
     ]);
   });
+
+  it('reads scripts as the shell does: quotes, escapes, every runner, a shell started on a script (R10.2)', () => {
+    const scripts = {
+      a: 'npm exec -- typeorm migration:run',
+      b: 'bun x typeorm migration:run',
+      c: 'pnpm dlx prisma migrate deploy',
+      d: 'yarn dlx knex migrate:latest',
+      e: 'npx -p typeorm typeorm migration:run',
+      f: "sh -c 'tsc; typeorm migration:run'",
+      g: 'echo "help; typeorm migration:run here"',
+      h: "echo 'a && knex migrate:latest'",
+      i: 'echo help\\; typeorm migration:run',
+      j: 'tsc;typeorm migration:show',
+    };
+    expect(migrationAppFindings(makeApp('/app', { ...database, name: 'api', scripts }), []).map((finding) => finding.text)).toEqual(
+      ['a', 'b', 'c', 'd', 'e', 'f', 'j'].map((name) => `migration yok: ${name} betiği`),
+    );
+  });
 });

@@ -1,16 +1,21 @@
 import type { App, Finding } from '#src/types';
 import { MIGRATION_MESSAGE } from './migrations';
+import { shellCommands } from './shell-words';
 
 // KK 25 is about the database schema: only an app that talks to a database through one of these can hold DB migrations; a client's own state version step is no migration.
 const DATABASE_PACKAGE = /^(typeorm|@nestjs\/typeorm|prisma|@prisma\/client|drizzle-orm|drizzle-kit|sequelize|sequelize-cli|knex|kysely|@mikro-orm\/.+)$/;
 const MIGRATIONS_FOLDER = 'migrations';
 const SQL_FILE = /\.sql$/i;
 const MIGRATION_SCRIPT = /^migrations?(:|$)/;
-// One shell command at a time: `a && b`, `a; b`, `a | b`.
-const COMMAND_SEPARATOR = /&&|\|\||[;|]/;
 const ASSIGNMENT = /^\w+=/;
-// Words that only start a tool: `bunx typeorm`, `npx prisma`, `bun run knex`, `node ./node_modules/typeorm/cli.js`.
-const RUNNERS = new Set(['bun', 'bunx', 'npx', 'pnpm', 'yarn', 'node', 'run', 'exec', 'dlx', 'x', 'ts-node', 'tsx']);
+// Words that only start a tool (R10.2): `bunx typeorm`, `npx prisma`, `npm exec -- knex`, `bun x`, `pnpm dlx`, `yarn dlx`, `node ./node_modules/typeorm/cli.js`.
+const RUNNERS = new Set(['bun', 'bunx', 'npx', 'npm', 'pnpm', 'yarn', 'node', 'run', 'exec', 'dlx', 'x', 'ts-node', 'tsx', 'env', '--']);
+// Runner options that take the next word as their value: `npx -p typeorm typeorm …`.
+const VALUE_OPTIONS = new Set(['-p', '--package', '-r', '--require']);
+// A shell started on a script of its own: `sh -c 'typeorm migration:run'`.
+const SHELLS = new Set(['sh', 'bash', 'zsh']);
+const SHELL_SCRIPT = '-c';
+
 // Each tool's own subcommands that make or run migrations.
 const MIGRATION_COMMANDS: { tool: RegExp; command: RegExp }[] = [
   { tool: /(^|\/)typeorm[\w-]*(\/cli(\.[cm]?[jt]s)?)?$/, command: /^migration:/ },
@@ -21,21 +26,26 @@ const MIGRATION_COMMANDS: { tool: RegExp; command: RegExp }[] = [
   { tool: /^mikro-orm$/, command: /^migration:/ },
 ];
 
-// The tool a command runs and its first argument, past environment settings and package runners.
-function toolCall(command: string): { tool: string; argument: string } | null {
-  const words = command
-    .trim()
-    .split(/\s+/)
-    .filter((word) => !ASSIGNMENT.test(word));
-  const start = words.findIndex((word) => !RUNNERS.has(word) && !word.startsWith('-'));
-  const tool = start === -1 ? undefined : words[start];
-  return tool === undefined ? null : { tool, argument: words[start + 1] ?? '' };
+// Where the tool starts: past environment settings, package runners and their options.
+function toolStart(words: string[]): number {
+  let at = 0;
+  while (at < words.length) {
+    const word = words[at] ?? '';
+    if (VALUE_OPTIONS.has(word)) at += 2;
+    else if (ASSIGNMENT.test(word) || RUNNERS.has(word) || word.startsWith('-')) at += 1;
+    else break;
+  }
+  return at;
 }
 
-function runsMigrations(script: string): boolean {
-  return script.split(COMMAND_SEPARATOR).some((command) => {
-    const call = toolCall(command);
-    return call !== null && MIGRATION_COMMANDS.some(({ tool, command: wanted }) => tool.test(call.tool) && wanted.test(call.argument));
+function runsMigrations(script: string, depth = 0): boolean {
+  return shellCommands(script).some((words) => {
+    const start = toolStart(words);
+    const tool = words[start];
+    const argument = words[start + 1] ?? '';
+    if (tool === undefined) return false;
+    if (SHELLS.has(tool) && argument === SHELL_SCRIPT) return depth === 0 && runsMigrations(words[start + 2] ?? '', depth + 1);
+    return MIGRATION_COMMANDS.some(({ tool: wanted, command }) => wanted.test(tool) && command.test(argument));
   });
 }
 
