@@ -34,6 +34,23 @@ describe('sheriff CLI', () => {
     expect(config.notes).toEqual([{ file: '.oxlintrc.json', text: 'istisna: unicorn/no-null = "off" (tüm dosyalar)' }]);
   });
 
+  it('exits 2 with usage for an unknown flag or app name, without running checks', async () => {
+    const root = await makeProject({ 'web/package.json': JSON.stringify({ name: 'web' }) });
+    const flag = await runCommand(['bun', CLI, '--jsn'], root);
+    expect(flag).toMatchObject({ code: 2, stdout: '' });
+    expect(flag.output).toContain('bilinmeyen seçenek: --jsn');
+    const app = await runCommand(['bun', CLI, 'admin'], root);
+    expect(app).toMatchObject({ code: 2, stdout: '' });
+    expect(app.output).toContain('uygulama bulunamadı: admin (var olanlar: web)');
+  });
+
+  it('fails the repo discovery step when a listed app is missing', async () => {
+    const root = await makeProject({ 'web/package.json': JSON.stringify({ name: 'web' }), 'sheriff.json': JSON.stringify({ apps: ['web', 'admin'] }) });
+    const { code, stdout } = await runCommand(['bun', CLI, '--json'], root);
+    expect(code).toBe(1);
+    expect(JSON.parse(stdout).results.repo.discovery).toMatchObject({ status: 'fail', items: [{ file: 'sheriff.json' }] });
+  });
+
   it('prints only failing steps with --quiet', async () => {
     const root = await makeProject({ 'web/package.json': JSON.stringify({ name: 'web' }), 'web/src/BadName.ts': 'export const a = 1;\n' });
     const { stdout } = await runCommand(['bun', CLI, '--quiet'], root);

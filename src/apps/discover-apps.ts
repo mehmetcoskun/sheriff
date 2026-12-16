@@ -1,21 +1,20 @@
 import { existsSync } from 'node:fs';
 import { readdir, readFile } from 'node:fs/promises';
-import { basename, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
-import { runCommand } from '#src/source/run-command';
-import type { App } from '#src/types';
+import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
+import { discoverFolders, listedFolders, ROOT_FOLDER } from './app-folders';
 import { readProjectConfig } from './project-config';
 
-const ROOT_APP = '.';
 const SOURCE_DIRS = ['src', 'test'];
+// Expo Router keeps its screens in a root app/ folder, which is source like src/.
+const EXPO_ROUTER_DIR = 'app';
 const LOCALES_FOLDER = 'locales';
 const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'peerDependencies'];
-const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'out', 'build', 'coverage']);
+const REPO_ID = 'repo';
 
-function isSkipped(name: string): boolean {
-  return name.startsWith('.') || SKIPPED_FOLDERS.has(name);
-}
+export type Discovery = { apps: App[]; problems: Finding[] };
 
 function keysOf(value: JsonValue | undefined): string[] {
   return isRecord(value) ? Object.keys(value) : [];
@@ -35,14 +34,19 @@ async function findLocales(dir: string, sourceDirs: string[]): Promise<string | 
   return null;
 }
 
+// The id is the folder relative to the root, so nested workspaces stay apart; it never collides with the repo-level results.
+function appId(folder: string): string {
+  return folder === REPO_ID ? `./${REPO_ID}` : folder;
+}
+
 async function loadApp(root: string, folder: string, ignore: string[]): Promise<App> {
-  const dir = folder === ROOT_APP ? root : join(root, folder);
+  const dir = folder === ROOT_FOLDER ? root : join(root, folder);
   const manifest = parseJsonc(await readFile(join(dir, 'package.json'), 'utf8'));
-  const sourceDirs = SOURCE_DIRS.filter((sourceDir) => existsSync(join(dir, sourceDir)));
   const dependencies = isRecord(manifest) ? DEPENDENCY_GROUPS.flatMap((group) => keysOf(manifest[group])) : [];
-  const packageName = isRecord(manifest) && typeof manifest['name'] === 'string' ? manifest['name'] : basename(dir);
+  const candidates = dependencies.includes('expo-router') ? [...SOURCE_DIRS, EXPO_ROUTER_DIR] : SOURCE_DIRS;
+  const sourceDirs = candidates.filter((sourceDir) => existsSync(join(dir, sourceDir)));
   return {
-    name: folder === ROOT_APP ? packageName : folder,
+    name: appId(folder),
     dir,
     sourceDirs,
     hasReact: dependencies.includes('react'),
@@ -54,27 +58,11 @@ async function loadApp(root: string, folder: string, ignore: string[]): Promise<
   };
 }
 
-// Folders kept out of git (old copies, local tools) are not part of the project.
-async function gitIgnored(root: string, folders: string[]): Promise<Set<string>> {
-  if (folders.length === 0) return new Set();
-  const result = await runCommand(['git', 'check-ignore', ...folders], root);
-  return new Set(result.stdout.split('\n').filter(Boolean));
-}
-
-// Every immediate subfolder with a package.json is an app; the root is one too when it has its own src/.
-async function discoverFolders(root: string): Promise<string[]> {
-  const entries = await readdir(root, { withFileTypes: true });
-  const candidates = entries
-    .filter((entry) => entry.isDirectory() && !isSkipped(entry.name) && existsSync(join(root, entry.name, 'package.json')))
-    .map((entry) => entry.name);
-  const ignored = await gitIgnored(root, candidates);
-  const isRootApp = existsSync(join(root, 'package.json')) && existsSync(join(root, 'src'));
-  return [...(isRootApp ? [ROOT_APP] : []), ...candidates.filter((folder) => !ignored.has(folder)).sort()];
-}
-
-export async function discoverApps(root: string): Promise<App[]> {
+export async function discoverApps(root: string): Promise<Discovery> {
   const config = await readProjectConfig(root);
-  const folders = config.apps ?? (await discoverFolders(root));
-  const present = folders.filter((folder) => existsSync(join(root, folder, 'package.json')));
-  return Promise.all(present.map((folder) => loadApp(root, folder, config.ignore)));
+  const listed = config.apps ? listedFolders(root, config.apps) : { present: await discoverFolders(root), missing: [] };
+  const apps = await Promise.all(listed.present.map((folder) => loadApp(root, folder, config.ignore)));
+  const missing = listed.missing.map((folder) => ({ file: 'sheriff.json', text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
+  const none = apps.length === 0 ? [{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
+  return { apps, problems: [...config.problems, ...missing, ...none] };
 }

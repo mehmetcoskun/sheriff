@@ -1,6 +1,7 @@
+import { symlink } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { discoverApps } from '#src/apps/discover-apps';
-import { runCommand } from '#src/source/run-command';
 import { makeProject } from './fixture';
 
 const TSCONFIG_WITH_COMMENTS = ['{', '  // Bundler mode', '  "compilerOptions": { "paths": { "@/*": ["./src/renderer/src/*"], }, },', '}'].join('\n');
@@ -17,7 +18,8 @@ describe('discoverApps', () => {
       'backend/test/app.e2e-spec.ts': '',
       'notes/readme.md': '',
     });
-    const apps = await discoverApps(root);
+    const { apps, problems } = await discoverApps(root);
+    expect(problems).toEqual([]);
     expect(apps.map((app) => app.name)).toEqual(['backend', 'kiosk']);
     expect(apps[0]).toMatchObject({ sourceDirs: ['src', 'test'], hasReact: false, localesDir: null, aliases: [{ prefix: '#/', target: 'src' }] });
     expect(apps[1]).toMatchObject({ sourceDirs: ['src'], hasReact: true, localesDir: 'src/renderer/src/locales', scripts: { lint: 'oxlint src' } });
@@ -31,8 +33,8 @@ describe('discoverApps', () => {
       'web/package.json': '{}',
       'sheriff.json': JSON.stringify({ apps: ['.'], ignore: ['**/legacy/**'] }),
     });
-    const apps = await discoverApps(root);
-    expect(apps.map((app) => app.name)).toEqual(['tool']);
+    const { apps } = await discoverApps(root);
+    expect(apps.map((app) => app.name)).toEqual(['.']);
     expect(apps[0]?.ignore).toContain('**/legacy/**');
   });
 
@@ -43,8 +45,54 @@ describe('discoverApps', () => {
       'web/package.json': '{}',
       'web-old/package.json': '{}',
     });
-    await runCommand(['git', 'init', '-q'], root);
-    const apps = await discoverApps(root);
+    const { apps } = await discoverApps(root);
     expect(apps.map((app) => app.name)).toEqual(['web']);
+  });
+
+  it('expands workspaces into root-relative ids, keeps uncommitted apps and opens a linked folder once', async () => {
+    const root = await makeProject({
+      'package.json': JSON.stringify({ name: 'root', workspaces: ['apps/*', 'packages/*'] }),
+      'apps/web/package.json': '{}',
+      'apps/repo/package.json': '{}',
+      'packages/ui/package.json': JSON.stringify({ peerDependencies: { react: '19' } }),
+      'tools/package.json': '{}',
+    });
+    await symlink(join(root, 'apps', 'web'), join(root, 'packages', 'web-link'));
+    const { apps } = await discoverApps(root);
+    expect(apps.map((app) => [app.name, app.hasReact])).toEqual([
+      ['apps/repo', false],
+      ['apps/web', false],
+      ['packages/ui', true],
+    ]);
+  });
+
+  it('gives a first-level folder named repo its own id, apart from the repo-level results', async () => {
+    const root = await makeProject({ 'repo/package.json': '{}' });
+    expect((await discoverApps(root)).apps.map((app) => app.name)).toEqual(['./repo']);
+  });
+
+  it('adds the root app/ folder as source only for Expo Router', async () => {
+    const root = await makeProject({
+      'mobile/package.json': JSON.stringify({ dependencies: { 'expo-router': '5' } }),
+      'mobile/app/index.tsx': '',
+      'web/package.json': '{}',
+      'web/app/index.tsx': '',
+    });
+    expect((await discoverApps(root)).apps.map((app) => [app.name, app.sourceDirs])).toEqual([
+      ['mobile', ['app']],
+      ['web', []],
+    ]);
+  });
+
+  it('reports listed apps that are missing, unknown keys, broken JSON and an empty project', async () => {
+    const listed = await makeProject({ 'web/package.json': '{}', 'sheriff.json': JSON.stringify({ apps: ['web', 'admin'], ignores: ['x'] }) });
+    expect((await discoverApps(listed)).problems).toEqual([
+      { file: 'sheriff.json', text: 'bilinmeyen anahtar: ignores' },
+      { file: 'sheriff.json', text: 'listede var, bulunamadı: admin (klasör ya da package.json yok)' },
+    ]);
+    const broken = await makeProject({ 'web/package.json': '{}', 'sheriff.json': '{ "apps": [' });
+    expect((await discoverApps(broken)).problems).toEqual([{ file: 'sheriff.json', text: expect.stringContaining('okunamıyor') }]);
+    const empty = await makeProject({ 'README.md': '' });
+    expect((await discoverApps(empty)).problems).toEqual([{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }]);
   });
 });

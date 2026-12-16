@@ -33,7 +33,7 @@ export const lintStep: Step = {
     if (!existsSync(join(app.dir, CONFIG_FILE))) return [{ file: CONFIG_FILE, text: `${CONFIG_FILE} yok; lint çalıştırılamıyor` }];
     if (app.sourceDirs.length === 0) return [{ file: '', text: 'kaynak klasörü yok; lint çalıştırılamıyor' }];
     const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
-    const { code, output } = await runCommand(lintArgv(app), app.dir, env);
+    const { code, output } = await runCommand(lintArgv(app), app.dir, { env });
     if (code === 0) return [];
     const findings = matches(output, UNIX_LINT_LINE, located);
     return findings.length > 0 ? withTsconfigErrorsMerged(findings) : tail(output);

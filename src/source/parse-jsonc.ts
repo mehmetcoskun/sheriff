@@ -17,11 +17,18 @@ function toValue(node: Expression | null): JsonValue {
   return Object.fromEntries(entries);
 }
 
+export type ParsedJson = { value: JsonValue; error: string | null };
+
 // tsconfig files allow comments and trailing commas, which a JavaScript object literal also allows.
-export function parseJsonc(text: string): JsonValue {
-  const { program } = parseSync('config.ts', `(${text})`, { preserveParens: false });
+export function parseJsoncChecked(text: string): ParsedJson {
+  const { program, errors } = parseSync('config.ts', `(${text})`, { preserveParens: false });
   const [statement] = program.body;
-  return statement && statement.type === 'ExpressionStatement' ? toValue(statement.expression) : null;
+  const value = statement && statement.type === 'ExpressionStatement' ? toValue(statement.expression) : null;
+  return { value, error: errors[0]?.message ?? null };
+}
+
+export function parseJsonc(text: string): JsonValue {
+  return parseJsoncChecked(text).value;
 }
 
 export function isRecord(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
