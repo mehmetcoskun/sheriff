@@ -26,8 +26,9 @@ async function projectFindings(tsc: string, app: App, project: string, isStrictD
 
 // Each referenced project is resolved on its own, because the solution tsconfig shows no options of its own.
 export async function tsconfigFindings(app: App, root: string): Promise<Finding[]> {
-  const projects = await tsconfigProjects(app.dir);
-  if (!projects) return [{ file: 'tsconfig.json', text: 'tsconfig.json yok' }];
+  const graph = await tsconfigProjects(app.dir);
+  if (!graph) return [{ file: 'tsconfig.json', text: 'tsconfig.json yok' }];
+  const projects = graph.projects.map((project) => project.path);
   const tsc = appBin(app.dir, root, 'tsc');
   if (!tsc) return [{ file: 'package.json', text: 'typescript kurulu değil; tsconfig ayarı çözülemiyor' }];
   const isStrictDefault = await strictByDefault(tsc, app.dir);

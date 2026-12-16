@@ -3,8 +3,12 @@ import { readFile } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 
-const ROOT_CONFIG = 'tsconfig.json';
-const CONFIG_FILE = 'tsconfig.json';
+const TSCONFIG_FILE = 'tsconfig.json';
+
+// `references` tells whether the project leans on other projects, which a single `tsc -p` cannot check without their build output.
+export type TsconfigProject = { path: string; references: string[] };
+
+export type TsconfigGraph = { projects: TsconfigProject[]; missing: string[] };
 
 function referencePaths(config: JsonValue): string[] {
   const references = isRecord(config) ? config['references'] : undefined;
@@ -22,21 +26,30 @@ function hasOwnSources(config: JsonValue): boolean {
 
 function referenceFile(fromFile: string, path: string): string {
   const target = join(dirname(fromFile), path);
-  return existsSync(target) && statSync(target).isDirectory() ? join(target, CONFIG_FILE) : target;
+  return existsSync(target) && statSync(target).isDirectory() ? join(target, TSCONFIG_FILE) : target;
 }
 
-async function collect(file: string, seen: Set<string>): Promise<string[]> {
-  if (seen.has(file) || !existsSync(file)) return [];
+async function collect(file: string, seen: Set<string>, graph: TsconfigGraph): Promise<void> {
+  if (seen.has(file)) return;
   seen.add(file);
+  if (!existsSync(file)) {
+    graph.missing.push(file);
+    return;
+  }
   const config = parseJsonc(await readFile(file, 'utf8'));
-  const nested = await Promise.all(referencePaths(config).map((path) => collect(referenceFile(file, path), seen)));
-  return [...(hasOwnSources(config) ? [file] : []), ...nested.flat()];
+  const references = referencePaths(config).map((path) => referenceFile(file, path));
+  if (hasOwnSources(config)) graph.projects.push({ path: file, references });
+  for (const reference of references) await collect(reference, seen, graph);
 }
 
-// Every project `tsc -b` would build, as paths relative to the app; null when the app has no tsconfig.json at all.
-export async function tsconfigProjects(appDir: string): Promise<string[] | null> {
-  const rootFile = join(appDir, ROOT_CONFIG);
+// Every project `tsc -b` would build, and every reference that points nowhere, as paths relative to the app; null without tsconfig.json.
+export async function tsconfigProjects(appDir: string): Promise<TsconfigGraph | null> {
+  const rootFile = join(appDir, TSCONFIG_FILE);
   if (!existsSync(rootFile)) return null;
-  const files = await collect(rootFile, new Set());
-  return files.map((file) => relative(appDir, file));
+  const graph: TsconfigGraph = { projects: [], missing: [] };
+  await collect(rootFile, new Set(), graph);
+  return {
+    projects: graph.projects.map((project) => ({ path: relative(appDir, project.path), references: project.references.map((file) => relative(appDir, file)) })),
+    missing: graph.missing.map((file) => relative(appDir, file)),
+  };
 }

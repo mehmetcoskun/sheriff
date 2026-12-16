@@ -1,3 +1,5 @@
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
 import { typesStep } from '#src/steps/tools/types-step';
@@ -21,10 +23,45 @@ describe('typesStep', () => {
       'tools/b.ts': "export const label: number = 'x';\n",
     });
     await linkTools(dir);
-    expect(await tsconfigProjects(dir)).toEqual(['tsconfig.app.json', 'tsconfig.node.json']);
+    expect(await tsconfigProjects(dir)).toEqual({
+      projects: [
+        { path: 'tsconfig.app.json', references: [] },
+        { path: 'tsconfig.node.json', references: [] },
+      ],
+      missing: [],
+    });
     expect(await typesStep.run(makeApp(dir), dir)).toEqual([
       { file: 'tools/b.ts', line: 1, text: "TS2322: Type 'string' is not assignable to type 'number'." },
     ]);
+  });
+
+  it('fails a reference that points nowhere instead of skipping it', async () => {
+    const dir = await makeProject({ 'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }] }) });
+    await linkTools(dir);
+    expect(await typesStep.run(makeApp(dir), dir)).toEqual([{ file: 'tsconfig.app.json', text: 'tsconfig referansı bulunamadı; bu proje denetlenemiyor' }]);
+  });
+
+  it('checks a project that references an unbuilt composite project against its source, writing nothing', async () => {
+    const dir = await makeProject({
+      'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './shared' }, { path: './web' }, { path: './tools' }] }),
+      'shared/tsconfig.json': JSON.stringify({
+        compilerOptions: { ...STRICT.compilerOptions, noEmit: false, composite: true, outDir: 'dist' },
+        include: ['src'],
+      }),
+      'shared/src/index.ts': 'export const one: number = 1;\n',
+      'tools/tsconfig.json': JSON.stringify({
+        compilerOptions: { ...STRICT.compilerOptions, incremental: true, tsBuildInfoFile: './cache/t.tsbuildinfo' },
+        include: ['*.ts'],
+      }),
+      'tools/x.ts': 'export const x = 1;\n',
+      'web/tsconfig.json': JSON.stringify({ ...STRICT, include: ['src'], references: [{ path: '../shared' }] }),
+      'web/src/main.ts': "import { one } from '../../shared/src/index';\n\nexport const two: string = one;\n",
+    });
+    await linkTools(dir);
+    expect(await typesStep.run(makeApp(dir), dir)).toEqual([
+      { file: 'web/src/main.ts', line: 3, text: "TS2322: Type 'number' is not assignable to type 'string'." },
+    ]);
+    expect([existsSync(join(dir, 'shared', 'dist')), existsSync(join(dir, 'tools', 'cache'))]).toEqual([false, false]);
   });
 
   it('fails an app without tsconfig.json instead of skipping it', async () => {
