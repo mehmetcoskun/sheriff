@@ -82,14 +82,17 @@ function isDocument(init: unknown): boolean {
   return isWritten && isNode(head) && DOCUMENT_TAGS.has(nameOf(head) ?? '');
 }
 
-// The document a name stands for, followed through `const D = DOC` to where it is written; named by that declaration.
-function documentOf(reference: Located, index: CodeIndex): string | null {
+// A document's identity is where it is declared: two functions' own `QUERY` constants are two documents.
+type Document = { id: string; name: string };
+
+// The document a name stands for, followed through `const D = DOC` to where it is written.
+function documentOf(reference: Located, index: CodeIndex): Document | null {
   let at: Located = reference;
   for (let hop = 0; hop <= MAX_ALIASES; hop += 1) {
     const declaration = declarationOf(at, index);
     const init = declaration?.node.type === 'VariableDeclarator' ? field(declaration.node, 'init') : null;
     if (!declaration || !isNode(init)) return null;
-    if (isDocument(init)) return `${declaration.file.source.path}:${nameOf(field(declaration.node, 'id')) ?? ''}`;
+    if (isDocument(init)) return { id: `${declaration.file.source.path}:${String(declaration.node.start)}`, name: nameOf(field(declaration.node, 'id')) ?? '' };
     if (init.type !== 'Identifier') return null;
     at = { node: init, file: declaration.file };
   }
@@ -106,17 +109,27 @@ function sentWith(holder: Located, index: CodeIndex): Sent[] {
   return [{ document, variables: variables ?? undefined }];
 }
 
+// What an argument hands on as the document: itself, or what a transformer wrapped around it takes (`print(DOC)`).
+function carried(argument: AstNode): AstNode[] {
+  return argument.type === 'CallExpression' ? children(argument, 'arguments').flatMap(carried) : [argument];
+}
+
+// The sending call is the outermost one: `request(print(DOC), vars)` sends DOC with `vars`; `print(DOC)` itself sends nothing.
+function isInsideCall(node: AstNode, parent: AstNode | undefined): boolean {
+  return parent?.type === 'CallExpression' && children(parent, 'arguments').includes(node);
+}
+
 // Inside `queryFn`, a call that takes the document: `request(DOC, vars)`, `client.query({ query: DOC, variables })`.
 function sentFrom(fn: Located, index: CodeIndex): Sent[] {
   const sent: Sent[] = [];
-  walk(fn.node, (node) => {
-    if (node.type !== 'CallExpression') return;
+  walk(fn.node, (node, ancestors) => {
+    if (node.type !== 'CallExpression' || isInsideCall(node, ancestors.at(-1))) return;
     const args = children(node, 'arguments');
     args.forEach((argument, position) => {
       const next = args[position + 1];
-      const holder = argument.type === 'ObjectExpression' ? { node: argument, file: fn.file } : null;
-      if (holder) sent.push(...sentWith(holder, index));
-      else sent.push({ document: { node: argument, file: fn.file }, variables: next ? { node: next, file: fn.file } : undefined });
+      const variables = next ? { node: next, file: fn.file } : undefined;
+      if (argument.type === 'ObjectExpression') sent.push(...sentWith({ node: argument, file: fn.file }, index));
+      else sent.push(...carried(argument).map((document) => ({ document: { node: document, file: fn.file }, variables })));
     });
   });
   return sent;
@@ -150,9 +163,9 @@ function variablesKey(variables: Sent['variables'], index: CodeIndex): string | 
 function documentsIn(call: AstNode, file: CodeFile, index: CodeIndex): { name: string; key: string }[] {
   const documents = new Map<string, string>();
   for (const { document, variables } of sentBy(call, file, index)) {
-    const name = documentOf(document, index);
-    const key = name === null ? null : variablesKey(variables, index);
-    if (name !== null && key !== null) documents.set(`${name}|${key}`, name.split(':').at(-1) ?? '');
+    const found = documentOf(document, index);
+    const key = found === null ? null : variablesKey(variables, index);
+    if (found !== null && key !== null) documents.set(`${found.id}|${key}`, found.name);
   }
   return [...documents].map(([key, name]) => ({ key, name }));
 }

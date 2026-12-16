@@ -183,3 +183,40 @@ describe('duplicate queries: documents only where a query sends them (review 12)
     ]);
   });
 });
+
+describe('duplicate queries: transformers and document identity (review 13)', () => {
+  const MESSAGE = 'aynı GraphQL belgesi iki sorguda: CUSTOMERS';
+  const printed = (name: string, id: number): string[] => [
+    ...hook(name, '').slice(0, -1),
+    "import { print } from 'graphql';",
+    `export const ${name} = () => useQuery({ queryKey: ['user', ${String(id)}], queryFn: () => request(print(CUSTOMERS), { id: ${String(id)} }) });`,
+  ];
+
+  it('reads the variables a transformed document is sent with from the outer call', async () => {
+    expect(await run({ 'src/use-a.ts': printed('useA', 1), 'src/use-b.ts': printed('useB', 2) })).toEqual([]);
+    expect(
+      await run({
+        'src/use-a.ts': printed('useA', 1),
+        'src/use-b.ts': [...printed('useB', 1).slice(0, -1), printed('useB', 1).at(-1)?.replace("['user', 1]", "['other', 1]") ?? ''],
+      }),
+    ).toEqual([`src/use-b.ts:5 ${MESSAGE} (önce: src/use-a.ts:5)`]);
+  });
+
+  it('keeps two functions’ own document constants of one name apart', async () => {
+    const own = (name: string, field: string): string[] => [
+      `  const QUERY = graphql(\`query ${name} { ${field} }\`);`,
+      `  return useQuery({ queryKey: ['${name}'], queryFn: () => request(QUERY) });`,
+    ];
+    const file = [
+      IMPORT,
+      "import { graphql } from '@/gql';",
+      'export function useA() {',
+      ...own('A', 'a'),
+      '}',
+      'export function useB() {',
+      ...own('B', 'b'),
+      '}',
+    ];
+    expect(await run({ 'src/use-both.ts': file })).toEqual([]);
+  });
+});
