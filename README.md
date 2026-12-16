@@ -1,6 +1,8 @@
 # sheriff
 
-Bir projenin "temiz" tanımını tek komutta denetler. Proje kökünden çalışır. `package.json` taşıyan her alt klasör bir uygulamadır; kökün kendisi de `package.json` ve `src/` taşıyorsa uygulamadır. Kaynak klasörleri `src` ve varsa `test`; Expo Router uygulamasında ayrıca `app`.
+Bir projenin "temiz" tanımını tek komutta denetler. Proje kökünden çalışır. Uygulamalar: kök `package.json` `workspaces` tanımlıyorsa o desenlerin `package.json` taşıyan klasörleri, tanımlamıyorsa `package.json` taşıyan birinci düzey klasörler; git'in yok saydığı klasörler sayılmaz. Kök `package.json` ve `src/` taşıyorsa kök de uygulamadır. `sheriff.json#apps` listeyi elle verir. Kaynak klasörleri `src` ve varsa `test`; tespit edilen router'ın klasörü bunların dışındaysa (Expo `app/`, TanStack `routesDirectory`) o da.
+
+Bir uygulamada denetlenecek dosyalar: git'te izlenen ya da izlenmeyen ama yok sayılmayan dosyalar, üretilmiş kod ve `sheriff.json#ignore` desenleri hariç. Bu liste bütün adımlarda ortaktır.
 
 Denetimlerin tamamı sheriff'in kendi bağımlılıklarıyla çalışır: oxlint ve tip bilgili motoru, Prettier ve eklentileri, knip, jscpd, oxc-parser. Uygulamanın kendi `lint` betiğine bakılmaz. Tip denetimi ve testler uygulamanın kendi `typescript`, `vitest` ya da `jest` kurulumuyla çalışır.
 
@@ -10,7 +12,7 @@ Her uygulama için:
 
 - `packages`
   - `package.json` ile `bun.lock` uyumlu (paketler `bun add` / `bun remove` ile değişmiş) ve yalnız `bun.lock` var.
-  - Bağımlılıklar kurulu değilse tek bulgu verir ("bağımlılıklar kurulu değil: bun install", eksik paketlerle). Kurulum gerektiren adımlar (`config`, `types`, `lint`, `format`, `booleans`, `unused`, `tests`) o zaman `na` olur.
+  - `dependencies` ve `devDependencies`'teki her paket uygulamadan proje köküne kadar bir `node_modules` içinde bulunmalı. Bulunamayan varsa packages adımına "bağımlılıklar kurulu değil: bun install (eksik: …)" bulgusu eklenir (öteki paket bulgularının yanına); kurulum gerektiren adımlar (`config`, `types`, `lint`, `format`, `booleans`, `unused`, `tests`) `na` olur. Paketin varlığına bakılır, sürümüne bakılmaz.
   - Bun kayıt deposuna gitmek isterse sonuç "bun.lock doğrulanamadı" olur, uyuşmazlık sayılmaz.
 - `config`: ayarlar sheriff profilinde.
   - `.oxlintrc.json` yalnız sheriff'in React ya da Node profilini genişletir.
@@ -18,31 +20,35 @@ Her uygulama için:
   - Sheriff'in kendi denetlediği kurallar (`max-params`, `id-length`, `no-magic-numbers`) oxlint ayarında olamaz.
   - Prettier ayarı yalnız `sheriff/prettier` ya da `sheriff/prettier-tailwind`.
   - tsconfig'te `noImplicitAny` ve `strictNullChecks` açık.
-  - eslint ve `expo lint` yok. Expo uygulamasında test yalnız jest + `jest-expo` preset; Testing Library ve Maestro yok.
+  - eslint ve `expo lint` yok (ayar dosyası, paket ya da betik).
+  - Expo uygulamasında test yalnız jest + `jest-expo` preset (`package.json#jest` ya da jest ayar dosyası); `@testing-library/react-native` ve `vitest` paketi, `maestro/` ya da `.maestro/` klasörü kırmızı.
+  - knip, jscpd ve Prettier eklentileri uygulamaya kurulmaz (sheriff getirir).
 - `types`: tsconfig projelerinin her biri uygulamanın kendi `tsc`'siyle. Hiçbir projeye girmeyen kaynak dosya kırmızı.
 - `lint`: oxlint, tip bilgili, `--deny-warnings`.
-- `format`: Prettier `--check`, uygulamanın git'te izlenen bütün dosyaları.
+- `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
 - `structure`: oxc-parser AST'si üzerinden.
   - **Adlar:**
     - Dosya ve klasör adları kebab-case.
-    - Router klasörlerinde router'ın kendi dilbilgisi geçerli. TanStack (`@tanstack/react-router`; `routes/` ya da `tsr.config.json`): `$param`, `$`, `__root`, `_layout`, `(grup)`, `-dışlanan`, `[.]`. Expo Router (`expo-router`; `src/app` ya da `app`): `(grup)`, `(a,b)`, `[param]`, `[...rest]`, `_layout`, `+not-found`, `+html`, `ad+api`.
-  - **Bileşen:** Dosya başına tek dışa açık React bileşeni ve dosya adı bileşen adının kebab biçimi (`XMLPanel` → `xml-panel.tsx`). `memo`/`forwardRef` sarmalayıcıları, sınıf bileşenleri ve adsız default bileşen de sayılır.
+    - Router klasörlerinde router'ın kendi dilbilgisi geçerli; oxlint'in `filename-case` kuralı da yalnız orada düşülür. TanStack (`@tanstack/react-router`; `tsr.config.json#routesDirectory`, yoksa her `routes/` klasörü): `$param`, `{-$param}`, `$`, `__root`, `_layout`, `layout_`, `(grup)`, `-dışlanan`, `[.]`. Expo Router (`expo-router`; `src/app` ya da `app`): `(grup)`, `(a,b)`, `[param]`, `[...rest]`, `_layout`, `+not-found`, `+html`, `ad+api`, platform ekleri (`.ios`, `.android`, `.web`, `.native`). Parametre adları camelCase (`$postId`, `[userId]`); `$PostId` ve `$post_id` kırmızı.
+  - **Bileşen** (yalnız React uygulamasının `.tsx`/`.jsx` dosyaları): Dosya başına tek dışa açık React bileşeni ve dosya adı bileşen adının kebab biçimi (`XMLPanel` → `xml-panel.tsx`); route dosyalarında ad şartı yok. Bileşen: JSX, `createElement` ya da öğe dönüş tipi (`ReactNode`, `JSX.Element`…) taşıyan PascalCase fonksiyon; `memo`/`forwardRef` sarmalayıcısı; `Component`/`PureComponent`'ten türeyen sınıf (react'tan takma adla gelenler dahil); adsız default bileşen. Yalnız PascalCase ad bileşen yapmaz.
   - **Hook:** Dosya başına tek dışa açık hook, dosya adı hook adının kebab biçimi. Bileşenle hook aynı dosyadan açılmaz.
-  - **TanStack Query:** `useQuery` / `useMutation` ve kardeşleri yalnız `use-*.ts` hook dosyalarında.
+  - **TanStack Query:** `@tanstack/*-query`'den gelen `useQuery` / `useMutation` ve kardeşleri (takma adla, namespace üzerinden ya da namespace kopyasıyla) yalnız `use-*` hook dosyalarında (`.ts`, `.tsx`, `.js`…); gölgeleyen yerel ad sayılmaz.
   - **Import:**
-    - `../` hiçbir yazımda yok: import, re-export, dinamik import, `require`, `vi.mock` / `jest.mock` ve benzerleri, `import.meta.glob`, tip importu. Önerilen yol, hedefin çözüldüğü kök takma adıyla verilir (`../api` → `@/api`).
-    - Aynı klasör takma adla yazılmaz (`./` kullanılır).
+    - `../` hiçbir yazımda yok: import, re-export, dinamik import, `require`, `require.resolve`, `vi.mock` / `jest.mock` ve benzerleri, `import.meta.glob`, tip importu. Yol çalışmadan önce belli olmalı: string, sabit şablon ya da onların `+` birleşimi (parantez ve `as` içinde de); değişken içeren yol okunmaz. Yerel bir `require` ya da `vi` parametresi modül çağrısı sayılmaz.
+    - Önerilen yol: hedef aynı klasörün içindeyse düz göreli yol (`./a/../b` → `./b`), değilse hedefi kapsayan kök takma adı (`../api` → `@/api`); hiçbir takma ad kapsamıyorsa bunu söyler.
+    - Aynı klasör takma adla yazılmaz (`./` kullanılır). Takma ad gerçek dosyaya çözülür; alt klasörün `index` dosyası aynı klasör sayılmaz. Alt klasöre `./alt/dosya` serbest.
   - **Yorum:**
     - Çok satırlı yorum yok; yorumlar İngilizce.
-    - Bastırma yönergeleri (`eslint-disable`, `oxlint-disable`, `prettier-ignore`, `@ts-ignore`, `@ts-expect-error`, `jscpd:ignore`) yok.
-  - **Parametre:** En çok 4. Nest'in kurduğu sınıfların kurucusu muaf.
-  - **Sihirli sayı:** -1, 0, 1, 2 dışındaki her sayı adı olan bir sabitte durur. Modül düzeyi UPPER_SNAKE sabit, değişkenin doğrudan başlangıç değeri, `readonly` alan, enum, tip konumu ve `parseInt` tabanı muaf.
-  - **Tek harfli ad:** yok. Çeviri fonksiyonu `t` (çeviri kaynağından ya da çeviri tipiyle) ve kullanılmayan `_` serbest.
-- `booleans`: evet/hayır değeri taşıyan her ad `is`, `has` ya da `can` ile başlar. Tip, uygulamanın TypeScript denetleyicisiyle bulunur.
-  - Muaf: kütüphane tipine aynı adla aktarılan değer, kütüphane tipini uygulayan üye, bileşen prop'unda HTML boolean nitelik adları ve `asChild`, `sheriff.json#externalNames`.
+    - Bastırma yönergeleri (`eslint-disable`, `oxlint-disable`, `prettier-ignore`, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `jscpd:ignore`) yok.
+  - **Parametre:** En çok 4; TypeScript'in `this` parametresi sayılmaz. `@nestjs/*` paketinden bir dekoratörle işaretli sınıfın kurucusu muaf (Nest bağımlılıkları kendisi verir).
+  - **Sihirli sayı:** -1, 0, 1, 2 dışındaki her sayı adı olan bir sabitte durur. Muaf: değişkenin doğrudan başlangıç değeri, `readonly` sınıf alanı, enum, tip konumu ve global `parseInt` / `Number.parseInt` tabanı (aynı adlı yerel fonksiyonunki değil). JSX ve stil değerleri de sayıdır.
+  - **Boş test:** test dosyasında gövdesi yalnız `expect(…).toBeDefined()` olan `it` / `test` kırmızı.
+  - **Tek harfli ad:** değişken, parametre, fonksiyon, sınıf, tip, interface, enum, catch bağı, kendi seçilmiş import adı ve tip parametresi (`<T>` dahil) tek harf olamaz. Serbest: `for`, `for-in`, `for-of` başlığındaki sayaç; dizi geri çağrısının sıra parametresi olarak `i`/`j`; kütüphanenin kendi adıyla gelen import (`import { z } from 'zod'`); nesne özellik adları; çeviri fonksiyonu `t` (`useTranslation()`/`i18n.t`'den ya da `(key: string) => string` biçimli çeviri tipiyle, takma ad zinciri dahil); kendi kapsamında okunmayan `_`.
+- `booleans`: evet/hayır değeri taşıyan her ad `is`, `has` ya da `can` ile başlar (sabitlerde `IS_`, `HAS_`, `CAN_`; baştaki `_` yok sayılır). Tip, uygulamanın TypeScript denetleyicisiyle bulunur.
+  - Muaf: kütüphane tipine aynı adla aktarılan değer, kütüphane tipini uygulayan üye, bileşen props tipinde HTML boolean nitelik adları ve `asChild` (props tipi uygulamanın neresinde yazılmış olursa olsun), `_` önekli ve okunmayan parametre, `sheriff.json#externalNames`.
   - Hiçbir tsconfig projesinde olmayan dosyalar notlarda listelenir.
 - `duplicates`: jscpd ile 6 satır ve üstü kopya kod. Yalnız import listesinden oluşan kopya sayılmaz.
-- `unused`: knip ile kullanılmayan dosya, export ve paket.
+- `unused`: knip ile kullanılmayan dosya, export ve paket; `sheriff.json#ignore` desenlerine uyan bulgular düşülür. Uygulamada knip ayarı yoksa sheriff'in varsayılanı kullanılır.
 - `i18n`: `locales` klasörü olan uygulamada; kodda olup çeviride olmayan, çeviride olup kullanılmayan anahtarlar ve diller arası eksikler. Çoğul ekleri (`_one`, `_other`) ve ``t(`durum.${x}`)`` önekleri tanınır.
 - `tests`: birim testleri, uygulamanın vitest ya da jest kurulumuyla. Uçtan uca testler pre-push kancasında çalışır.
 
@@ -50,16 +56,16 @@ Depo için:
 
 - `discovery`: uygulamalar bulundu, `sheriff.json` geçerli.
 - `setup`:
-  - `core.hooksPath` `.githooks`'u gösterir. `pre-commit`, `commit-msg` ve `pre-push` kancaları var ve çalıştırılabilir.
+  - `core.hooksPath` `.githooks`'u gösterir. `pre-commit` ve `commit-msg` kancaları var ve çalıştırılabilir; `test:e2e` betiği olan bir uygulama varsa `pre-push` da.
   - Kanca gövdesi çıkış kodunu yutmaz: tek komut son satırdır ya da ilk satır `set -e`'dir; `exec` yalnız son satırda; `cd` yalnız depo köküne.
   - `pre-push`, `test:e2e` betiği olan her uygulamayı çalıştırır.
-  - Kök `package.json` yalnız `check` betiği ve `sheriff` devDependency'si taşır.
-- `commits`: push edilmemiş commit başlıkları `[FEAT]:`, `[UPDATE]:` ya da `[FIX]:` ile başlar, co-author satırı yoktur.
+  - Kök `package.json` yalnız `check` betiği ve `sheriff` devDependency'si taşır; kökün kendisi bir uygulamaysa bu şart aranmaz.
+- `commits`: push edilmemiş commit başlıkları `[FEAT]:`, `[UPDATE]:` ya da `[FIX]:` ile başlar ve İngilizce cümle değildir; mesajda `Co-Authored-By:`, `Claude-Session:` ve "Generated with Claude" satırları yoktur.
 - `privateNotes`: `CLAUDE.md`, `CLAUDE.local.md`, `AGENTS.md`, `roadmap.md` repoda değildir.
 
 Testlerde dosya sınırı 600 satır ve sihirli sayı serbest. Fonksiyon 80 satır sınırı `describe` dahil geçerli.
 
-Üretilmiş kod (`**/gql/**`, `**/*.gen.ts`, `**/*.d.ts`) ve git'in yok saydığı dosyalar denetlenmez.
+Üretilmiş kod (`**/gql/**`, `**/*.gen.ts`, `**/*.d.ts`) ve git'in yok saydığı dosyalar denetlenmez; knip modül grafiğini kurmak için elle yazılmış `.d.ts` dosyalarını yine okur.
 
 ## sheriff.json (isteğe bağlı, kökte)
 
@@ -69,7 +75,8 @@ Testlerde dosya sınırı 600 satır ve sihirli sayı serbest. Fonksiyon 80 sat�
 
 - `apps`: uygulama listesi. Listede olup bulunamayan klasör kırmızıdır.
 - `ignore`: ek dışlama desenleri.
-- `externalNames`: dış bir protokolün alanını yerel tiple yansıtan evet/hayır adları (ör. WhatsApp'ın `fromMe`). Raporda istisna olarak görünür.
+- `externalNames`: dış bir protokolün alanını yerel tiple yansıtan evet/hayır adları (ör. WhatsApp'ın `fromMe`). Ad uygulamanın her yerinde muaftır (aynı adlı yerel değişken dahil). Raporda istisna olarak görünür.
+- Her uygulamada en az bir denetlenen kaynak dosya kalmalı; `ignore` ile dışlanan dosya sayısı yapı adımının notlarında görünür.
 
 ## Kurulum
 
@@ -141,7 +148,7 @@ bun run check --json     # Karne için tek JSON rapor; ilerleme stderr'de KARNE_
 bun run check --hook     # kanca kipi (git kancasında kendiliğinden açılır)
 ```
 
-Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Bulgular `dosya:satır:sütun` biçimindedir.
+Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
 
 **Kanca kipi:**
 
