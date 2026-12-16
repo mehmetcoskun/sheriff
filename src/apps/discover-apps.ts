@@ -6,6 +6,7 @@ import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
 import { discoverFolders, listedFolders, ROOT_FOLDER } from './app-folders';
+import { appIgnore, unmatchedIgnores } from './ignore-patterns';
 import { readProjectConfig, type ProjectConfig } from './project-config';
 import { detectRouter, type Router } from './router';
 
@@ -66,7 +67,7 @@ async function loadApp(root: string, folder: string, config: ProjectConfig): Pro
     dependencies,
     localesDirs: await findLocales(dir, sourceDirs),
     aliases: await detectAliases(dir, manifest),
-    ignore: config.ignore,
+    ignore: appIgnore(folder, config.ignore),
     externalNames: config.externalNames,
     scripts: isRecord(manifest) ? stringsOf(manifest['scripts']) : {},
   };
@@ -75,8 +76,10 @@ async function loadApp(root: string, folder: string, config: ProjectConfig): Pro
 export async function discoverApps(root: string): Promise<Discovery> {
   const config = await readProjectConfig(root);
   const listed = config.apps ? listedFolders(root, config.apps) : { present: await discoverFolders(root), missing: [] };
-  const apps = await Promise.all(listed.present.map((folder) => loadApp(root, folder, config)));
+  const folders = await Promise.all(listed.present.map(async (folder) => ({ folder, app: await loadApp(root, folder, config) })));
+  const apps = folders.map(({ app }) => app);
+  const unmatched = await unmatchedIgnores(folders, config.ignore);
   const missing = listed.missing.map((folder) => ({ file: 'sheriff.json', text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
   const none = apps.length === 0 ? [{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
-  return { apps, problems: [...config.problems, ...missing, ...none] };
+  return { apps, problems: [...config.problems, ...unmatched, ...missing, ...none] };
 }

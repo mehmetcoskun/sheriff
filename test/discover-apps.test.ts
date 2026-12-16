@@ -2,6 +2,7 @@ import { symlink } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { discoverApps } from '#src/apps/discover-apps';
+import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { makeProject } from './fixture';
 
 const TSCONFIG_WITH_COMMENTS = ['{', '  // Bundler mode', '  "compilerOptions": { "paths": { "@/*": ["./src/renderer/src/*"], }, },', '}'].join('\n');
@@ -130,5 +131,21 @@ describe('discoverApps workspaces and errors', () => {
     expect((await discoverApps(broken)).problems).toEqual([{ file: 'sheriff.json', text: expect.stringContaining('okunamıyor') }]);
     const empty = await makeProject({ 'README.md': '' });
     expect((await discoverApps(empty)).problems).toEqual([{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }]);
+  });
+});
+
+describe('sheriff.json ignore patterns', () => {
+  it('reads a pattern from the app folder or from the root, and reports one that matches nothing', async () => {
+    const root = await makeProject({
+      'web/package.json': '{}',
+      'web/src/legacy/old.ts': '',
+      'web/src/gen/out.ts': '',
+      'sheriff.json': JSON.stringify({ ignore: ['web/src/legacy/**', 'src/gen/**', 'src/olds/**'] }),
+    });
+    const { apps, problems } = await discoverApps(root);
+    expect(apps[0]?.ignore).toEqual([...GENERATED_IGNORE, 'src/legacy/**', 'src/gen/**', 'src/olds/**']);
+    expect(problems).toEqual([
+      { file: 'sheriff.json', text: 'ignore deseni hiçbir dosyaya uymuyor: src/olds/** (uygulama klasörüne ya da köke göre yazılır)' },
+    ]);
   });
 });

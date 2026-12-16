@@ -47,10 +47,10 @@ Her uygulama için:
 - `booleans`: evet/hayır değeri taşıyan her ad `is`, `has` ya da `can` ile başlar (sabitlerde `IS_`, `HAS_`, `CAN_`; baştaki `_` yok sayılır). Tip, uygulamanın TypeScript denetleyicisiyle bulunur.
   - Muaf: kütüphane tipine aynı adla aktarılan değer, kütüphane tipini uygulayan üye, bileşen props tipinde HTML boolean nitelik adları ve `asChild` (props tipi uygulamanın neresinde yazılmış olursa olsun), `_` önekli ve okunmayan parametre, `sheriff.json#externalNames`.
   - Hiçbir tsconfig projesinde olmayan dosyalar notlarda listelenir.
-- `duplicates`: jscpd ile 6 satır ve üstü kopya kod. Yalnız import listesinden oluşan kopya sayılmaz.
-- `unused`: knip ile kullanılmayan dosya, export ve paket; `sheriff.json#ignore` desenlerine uyan bulgular düşülür. Uygulamada knip ayarı yoksa sheriff'in varsayılanı kullanılır.
+- `duplicates`: jscpd ile 6 satır ve en az 50 token kopya kod, ortak dosya listesindeki kaynak dosyalar arasında. Yalnız import listesinden oluşan kopya sayılmaz.
+- `unused`: knip ile kullanılmayan dosya, export ve paket. `sheriff.json#ignore` ile dışlanan dosya varsa knip deponun o dosyalar çıkarılmış bir kopyasında çalışır; dışlanan dosyanın importu bir export'u kullanılıyor göstermez. Üretilmiş koddaki bulgular düşülür. Uygulamada knip ayarı yoksa sheriff'in varsayılanı kullanılır.
 - `i18n`: `locales` klasörü olan uygulamada; kodda olup çeviride olmayan, çeviride olup kullanılmayan anahtarlar ve diller arası eksikler. Çoğul ekleri (`_one`, `_other`) ve ``t(`durum.${x}`)`` önekleri tanınır.
-- `tests`: birim testleri, uygulamanın vitest ya da jest kurulumuyla. Uçtan uca testler pre-push kancasında çalışır.
+- `tests`: birim testleri, uygulamanın vitest ya da jest kurulumuyla. `ignore` ile dışlanan test dosyaları vitest'e `--exclude` ile verilir; jest'te çalışsalar da hataları rapora girmez. Uçtan uca testler pre-push kancasında çalışır.
 
 Depo için:
 
@@ -74,7 +74,7 @@ Testlerde dosya sınırı 600 satır ve sihirli sayı serbest. Fonksiyon 80 sat�
 ```
 
 - `apps`: uygulama listesi. Listede olup bulunamayan klasör kırmızıdır.
-- `ignore`: ek dışlama desenleri.
+- `ignore`: ek dışlama desenleri; her uygulamanın klasörüne göre (`src/legacy/**`) ya da köke göre, uygulama klasörüyle başlayarak (`web/src/legacy/**`) yazılır. Hiçbir uygulamada hiçbir dosyaya uymayan desen `discovery` bulgusudur. Çeviri dosyaları da bu listeden okunur.
 - `externalNames`: dış bir protokolün alanını yerel tiple yansıtan evet/hayır adları (ör. WhatsApp'ın `fromMe`). Ad uygulamanın her yerinde muaftır (aynı adlı yerel değişken dahil). Raporda istisna olarak görünür.
 - Her uygulamada en az bir denetlenen kaynak dosya kalmalı; `ignore` ile dışlanan dosya sayısı yapı adımının notlarında görünür.
 

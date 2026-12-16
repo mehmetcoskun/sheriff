@@ -17,7 +17,7 @@ export async function userIgnoredFiles(app: App): Promise<string[]> {
   return files.filter((path) => !GENERATED_IGNORE.some((pattern) => matchesGlob(path, pattern)) && app.ignore.some((pattern) => matchesGlob(path, pattern)));
 }
 
-async function gitFiles(dir: string): Promise<string[]> {
+export async function gitFiles(dir: string): Promise<string[]> {
   const { code, stdout, output } = await runCommand(['git', 'ls-files', '-z', '--cached', '--others', '--exclude-standard', '--', '.'], dir);
   if (code !== 0) throw new Error(`git dosya listesi alınamadı: ${output.trim()}`);
   return stdout.split(NUL).filter(Boolean);

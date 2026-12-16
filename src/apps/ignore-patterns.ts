@@ -1,0 +1,26 @@
+import { matchesGlob } from 'node:path';
+import { gitFiles } from '#src/source/project-files';
+import type { App, Finding } from '#src/types';
+import { ROOT_FOLDER } from './app-folders';
+import { GENERATED_IGNORE } from './project-config';
+
+export type AppFolder = { folder: string; app: App };
+
+// sheriff.json sits at the root, so `web/src/legacy/**` is read as written from there when it names the app's own folder.
+function forApp(folder: string, pattern: string): string {
+  const prefix = `${folder}/`;
+  return folder !== ROOT_FOLDER && pattern.startsWith(prefix) ? pattern.slice(prefix.length) : pattern;
+}
+
+export function appIgnore(folder: string, patterns: string[]): string[] {
+  return [...GENERATED_IGNORE, ...patterns.map((pattern) => forApp(folder, pattern))];
+}
+
+// A pattern that leaves out nothing is a typo or a wrong base; said out loud, it cannot quietly check more than intended.
+export async function unmatchedIgnores(apps: AppFolder[], patterns: string[]): Promise<Finding[]> {
+  if (patterns.length === 0) return [];
+  const files = await Promise.all(apps.map(async ({ folder, app }) => ({ folder, paths: await gitFiles(app.dir) })));
+  return patterns
+    .filter((pattern) => !files.some(({ folder, paths }) => paths.some((path) => matchesGlob(path, forApp(folder, pattern)))))
+    .map((pattern) => ({ file: 'sheriff.json', text: `ignore deseni hiçbir dosyaya uymuyor: ${pattern} (uygulama klasörüne ya da köke göre yazılır)` }));
+}

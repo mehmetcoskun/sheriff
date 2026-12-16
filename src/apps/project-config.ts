@@ -11,6 +11,7 @@ const LIST_KEYS = ['apps', 'ignore', 'externalNames'];
 // Generated code follows its generator's conventions, not ours.
 export const GENERATED_IGNORE = ['**/gql/**', '**/*.gen.ts', '**/*.d.ts'];
 
+// `ignore` holds sheriff.json's own patterns; each app adds the generated-code ones.
 export type ProjectConfig = { apps: string[] | null; ignore: string[]; externalNames: string[]; problems: Finding[] };
 
 function isStringList(value: JsonValue | undefined): value is string[] {
@@ -30,12 +31,11 @@ function shapeProblems(config: Record<string, JsonValue>): Finding[] {
 // A typo in sheriff.json would otherwise quietly fall back to defaults and check less than intended.
 export async function readProjectConfig(root: string): Promise<ProjectConfig> {
   const path = join(root, CONFIG_FILE);
-  if (!existsSync(path)) return { apps: null, ignore: GENERATED_IGNORE, externalNames: [], problems: [] };
+  if (!existsSync(path)) return { apps: null, ignore: [], externalNames: [], problems: [] };
   const { value, error } = parseJsoncChecked(await readFile(path, 'utf8'));
-  if (error !== null || !isRecord(value))
-    return { apps: null, ignore: GENERATED_IGNORE, externalNames: [], problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
+  if (error !== null || !isRecord(value)) return { apps: null, ignore: [], externalNames: [], problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
   const apps = isStringList(value['apps']) ? value['apps'] : null;
   const ignore = isStringList(value['ignore']) ? value['ignore'] : [];
   const externalNames = isStringList(value['externalNames']) ? value['externalNames'] : [];
-  return { apps, ignore: [...GENERATED_IGNORE, ...ignore], externalNames, problems: shapeProblems(value) };
+  return { apps, ignore, externalNames, problems: shapeProblems(value) };
 }
