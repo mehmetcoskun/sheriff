@@ -1,9 +1,10 @@
-import { MAX_ALIASES } from '#src/source/known-names';
+import { MAX_ALIASES, REQUIRE } from '#src/source/known-names';
 import { parseSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { sourceFiles } from '#src/source/source-files';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import { codeIndex, declarationOf } from '#src/steps/i18n/code-index';
+import { children } from '#src/steps/i18n/key-sources';
 import { moduleResolver } from '#src/steps/structure/module-resolver';
 import type { App, Finding } from '#src/types';
 
@@ -18,10 +19,40 @@ function importOf(expression: unknown, ancestors: AstNode[], depth: number): Ast
   if (!binding) return null;
   const source = binding.statement.type === 'ImportDeclaration' ? field(binding.statement, 'source') : null;
   if (isNode(source)) return field(source, 'value') === GRAPHQL_PACKAGE ? binding.declaration : null;
-  const id = field(binding.declaration, 'id');
-  const isConstAlias =
-    binding.declaration.type === 'VariableDeclarator' && field(binding.statement, 'kind') === 'const' && isNode(id) && id.type === 'Identifier';
-  return isConstAlias ? registerOf(field(binding.declaration, 'init'), binding.scopes, depth + 1) : null;
+  const isConst = binding.declaration.type === 'VariableDeclarator' && field(binding.statement, 'kind') === 'const';
+  return isConst ? constOf(binding.declaration, nameOf(expression) ?? '', binding.scopes, depth + 1) : null;
+}
+
+// A `const` that holds registerEnumType: `const reg = registerEnumType`, or `const { registerEnumType: reg } = graphql` from the package as a whole.
+function constOf(declarator: AstNode, name: string, scopes: AstNode[], depth: number): AstNode | null {
+  const id = field(declarator, 'id');
+  const init = field(declarator, 'init');
+  if (!isNode(id)) return null;
+  if (id.type === 'Identifier') return registerOf(init, scopes, depth);
+  const taken = id.type === 'ObjectPattern' ? takenProperty(id, name) : null;
+  return taken && nameOf(field(taken, 'key')) === REGISTER && isNamespace(init, scopes, depth) ? taken : null;
+}
+
+// The property of `{ registerEnumType: reg }` that binds the name, a default value included.
+function takenProperty(pattern: AstNode, name: string): AstNode | null {
+  const properties = field(pattern, 'properties');
+  const found = (Array.isArray(properties) ? properties : []).find((property: unknown) => {
+    if (!isNode(property) || property.type !== 'Property' || field(property, 'computed') === true) return false;
+    const value = field(property, 'value');
+    const bound = isNode(value) && value.type === 'AssignmentPattern' ? field(value, 'left') : value;
+    return nameOf(bound) === name;
+  });
+  return isNode(found) ? found : null;
+}
+
+// The package as a whole: its namespace import (through `const` aliases), `require('@nestjs/graphql')` or `await import('@nestjs/graphql')`.
+function isNamespace(expression: unknown, ancestors: AstNode[], depth: number): boolean {
+  if (!isNode(expression)) return false;
+  if (expression.type === 'AwaitExpression') return isNamespace(field(expression, 'argument'), ancestors, depth);
+  if (expression.type === 'Identifier') return importOf(expression, ancestors, depth)?.type === 'ImportNamespaceSpecifier';
+  const isLoad = expression.type === 'ImportExpression' || (expression.type === 'CallExpression' && nameOf(field(expression, 'callee')) === REQUIRE);
+  const [first]: unknown[] = expression.type === 'ImportExpression' ? [field(expression, 'source')] : children(expression, 'arguments');
+  return isLoad && isNode(first) && field(first, 'value') === GRAPHQL_PACKAGE;
 }
 
 // Nest GraphQL's registerEnumType by any of its names: imported, aliased on import, read from the package namespace, or held in a `const`.
@@ -37,7 +68,7 @@ function registerOf(expression: unknown, ancestors: AstNode[], depth: number): A
 function isRegisterCall(node: AstNode, ancestors: AstNode[]): boolean {
   const found = node.type === 'CallExpression' ? registerOf(field(node, 'callee'), ancestors, 0) : null;
   if (found?.type === 'ImportSpecifier') return nameOf(field(found, 'imported')) === REGISTER;
-  return found?.type === 'MemberExpression';
+  return found?.type === 'MemberExpression' || found?.type === 'Property';
 }
 
 // R6.2: an enum given to Nest GraphQL's registerEnumType is part of the API schema, so its members are used by the clients; by file and enum name.

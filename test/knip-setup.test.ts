@@ -86,4 +86,17 @@ describe('unused exports that leave the app (review 8, R6.2)', () => {
     const other = "import { Field } from '@nestjs/graphql';\nconst reg = Field;";
     expect(await findingsWith(other, 'reg(Kind);')).toEqual(['src/kind.ts kullanılmayan enum üyesi: Kind.B']);
   });
+
+  it('follows registerEnumType taken out of the package by destructuring (review 11)', async () => {
+    const namespace = "import * as graphql from '@nestjs/graphql';\nconst { registerEnumType } = graphql;";
+    expect(await findingsWith(namespace, "registerEnumType(Kind, { name: 'Kind' });")).toEqual([]);
+    const renamed = "import * as graphql from '@nestjs/graphql';\nconst { registerEnumType: reg } = graphql;";
+    expect(await findingsWith(renamed, "reg(Kind, { name: 'Kind' });")).toEqual([]);
+    expect(await findingsWith("const { registerEnumType } = require('@nestjs/graphql');", "registerEnumType(Kind, { name: 'Kind' });")).toEqual([]);
+    const other = "import * as graphql from '@nestjs/graphql';\nconst { Field: registerEnumType } = graphql;";
+    expect(await findingsWith(other, 'registerEnumType(Kind);')).toEqual(['src/kind.ts kullanılmayan enum üyesi: Kind.B']);
+    const local =
+      "import { Int } from '@nestjs/graphql';\nconst tools = { registerEnumType: (kind: object): object => [kind, Int] };\nconst { registerEnumType } = tools;";
+    expect(await findingsWith(local, 'registerEnumType(Kind);')).toEqual(['src/kind.ts kullanılmayan enum üyesi: Kind.B']);
+  });
 });
