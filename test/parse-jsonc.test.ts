@@ -38,4 +38,10 @@ describe('JSON and JSONC as their tools read them (2.18, review 14)', () => {
     expect(errorOf('.devcontainer/package.json', '{"name":"x",}')).toBe('sondaki virgül');
     expect(errorOf('.oxlintrc.json', '{\n  // why\n  "rules": {},\n}')).toBeNull();
   });
+
+  it('reads past a leading byte order mark in both readers, counting places from the file start (review 15)', () => {
+    expect(errorOf('tsconfig.json', '\uFEFF{ "compilerOptions": {} }')).toBeNull();
+    expect(errorOf('package.json', '\uFEFF{ "name": "x" }')).toBeNull();
+    expect(parseFileChecked('tsconfig.json', '\uFEFF{ "a": tru }').offset).toBe('\uFEFF{ "a": '.length);
+  });
 });

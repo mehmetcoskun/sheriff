@@ -17,9 +17,16 @@ export function isJsoncFile(path: string): boolean {
 // JSONC as its tools read it (jsonc-parser, the reader VS Code itself uses): comments and trailing commas, nothing JavaScript adds beyond them.
 export function parseJsoncChecked(text: string): ParsedJson {
   const errors: ParseError[] = [];
-  const value: unknown = parse(text, errors, { allowTrailingComma: true, disallowComments: false, allowEmptyContent: false });
+  // TypeScript and Node read past a leading byte order mark; the offset still counts from the file's own start.
+  const body = text.replace(BOM, '');
+  const shift = text.length - body.length;
+  const value: unknown = parse(body, errors, { allowTrailingComma: true, disallowComments: false, allowEmptyContent: false });
   const [first] = errors;
-  return { value: isJsonValue(value) ? value : null, error: first ? printParseErrorCode(first.error) : null, offset: first?.offset ?? 0 };
+  return {
+    value: isJsonValue(value) ? value : null,
+    error: first ? printParseErrorCode(first.error) : null,
+    offset: (first?.offset ?? 0) + (first ? shift : 0),
+  };
 }
 
 // Strict JSON (RFC 8259), as `JSON.parse` and `require` read it; the reason and place come from the strict scanner.

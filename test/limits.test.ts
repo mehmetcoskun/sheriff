@@ -11,9 +11,24 @@ const SLOW_MS = 20;
 const QUICK_TIMEOUT_MS = 200;
 // Well under the 30 s the worker sleeps and the 5 s grace period: the group really closed.
 const CLOSED_WITHIN_MS = 2000;
+// 50 × 20 ms: far below the 30 s the worker would live.
+const REAP_ATTEMPTS = 50;
 const TIMEOUT_VARIABLE = 'SHERIFF_TOOL_TIMEOUT_MINUTES';
 // A jest that never finishes on its own.
 const HUNG_JEST = '#!/bin/sh\nsleep 30\n';
+
+// A killed process lingers as a zombie until the system reaps it, and a zombie still answers signal 0; it is given a moment.
+async function isGone(pid: number): Promise<boolean> {
+  for (let attempt = 0; attempt < REAP_ATTEMPTS; attempt += 1) {
+    try {
+      process.kill(pid, 0);
+    } catch {
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, SLOW_MS));
+  }
+  return false;
+}
 
 describe('bounded concurrency and tool timeouts (3.1)', () => {
   it('runs at most the queue size at once, in the order the tasks came', async () => {
@@ -70,7 +85,7 @@ describe('bounded concurrency and tool timeouts (3.1)', () => {
     await expect(runCommand(['sh', '-c', `sleep 30 & echo $! > ${pidFile}; wait`], dir, { timeoutMs: QUICK_TIMEOUT_MS })).rejects.toBeInstanceOf(ToolTimeout);
     expect(performance.now() - started).toBeLessThan(CLOSED_WITHIN_MS);
     const worker = Number((await readFile(pidFile, 'utf8')).trim());
-    expect(() => process.kill(worker, 0)).toThrow();
+    expect(await isGone(worker)).toBe(true);
   });
 
   it('stops a tool that runs past its time as a tool error, and lets one within it finish', async () => {
