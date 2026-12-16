@@ -1,43 +1,66 @@
-import { Visitor } from 'oxc-parser';
+import { dirname, join, normalize } from 'node:path';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Alias, Finding } from '#src/types';
-
-type ImportSite = { request: string; start: number };
+import { importSites, type ImportSite } from './import-requests';
 
 const PARENT = '..';
+const SEPARATOR = '/';
+const CURRENT = '.';
+const RELATIVE = /^\.\.?(\/|$)/;
 
-function isParentRequest(request: string): boolean {
-  return request === PARENT || request.startsWith(`${PARENT}/`);
+function climbs(request: string): boolean {
+  return request.split(SEPARATOR).includes(PARENT);
 }
 
-function importSites(source: ParsedSource): ImportSite[] {
-  const imports = source.module.staticImports.map((entry) => ({ request: entry.moduleRequest.value, start: entry.start }));
-  const reexports = source.module.staticExports.flatMap((entry) =>
-    entry.entries.flatMap((part) => (part.moduleRequest ? [{ request: part.moduleRequest.value, start: entry.start }] : [])),
-  );
-  const dynamic: ImportSite[] = [];
-  new Visitor({
-    ImportExpression(node) {
-      if (node.source.type === 'Literal' && typeof node.source.value === 'string') dynamic.push({ request: node.source.value, start: node.start });
-    },
-  }).visit(source.program);
-  return [...imports, ...reexports, ...dynamic];
+function appPath(from: string, request: string): string {
+  return normalize(join(dirname(from), request));
 }
 
-function aliasFor(path: string, aliases: Alias[]): Alias | null {
-  const containing = aliases.filter((alias) => alias.target === '' || path.startsWith(`${alias.target}/`));
-  const sorted = [...containing].sort((left, right) => right.target.length - left.target.length);
-  return sorted[0] ?? aliases[0] ?? null;
+function inside(path: string, folder: string): boolean {
+  return folder === '' || path === folder || path.startsWith(`${folder}${SEPARATOR}`);
 }
 
-function suggestion(path: string, aliases: Alias[]): string {
-  const alias = aliasFor(path, aliases);
-  if (!alias) return 'üst klasöre çıkan import yerine kök takma adı (tsconfig paths ya da package.json imports, ör. @/*) tanımlanıp kullanılmalı';
-  return `üst klasöre çıkan import yerine ${alias.prefix} yolu kullanılmalı`;
+// The alias whose folder holds the target most closely, written as the path it would become.
+function aliasedPath(target: string, aliases: Alias[]): string | null {
+  const holding = aliases.filter((alias) => inside(target, alias.target));
+  const [closest] = [...holding].sort((left, right) => right.target.length - left.target.length);
+  if (!closest) return null;
+  const rest = closest.target === '' ? target : target.slice(closest.target.length + SEPARATOR.length);
+  return `${closest.prefix}${rest}`;
 }
 
+function parentText(path: string, site: ImportSite, aliases: Alias[]): string {
+  const target = appPath(path, site.request);
+  const isPlainTarget = RELATIVE.test(site.request) && !target.startsWith(PARENT);
+  const aliased = isPlainTarget ? aliasedPath(target, aliases) : null;
+  if (aliased) return `üst klasöre çıkan import yerine ${aliased} yazılmalı: ${site.request}`;
+  if (aliases.length === 0)
+    return `üst klasöre çıkan import yerine kök takma adı (tsconfig paths ya da package.json imports, ör. @/*) tanımlanıp kullanılmalı: ${site.request}`;
+  // No alias reaches the target, so suggesting one would send the reader nowhere.
+  if (isPlainTarget) return `üst klasöre çıkan import; ${target} hiçbir takma adın klasöründe değil, ona bir takma ad tanımlanmalı: ${site.request}`;
+  return `üst klasöre çıkan import yerine ${aliases.map((alias) => alias.prefix).join(' ya da ')} ile başlayan yol kullanılmalı: ${site.request}`;
+}
+
+// The folder a root alias request lands in; the longest matching prefix decides, as the resolver would.
+function aliasTarget(request: string, aliases: Alias[]): string | null {
+  const matching = aliases.filter((alias) => request.startsWith(alias.prefix));
+  const [longest] = [...matching].sort((left, right) => right.prefix.length - left.prefix.length);
+  return longest ? normalize(join(longest.target, request.slice(longest.prefix.length))) : null;
+}
+
+function sameFolderText(path: string, site: ImportSite, aliases: Alias[]): string | null {
+  const target = aliasTarget(site.request, aliases);
+  if (target === null) return null;
+  const folder = dirname(path);
+  if (target === folder) return `aynı klasör ./ ile yazılmalı: ${site.request} yerine ${CURRENT}`;
+  if (dirname(target) !== folder) return null;
+  return `aynı klasör ./ ile yazılmalı: ${site.request} yerine ./${target.slice(folder === CURRENT ? 0 : folder.length + SEPARATOR.length)}`;
+}
+
+// Climbing out of the folder hides where a module lives; a root alias says it, and the same folder is plainly ./.
 export function importFindings(source: ParsedSource, aliases: Alias[]): Finding[] {
-  const parentSites = importSites(source).filter((site) => isParentRequest(site.request));
-  const unique = parentSites.filter((site, index) => parentSites.findIndex((other) => other.start === site.start) === index);
-  return unique.map((site) => ({ file: source.path, ...source.at(site.start), text: `${suggestion(source.path, aliases)}: ${site.request}` }));
+  return importSites(source).flatMap((site) => {
+    const text = climbs(site.request) ? parentText(source.path, site, aliases) : sameFolderText(source.path, site, aliases);
+    return text === null ? [] : [{ file: source.path, ...source.at(site.start), text }];
+  });
 }

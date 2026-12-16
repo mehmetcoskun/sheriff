@@ -7,23 +7,58 @@ const ALIASES = [
   { prefix: '@shared/', target: 'src/shared' },
 ];
 
+const textsOf = (path: string, lines: string[]): string[] => importFindings(parse(path, lines), ALIASES).map((finding) => finding.text);
+
 describe('importFindings', () => {
-  it('fails an import that climbs to a parent folder and names the alias for that folder', () => {
+  it('fails an import that climbs to a parent folder and writes the aliased path it should be', () => {
     const source = parse('src/renderer/src/pages/home.ts', ["import { api } from '../api';", 'export const home = api;']);
     expect(importFindings(source, ALIASES)).toEqual([
-      { file: 'src/renderer/src/pages/home.ts', line: 1, column: 1, text: 'üst klasöre çıkan import yerine @/ yolu kullanılmalı: ../api' },
+      { file: 'src/renderer/src/pages/home.ts', line: 1, column: 1, text: 'üst klasöre çıkan import yerine @/api yazılmalı: ../api' },
     ]);
   });
 
-  it('passes a same-folder import', () => {
-    const source = parse('src/renderer/src/pages/home.ts', ["import { api } from './api';", 'export const home = api;']);
-    expect(importFindings(source, ALIASES)).toEqual([]);
+  it('passes a same-folder import and an import into a subfolder', () => {
+    expect(textsOf('src/renderer/src/pages/home.ts', ["import { api } from './api';", "import { row } from './parts/row';"])).toEqual([]);
   });
 
   it('fails parent re-exports and dynamic imports too', () => {
     const source = parse('src/shared/index.ts', ["export { a, b } from '../a';", "export const load = () => import('../lazy');"]);
     expect(importFindings(source, ALIASES).map((finding) => finding.line)).toEqual([1, 2]);
-    expect(importFindings(source, ALIASES)[0]?.text).toContain('@shared/');
+    expect(importFindings(source, ALIASES)[0]?.text).toBe(
+      'üst klasöre çıkan import; src/a hiçbir takma adın klasöründe değil, ona bir takma ad tanımlanmalı: ../a',
+    );
+    expect(textsOf('src/shared/index.ts', ["import x from '@shared/a/../b';"])).toEqual([
+      'üst klasöre çıkan import yerine @/ ya da @shared/ ile başlayan yol kullanılmalı: @shared/a/../b',
+    ]);
+  });
+
+  it('fails every other place a module path is written', () => {
+    const lines = [
+      "const config = require('../config');",
+      "const where = require.resolve('../where');",
+      "vi.mock('../api');",
+      "const real = await vi.importActual('../api');",
+      "jest.mock('../store');",
+      'const kept = jest.requireActual(`../store`);',
+      "const pages = import.meta.glob(['../pages/*.ts', '!../pages/skip.ts']);",
+      "type Api = import('../api').Api;",
+      "import legacy = require('../legacy');",
+      "import { b } from './a/../b';",
+    ];
+    expect(importFindings(parse('src/renderer/src/pages/home.ts', lines), ALIASES).map((finding) => finding.line)).toEqual([1, 2, 3, 4, 5, 6, 7, 7, 8, 9, 10]);
+  });
+
+  it('fails a root alias that lands in the importing file’s own folder and names the ./ path', () => {
+    const texts = textsOf('src/renderer/src/pages/home.ts', [
+      "import { api } from '@/pages/api';",
+      "import pages from '@/pages';",
+      "import { x } from '@/other/x';",
+    ]);
+    expect(texts).toEqual(['aynı klasör ./ ile yazılmalı: @/pages/api yerine ./api', 'aynı klasör ./ ile yazılmalı: @/pages yerine .']);
+  });
+
+  it('leaves package imports and interpolated requests alone', () => {
+    expect(textsOf('src/renderer/src/pages/home.ts', ["import React from 'react';", 'const lazy = (name: string) => import(`../${name}`);'])).toEqual([]);
   });
 
   it('asks for an alias when the app has none', () => {

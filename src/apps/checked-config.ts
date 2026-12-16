@@ -1,8 +1,8 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join, parse } from 'node:path';
-import type { TsconfigProject } from '#src/apps/tsconfig-projects';
 import type { App } from '#src/types';
+import type { TsconfigProject } from './tsconfig-projects';
 
 // A project with references would read its neighbours' build output; an overlay without references reads their source, whose folders lie outside the project's own rootDir.
 export async function checkedConfig<Result>(app: App, project: TsconfigProject, check: (config: string) => Promise<Result>): Promise<Result> {

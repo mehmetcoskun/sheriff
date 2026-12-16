@@ -1,8 +1,8 @@
 import { NUL } from '#src/source/known-names';
 import { runCommand } from '#src/source/run-command';
 import { unpushedRange } from '#src/source/unpushed-range';
-import { commitFindings, type CommitRecord } from '#src/steps/commit-rules';
 import type { Step } from '#src/types';
+import { commitFindings, type CommitRecord } from './commit-rules';
 
 const PRIVATE_NOTES = /(^|\/)(CLAUDE\.md|CLAUDE\.local\.md|AGENTS\.md|roadmap\.md)$/i;
 const RECORD_SEPARATOR = '\u001e';
