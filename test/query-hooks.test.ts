@@ -74,4 +74,18 @@ describe('queryHookFindings', () => {
     ]);
     expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([3, 4, 5]);
   });
+
+  it('follows the API destructured from a namespace, and honours shadowing in any enclosing block, loop or catch', () => {
+    const source = parse('src/user-list.tsx', [
+      "import * as rq from '@tanstack/react-query';",
+      "import { useQuery } from '@tanstack/react-query';",
+      'const { useQuery: load, useMutation } = rq;',
+      'export function A() { load({}); return useMutation({}); }',
+      'export function B(flag: boolean) { if (flag) { const useQuery = () => 1; return useQuery(); } return 0; }',
+      'export function C() { for (const useQuery of [() => 1]) useQuery(); try { return 1; } catch (useQuery) { return useQuery; } }',
+      'export function D() { { function useQuery() { return 1; } return useQuery(); } }',
+      'export function E() { return useQuery({}); }',
+    ]);
+    expect(queryHookFindings(source).map((finding) => finding.line)).toEqual([4, 4, 8]);
+  });
 });
