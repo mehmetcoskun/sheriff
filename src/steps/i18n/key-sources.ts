@@ -24,6 +24,7 @@ const FLAT_MAP = 'flatMap';
 const FUNCTIONS = new Set(['FunctionDeclaration', 'FunctionExpression', 'ArrowFunctionExpression']);
 const CLOSED: Values = { found: [], isOpen: false };
 const OPEN: Values = { found: [], isOpen: true };
+const UNDEFINED = 'undefined';
 
 export function unwrapped(node: AstNode): AstNode {
   const key = TRANSPARENT[node.type];
@@ -230,7 +231,9 @@ export function valuesOf(at: Located, flow: Flow): Values {
   if (branches) return joined(branches.flatMap((key) => [field(node, key)].filter(isNode)).map((part) => valuesOf({ node: part, file: at.file }, next)));
   if (node.type === 'Identifier') {
     const declaration = declarationOf({ node, file: at.file }, flow.index);
-    return declaration ? declaredValues(declaration, nameOf(node) ?? '', next) : OPEN;
+    if (declaration) return declaredValues(declaration, nameOf(node) ?? '', next);
+    // The global `undefined` is a value of its own, not one that cannot be followed.
+    return nameOf(node) === UNDEFINED ? { found: [{ node, file: at.file }], isOpen: false } : OPEN;
   }
   if (node.type === 'MemberExpression') return memberValues({ node, file: at.file }, next);
   if (node.type === 'CallExpression') return returnedValues({ node, file: at.file }, next);

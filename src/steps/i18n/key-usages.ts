@@ -52,11 +52,24 @@ function keysOf(node: AstNode, file: CodeFile, flow: Flow): Keys {
   return merged(parts, values.isOpen);
 }
 
-function hasOwnEntry(object: AstNode, name: string): boolean {
-  return children(object, 'properties').some((property) => property.type !== 'SpreadElement' && nameOf(field(property, 'key')) === name);
+// `isPlain` when one of the objects the options may be leaves the option out, `flag ? { count: 2 } : {}`, or writes a value that is no number there, `count: flag ? 2 : undefined`.
+type OptionValues = { values: AstNode[]; isOpen: boolean; isPlain: boolean } | 'unknown';
+
+const WRITTEN_BRANCHES: Record<string, string[]> = { ConditionalExpression: ['consequent', 'alternate'], LogicalExpression: ['right'] };
+
+// A value written as no number where the option stands; one that comes through a variable or a call may be narrowed by a guard (`n === null ? … : t(key, { count: n })`) and is left a number.
+function isWrittenPlain(value: unknown): boolean {
+  if (!isNode(value)) return false;
+  const branches = WRITTEN_BRANCHES[value.type];
+  if (branches) return branches.some((key) => isWrittenPlain(field(value, key)));
+  if (value.type === 'Identifier') return nameOf(value) === 'undefined';
+  if (value.type === 'MemberExpression' || value.type === 'CallExpression') return false;
+  return !isNumeric(value);
 }
 
-type OptionValues = { values: AstNode[]; isOpen: boolean } | 'unknown';
+function ownEntries(object: AstNode, name: string): AstNode[] {
+  return children(object, 'properties').filter((property) => property.type !== 'SpreadElement' && nameOf(field(property, 'key')) === name);
+}
 
 // What an option may be, followed through constants and spreads: `const opts = { count: 2 }`, `{ ...base, count }`; `unknown` when the options object itself cannot be followed.
 function optionValues(options: AstNode, name: string, file: CodeFile, index: CodeIndex): OptionValues {
@@ -64,17 +77,32 @@ function optionValues(options: AstNode, name: string, file: CodeFile, index: Cod
   const flow: Flow = { index, seen: new Set(), budget: { left: OPTION_BUDGET } };
   const holders = valuesOf({ node: options, file }, flow);
   if (holders.isOpen || holders.found.some((holder) => holder.node.type !== 'ObjectExpression')) return 'unknown';
-  const entries = holders.found.map((holder) => ({ holder, entry: entryOf(holder, name, flow) }));
+  const entries = holders.found.map((holder) => ({ entry: entryOf(holder, name, flow), written: ownEntries(holder.node, name) }));
   // An option written out whose value leads nowhere is still there: `count: run.length` cannot be followed, yet it is a count.
-  const isLost = ({ holder, entry }: (typeof entries)[number]): boolean => entry.found.length === 0 && hasOwnEntry(holder.node, name);
-  return { values: entries.flatMap(({ entry }) => entry.found.map((found) => found.node)), isOpen: entries.some((item) => item.entry.isOpen || isLost(item)) };
+  const isLost = ({ entry, written }: (typeof entries)[number]): boolean => entry.found.length === 0 && written.length > 0;
+  const isMissing = ({ entry, written }: (typeof entries)[number]): boolean => entry.found.length === 0 && !entry.isOpen && written.length === 0;
+  const isPlainWritten = ({ written }: (typeof entries)[number]): boolean => written.some((property) => isWrittenPlain(field(property, 'value')));
+  return {
+    values: entries.flatMap(({ entry }) => entry.found.map((found) => found.node)),
+    isOpen: entries.some((item) => item.entry.isOpen || isLost(item)),
+    isPlain: entries.some((item) => isMissing(item) || isPlainWritten(item)),
+  };
 }
 
-// i18next chooses a plural form only for a numeric count; a string, a template or `undefined` is no count.
+// i18next chooses a plural form only for a numeric count; a string, a template, `undefined` or `void 0` is no count.
 function isNumeric(value: AstNode): boolean {
   if (value.type === 'TemplateLiteral') return false;
   if (value.type === 'Identifier') return nameOf(value) !== 'undefined';
+  if (value.type === 'UnaryExpression') return field(value, 'operator') !== 'void';
   return value.type !== 'Literal' || typeof field(value, 'value') === 'number';
+}
+
+// Every way the call may ask: a count left out or written as no number reads the plain key, a numeric one or one that cannot be followed, such as a parameter, the plural forms.
+function countModes(counts: Exclude<OptionValues, 'unknown'>): Set<KeyMode> {
+  const modes = new Set<KeyMode>();
+  if (counts.isOpen || counts.values.some(isNumeric)) modes.add('counted');
+  if (counts.isPlain || !modes.has('counted')) modes.add('plain');
+  return modes;
 }
 
 // i18next picks plural forms only when a count is passed, and ordinal forms when `ordinal: true` comes with it; options that cannot be followed may ask either way.
@@ -82,10 +110,11 @@ function modesOf(options: AstNode | undefined, file: CodeFile, index: CodeIndex)
   if (!options) return ['plain'];
   const counts = optionValues(options, COUNT, file, index);
   if (counts === 'unknown') return ['plain', 'counted'];
-  // A count whose value cannot be followed, such as a parameter, is taken for the number it almost always is.
-  if (!counts.isOpen && !counts.values.some(isNumeric)) return ['plain'];
+  const modes = countModes(counts);
   const ordinals = optionValues(options, ORDINAL, file, index);
-  return ordinals !== 'unknown' && ordinals.values.some((ordinal) => field(ordinal, 'value') === true) ? ['ordinal'] : ['counted'];
+  const isOrdinal = ordinals !== 'unknown' && ordinals.values.some((ordinal) => field(ordinal, 'value') === true);
+  if (isOrdinal && modes.delete('counted')) modes.add('ordinal');
+  return [...modes];
 }
 
 // `<Trans i18nKey="items" count={n} />` asks for the plural forms as t() with a count does.

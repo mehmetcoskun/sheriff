@@ -107,3 +107,45 @@ describe('i18nStep plural forms per language and through options', () => {
     expect(await run({ 'src/locales/en.json': ENGLISH_FORMS, 'src/page.ts': source })).toEqual([]);
   });
 });
+
+describe('i18nStep calls that may come without a count (review 10)', () => {
+  const both = {
+    'src/locales/en.json': JSON.stringify({ items_one: 'One', items_other: 'Many' }),
+    'src/locales/tr.json': JSON.stringify({ items: '{{count}} kayıt' }),
+  };
+  const missing = (line: number): { file: string; line: number; text: string } => ({
+    file: 'src/page.ts',
+    line,
+    text: 'en çevirisinde yok: items (sayısız çağrı düz anahtarı okur)',
+  });
+
+  it('takes count: undefined, an empty options branch and a count that may be undefined for a call without a count', async () => {
+    const calls = [
+      "export const a = () => t('items', { count: undefined });",
+      "export const b = (flag: boolean) => t('items', flag ? { count: 2 } : {});",
+      "export const c = (flag: boolean) => t('items', { count: flag ? 2 : undefined });",
+      "export const d = (flag: boolean) => t('items', { count: flag ? 2 : void 0 });",
+    ];
+    for (const call of calls) expect(await run({ ...both, 'src/page.ts': call })).toEqual([missing(1)]);
+  });
+
+  it('still checks the plural forms of the branch that has a count', async () => {
+    const files = {
+      'src/locales/en.json': JSON.stringify({ items: 'Items' }),
+      'src/page.ts': "export const b = (flag: boolean) => t('items', flag ? { count: 2 } : {});",
+    };
+    expect(await run(files)).toEqual([{ file: 'src/page.ts', line: 1, text: 'en çoğul biçimi eksik: items (_one, _other)' }]);
+  });
+
+  it('keeps a count it cannot follow, such as a parameter, and one a guard narrows, a count', async () => {
+    expect(await run({ ...both, 'src/page.ts': COUNTED })).toEqual([]);
+    const guarded = [
+      'const daysOf = (end: number): number | null => (end > 0 ? end : null);',
+      'export const left = (end: number) => {',
+      '  const days = daysOf(end);',
+      "  return days === null ? '' : t('items', { count: days });",
+      '};',
+    ].join('\n');
+    expect(await run({ ...both, 'src/page.ts': guarded })).toEqual([]);
+  });
+});
