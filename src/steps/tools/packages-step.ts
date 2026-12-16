@@ -27,7 +27,7 @@ async function workspaceOf(app: App, root: string): Promise<string | null> {
 }
 
 // Scripts never run during the check; the dry run only compares the manifest with the lockfile.
-async function dryRun(dir: string): Promise<Finding[]> {
+export async function dryRun(dir: string): Promise<Finding[]> {
   const { code, output } = await runCommand(['bun', 'install', '--frozen-lockfile', '--dry-run', '--ignore-scripts'], dir);
   // A lockfile bun cannot parse also makes it say the lockfile changed; the parse error is the real cause.
   if (LOCKFILE_UNREADABLE.test(output)) return tail(output);

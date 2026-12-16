@@ -1,6 +1,7 @@
 import type { Discovery } from './apps/discover-apps';
 import { reportProgress } from './report/progress';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
+import { setupStep } from './steps/setup/setup-step';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
@@ -42,7 +43,7 @@ function discoveryStep(problems: Finding[]): Step {
 export async function runChecks(root: string, discovery: Discovery, only: string | null, isJson: boolean): Promise<Report> {
   const context = { root, isJson };
   const apps = discovery.apps.filter((app) => !only || app.name === only);
-  const repoSteps = [discoveryStep(discovery.problems), ...REPO_STEPS];
+  const repoSteps = [discoveryStep(discovery.problems), setupStep(discovery.apps), ...REPO_STEPS];
   const projects = [...apps.map((app) => app.name), REPO_PROJECT];
   reportProgress(isJson, { projects });
   const appResults = await Promise.all(apps.map(async (app) => [app.name, await runSteps(APP_STEPS, app, app.name, context)] as const));

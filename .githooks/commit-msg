@@ -1,0 +1,3 @@
+#!/bin/sh
+# Sheriff checks its own commit messages with the code it ships.
+exec bun src/cli.ts commit-msg "$1"
