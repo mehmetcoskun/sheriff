@@ -1,11 +1,10 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { Visitor, type PropertyKey } from 'oxc-parser';
 import { isRecord } from '#src/source/parse-jsonc';
-import { parseText } from '#src/source/parse-source';
 import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { App, Finding } from '#src/types';
+import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
 import { readJsonObject } from './read-json';
 
 // Sheriff brings these itself; a copy inside the app drifts from the shared settings.
@@ -17,7 +16,6 @@ const ESLINT_PACKAGE = /^(eslint|typescript-eslint)$|^eslint-(config|plugin)-|^@
 const EXPO_FORBIDDEN = ['@testing-library/react-native', 'vitest'];
 const MAESTRO_DIRS = ['maestro', '.maestro'];
 const JEST_CONFIG = /^jest\.config\.[cm]?[jt]s$/;
-const JEST_EXPO = 'jest-expo';
 
 function toolFindings(app: App): Finding[] {
   // Sheriff itself is where these tools belong.
@@ -35,23 +33,6 @@ function eslintFindings(app: App): Finding[] {
     ...packages.map((name) => ({ file: 'package.json', text: `eslint kullanılmaz; paket kaldırılmalı: ${name}` })),
     ...scripts.map(([name, command]) => ({ file: 'package.json', text: `eslint / expo lint kullanılmaz (betik ${name}: ${command})` })),
   ];
-}
-
-function propertyKey(key: PropertyKey): string | null {
-  if (key.type === 'Identifier') return key.name;
-  return key.type === 'Literal' && typeof key.value === 'string' ? key.value : null;
-}
-
-// The preset is read from the syntax tree, so a commented-out preset does not count.
-function setsJestExpoPreset(path: string, text: string): boolean {
-  let isFound = false;
-  new Visitor({
-    Property(node) {
-      const key = propertyKey(node.key);
-      if (key === 'preset' && node.value.type === 'Literal' && node.value.value === JEST_EXPO) isFound = true;
-    },
-  }).visit(parseText(path, text).program);
-  return isFound;
 }
 
 async function hasJestExpoPreset(dir: string): Promise<boolean> {
