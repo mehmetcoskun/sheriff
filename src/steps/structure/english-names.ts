@@ -1,4 +1,5 @@
-import { FUNCTIONS, NON_ASCII_LETTER } from '#src/source/known-names';
+import { FUNCTIONS } from '#src/source/known-names';
+import { hasForeignLetter } from '#src/source/letters';
 import type { ParsedSource } from '#src/source/parse-source';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
@@ -29,11 +30,29 @@ const SIGNATURES = new Set([
 const CHOSEN_IMPORTS = new Set(['ImportDefaultSpecifier', 'ImportNamespaceSpecifier']);
 
 type Named = { name: string; start: number };
+// Nodes that hold their name in a field of its own; a named tuple member (`[ürün: string]`) is a name too.
+const NAME_FIELDS: Record<string, string> = { TSTypeParameter: 'name', LabeledStatement: 'label', TSNamedTupleMember: 'label' };
 
+// A name as written: an identifier, a string, or a template with no `${…}` (`[`şifre`]() {}`).
 function literalName(node: unknown): Named[] {
   if (!isNode(node)) return [];
+  if (node.type === 'TemplateLiteral') return templateNamed(node);
   const name = node.type === 'Literal' ? field(node, 'value') : nameOf(node);
   return typeof name === 'string' ? [{ name, start: node.start }] : [];
+}
+
+function templateNamed(node: AstNode): Named[] {
+  const name = templateText(node);
+  return name === null ? [] : [{ name, start: node.start }];
+}
+
+function templateText(node: AstNode): string | null {
+  const quasis = field(node, 'quasis');
+  const expressions = field(node, 'expressions');
+  const [quasi] = Array.isArray(quasis) ? quasis : [];
+  const value: unknown = isNode(quasi) ? field(quasi, 'value') : null;
+  const cooked: unknown = typeof value === 'object' && value !== null && 'cooked' in value ? value.cooked : null;
+  return Array.isArray(expressions) && expressions.length === 0 && typeof cooked === 'string' ? cooked : null;
 }
 
 // Where a pattern goes on to bind names: a default's target, a rest's argument, every element and property value.
@@ -60,7 +79,7 @@ function patterns(nodes: unknown[]): Named[] {
 function keyName(node: AstNode): Named[] {
   const key = field(node, 'key');
   if (field(node, 'computed') !== true) return literalName(key);
-  return isNode(key) && key.type === 'Literal' ? literalName(key) : [];
+  return isNode(key) && (key.type === 'Literal' || key.type === 'TemplateLiteral') ? literalName(key) : [];
 }
 
 function importName(node: AstNode): Named[] {
@@ -84,7 +103,8 @@ function declaredNames(node: AstNode): Named[] {
   if (NAMED_BY_ID.has(node.type)) return literalName(field(node, 'id'));
   if (NAMED_BY_KEY.has(node.type)) return keyName(node);
   if (node.type === 'CatchClause') return patterns([field(node, 'param')]);
-  if (node.type === 'TSTypeParameter' || node.type === 'LabeledStatement') return literalName(field(node, node.type === 'TSTypeParameter' ? 'name' : 'label'));
+  const nameField = NAME_FIELDS[node.type];
+  if (nameField !== undefined) return literalName(field(node, nameField));
   return importName(node);
 }
 
@@ -92,7 +112,7 @@ export function englishNameFindings(source: ParsedSource): Finding[] {
   const findings: Finding[] = [];
   walk(source.program, (node) => {
     for (const { name, start } of declaredNames(node)) {
-      if (NON_ASCII_LETTER.test(name)) findings.push({ file: source.path, ...source.at(start), text: `${MESSAGE}: ${name}` });
+      if (hasForeignLetter(name)) findings.push({ file: source.path, ...source.at(start), text: `${MESSAGE}: ${name}` });
     }
   });
   return findings;

@@ -77,3 +77,15 @@ describe('englishNameFindings type positions and letters (R9.4)', () => {
     expect(englishNameFindings(parse('src/a.ts', lines)).map((finding) => finding.line)).toEqual([2]);
   });
 });
+
+describe('englishNameFindings named tuples, template keys and marks (review 12)', () => {
+  it('fails a named tuple member and a template literal key with no holes', () => {
+    expect(namesIn(['type Order = [ürün: string, count: number];', 'export class C {', '  [`şifre`]() {}', '}'])).toEqual(['1 ürün', '3 şifre']);
+    expect(namesIn(['const part = "x";', 'export class C {', '  [`a${part}`]() {}', '}'])).toEqual([]);
+  });
+
+  it('counts a mark only on a letter: an emoji with a variation selector is no letter, a mark composing with nothing is', () => {
+    expect(namesIn(["type User = { '\u2764\ufe0f ': string; '\u263a\ufe0f': number };"])).toEqual([]);
+    expect(namesIn(['const n\u0308ame = 1;', 'export const all = [n\u0308ame];'])).toEqual(['1 n\u0308ame']);
+  });
+});
