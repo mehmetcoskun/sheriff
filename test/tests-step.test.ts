@@ -14,6 +14,21 @@ const FAKE_JEST = [
   'printf \'{"testResults":[{"name":"%s/src/sum.test.ts","status":"failed","assertionResults":[{"fullName":"adds","status":"failed","failureMessages":["expected 3\\\\nat x"]}]}]}\' "$(pwd -P)" > "$out"',
   'exit 1',
 ].join('\n');
+// Stands in for jest given paths: it reports each file after --runTestsByPath as passing, and runs nothing without them.
+const PATH_JEST = [
+  '#!/bin/sh',
+  'results=""; byPath=0',
+  'for arg in "$@"; do case "$arg" in --outputFile=*) out="${arg#--outputFile=}" ;; --runTestsByPath) byPath=1 ;; -*) ;; *) [ $byPath = 1 ] && results="$results{\\"name\\":\\"$(pwd -P)/$arg\\",\\"status\\":\\"passed\\",\\"assertionResults\\":[{\\"fullName\\":\\"adds\\",\\"status\\":\\"passed\\"}]}," ;; esac; done',
+  'printf \'{"testResults":[%s]}\' "${results%,}" > "$out"',
+].join('\n');
+// Stands in for a vitest from before --exclude: its help does not list it, and it runs every test file.
+const OLD_VITEST = [
+  '#!/bin/sh',
+  'case "$*" in *--help*) echo "  --reporter <name>  Reporter"; exit 0 ;; esac',
+  'for arg in "$@"; do case "$arg" in --outputFile=*) out="${arg#--outputFile=}" ;; esac; done',
+  'pass() { printf \'{"name":"%s/%s","status":"passed","assertionResults":[{"fullName":"adds","status":"passed"}]}\' "$(pwd -P)" "$1"; }',
+  'printf \'{"testResults":[%s,%s]}\' "$(pass src/ok.test.ts)" "$(pass src/legacy/old.test.ts)" > "$out"',
+].join('\n');
 const FAILING_TEST = "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1 + 1).toBe(3);\n});\n";
 
 describe('testsStep', () => {
@@ -91,12 +106,23 @@ describe('testsStep and sheriff.json ignores', () => {
     expect(await testsStep.run(makeApp(dir, { dependencies: ['vitest'], ignore: ['src/legacy/**'] }), dir)).toEqual([]);
   });
 
-  it('drops a failure of an ignored file that jest still ran', async () => {
-    const files = { 'package.json': '{}', 'src/sum.test.ts': PASSING_TEST, 'src/ok.test.ts': PASSING_TEST, 'node_modules/.bin/jest': FAKE_JEST };
+  it('hands jest only the files left in, by path', async () => {
+    const files = { 'package.json': '{}', 'src/ok.test.ts': PASSING_TEST, 'src/sum.test.ts': FAILING_TEST, 'node_modules/.bin/jest': PATH_JEST };
     const dir = await makeProject(files);
     await chmod(join(dir, 'node_modules', '.bin', 'jest'), EXECUTABLE);
-    expect(await testsStep.run(makeApp(dir, { dependencies: ['jest'], ignore: ['src/sum.test.ts'] }), dir)).toEqual([
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['jest'], ignore: ['src/sum.test.ts'] }), dir)).toEqual([]);
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['jest'] }), dir)).toEqual([
       { file: 'src/ok.test.ts', text: 'test dosyası koşucu tarafından çalıştırılmadı (include ayarının dışında)' },
+      { file: 'src/sum.test.ts', text: 'test dosyası koşucu tarafından çalıştırılmadı (include ayarının dışında)' },
+    ]);
+  });
+
+  it('says so when a vitest without --exclude ran an ignored file anyway', async () => {
+    const files = { 'package.json': '{}', 'src/ok.test.ts': PASSING_TEST, 'src/legacy/old.test.ts': PASSING_TEST, 'node_modules/.bin/vitest': OLD_VITEST };
+    const dir = await makeProject(files);
+    await chmod(join(dir, 'node_modules', '.bin', 'vitest'), EXECUTABLE);
+    expect(await testsStep.run(makeApp(dir, { dependencies: ['vitest'], ignore: ['src/legacy/**'] }), dir)).toEqual([
+      { file: 'src/legacy/old.test.ts', text: 'ignore ile dışlanan test dosyası bu koşucu sürümünde dışlanamadı (--exclude yok); yine çalıştı' },
     ]);
   });
 });

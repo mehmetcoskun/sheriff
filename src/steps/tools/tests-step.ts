@@ -9,8 +9,11 @@ import type { App, Finding, Step } from '#src/types';
 import { readTestReport } from './test-report';
 import { tail } from './tool-output';
 
-// `ignored`: test files sheriff.json leaves out, relative to the app; a runner that can take them out of its own run does so.
-type Runner = { bin: string; argv: (bin: string, scratch: string, ignored: string[]) => Promise<string[]> };
+// What to run with, and whether the files sheriff.json leaves out could be kept out of the run.
+type Command = { argv: string[]; isExcluding: boolean };
+// `tests`: the test files of the shared inventory; `ignored`: the ones sheriff.json leaves out, both relative to the app.
+type Files = { tests: string[]; ignored: string[] };
+type Runner = { bin: string; command: (bin: string, scratch: string, files: Files) => Promise<Command> };
 
 // Only code files are tests; a README or snapshot inside __tests__ is not.
 const UNIT_TEST_FILE = /(\.(test|spec)\.[cm]?[jt]sx?$|(^|\/)__tests__\/.*\.[cm]?[jt]sx?$)/;
@@ -22,22 +25,26 @@ const EXCLUDE_OPTION = /^\s+--exclude\s/m;
 const GLOB_SPECIAL = /[*?[\]{}()!\\]/g;
 
 // Runners keep caches inside the app; they are switched off or sent to a scratch folder so a check never writes into the project.
-async function vitestArgv(bin: string, scratch: string, ignored: string[]): Promise<string[]> {
+async function vitestCommand(bin: string, scratch: string, { ignored }: Files): Promise<Command> {
   const { stdout } = await runCommand([bin, 'run', '--help'], scratch);
   // Vitest 5 caches modules on disk by default; older versions keep that behind an experimental switch that is off.
   const cacheFlags = FS_CACHE_OPTION.test(stdout) ? ['--no-cache', FS_CACHE_FLAG] : ['--no-cache'];
-  const excludes = EXCLUDE_OPTION.test(stdout) ? ignored.map((path) => `--exclude=${path.replace(GLOB_SPECIAL, '\\$&')}`) : [];
-  return [bin, 'run', ...cacheFlags, ...excludes, '--reporter=json', `--outputFile=${join(scratch, REPORT_FILE)}`];
+  const isExcluding = EXCLUDE_OPTION.test(stdout);
+  const excludes = isExcluding ? ignored.map((path) => `--exclude=${path.replace(GLOB_SPECIAL, '\\$&')}`) : [];
+  return { argv: [bin, 'run', ...cacheFlags, ...excludes, '--reporter=json', `--outputFile=${join(scratch, REPORT_FILE)}`], isExcluding };
 }
 
-function jestArgv(bin: string, scratch: string): Promise<string[]> {
-  return Promise.resolve([bin, '--ci', '--json', `--outputFile=${join(scratch, REPORT_FILE)}`, `--cacheDirectory=${join(scratch, 'cache')}`]);
+// Jest cannot add to its own ignore list from the command line, so with files left out it is handed the rest by path; its testMatch still applies.
+function jestCommand(bin: string, scratch: string, { tests, ignored }: Files): Promise<Command> {
+  const paths = ignored.length > 0 ? ['--runTestsByPath', ...tests] : [];
+  const argv = [bin, '--ci', '--json', `--outputFile=${join(scratch, REPORT_FILE)}`, `--cacheDirectory=${join(scratch, 'cache')}`, ...paths];
+  return Promise.resolve({ argv, isExcluding: true });
 }
 
 const RUNNERS: Record<string, Runner> = {
-  vitest: { bin: 'vitest', argv: vitestArgv },
-  jest: { bin: 'jest', argv: jestArgv },
-  'jest-expo': { bin: 'jest', argv: jestArgv },
+  vitest: { bin: 'vitest', command: vitestCommand },
+  jest: { bin: 'jest', command: jestCommand },
+  'jest-expo': { bin: 'jest', command: jestCommand },
 };
 
 export function isUnitTestFile(path: string): boolean {
@@ -54,7 +61,8 @@ async function runTests(app: App, bin: string, runner: Runner, tests: string[]):
   const ignored = (await userIgnoredFiles(app)).filter(isUnitTestFile);
   const scratch = await mkdtemp(join(tmpdir(), 'sheriff-tests-'));
   try {
-    const { code, output } = await runCommand(await runner.argv(bin, scratch, ignored), app.dir);
+    const command = await runner.command(bin, scratch, { tests, ignored });
+    const { code, output } = await runCommand(command.argv, app.dir);
     const report = await readTestReport(join(scratch, REPORT_FILE), realpathSync(app.dir));
     if (!report) return code === 0 ? [{ file: 'package.json', text: 'test koşucusu rapor üretmedi' }] : tail(output);
     const notRun = tests
@@ -63,10 +71,12 @@ async function runTests(app: App, bin: string, runner: Runner, tests: string[]):
     const skipped = report.skipped
       .filter((file) => tests.includes(file))
       .map((file) => ({ file, text: 'dosyadaki bütün testler atlanmış (skip/todo); hiçbiri çalışmadı' }));
-    // Jest has no switch that adds to its own ignore list, so a left-out file that still ran is dropped from the report.
-    const reported = report.failures.filter((failure) => !ignored.includes(failure.file));
-    const failures = reported.length === 0 && code !== 0 && report.failures.length === 0 ? tail(output) : reported;
-    return [...failures, ...notRun, ...skipped];
+    const failures = code !== 0 && report.failures.length === 0 ? tail(output) : report.failures;
+    // A runner that cannot leave files out ran them anyway; the run is still reported, with what it could not honour.
+    const unexcluded = command.isExcluding
+      ? []
+      : ignored.map((file) => ({ file, text: 'ignore ile dışlanan test dosyası bu koşucu sürümünde dışlanamadı (--exclude yok); yine çalıştı' }));
+    return [...failures, ...notRun, ...skipped, ...unexcluded];
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
