@@ -64,10 +64,18 @@ describe('configStep prettier', () => {
     expect((await run(await sheriffApp({ '.prettierrc.mjs': prettier }))).texts).toEqual([]);
   });
 
-  it('fails other keys and other config files', async () => {
+  it('fails other keys, other config files and plugins installed in the app', async () => {
     const prettier = "import sheriff from 'sheriff/prettier';\n\nexport default { ...sheriff, printWidth: 80 };\n";
-    const app = await sheriffApp({ '.prettierrc.mjs': prettier, 'prettier.config.js': 'export default {};\n' });
-    expect((await run(app)).texts).toEqual(['izin verilmeyen prettier ayarı: printWidth', 'başka prettier ayarı olmamalı: prettier.config.js']);
+    const app = await sheriffApp(
+      { '.prettierrc.mjs': prettier, 'prettier.config.js': 'export default {};\n' },
+      { dependencies: ['prettier-plugin-tailwindcss', 'knip'] },
+    );
+    expect((await run(app)).texts).toEqual([
+      'izin verilmeyen prettier ayarı: printWidth',
+      'başka prettier ayarı olmamalı: prettier.config.js',
+      'prettier-plugin-tailwindcss uygulamaya kurulmaz; sheriff kendisi getirir',
+      'knip uygulamaya kurulmaz; sheriff kendisi getirir',
+    ]);
   });
 });
 
@@ -89,5 +97,33 @@ describe('configStep tsconfig', () => {
   it('accepts the two options set without strict', async () => {
     const tsconfig = JSON.stringify({ compilerOptions: { strict: false, noImplicitAny: true, strictNullChecks: true }, include: ['src'] });
     expect((await run(await sheriffApp({ 'tsconfig.json': tsconfig }))).texts).toEqual([]);
+  });
+});
+
+describe('configStep old tools', () => {
+  it('accepts an Expo app whose jest uses the jest-expo preset', async () => {
+    const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
+    const manifest = JSON.stringify({ name: 'mobile', jest: { preset: 'jest-expo' } });
+    const app = await sheriffApp({ '.prettierrc.mjs': prettier, 'package.json': manifest }, { dependencies: ['expo', 'jest', 'jest-expo'] });
+    expect((await run(app)).texts).toEqual([]);
+  });
+
+  it('fails eslint and expo lint, and the Expo test setup outside jest-expo', async () => {
+    const app = await sheriffApp(
+      {
+        'eslint.config.js': 'export default [];\n',
+        '.maestro/flow.yaml': 'appId: x\n',
+        '.prettierrc.mjs': "export { default } from 'sheriff/prettier-tailwind';\n",
+      },
+      { dependencies: ['expo', 'jest', '@testing-library/react-native'], scripts: { lint: 'expo lint' } },
+    );
+    expect((await run(app)).texts).toEqual([
+      "Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: './tailwind.config.js' olmalı",
+      'eslint kullanılmaz; lint sheriff ile oxlint',
+      'expo lint kullanılmaz (betik: lint)',
+      'Expo uygulamasında @testing-library/react-native kullanılmaz; test yalnız jest + jest-expo',
+      'Expo uygulamasında jest, jest-expo preset ile çalışır',
+      'Maestro testi kullanılmaz',
+    ]);
   });
 });
