@@ -4,6 +4,7 @@ import { parseText } from '#src/source/parse-source';
 export const JEST_EXPO = 'jest-expo';
 const EXPORT_OBJECT = 'module';
 const EXPORT_PROPERTY = 'exports';
+const PRESET_KEY = 'preset';
 
 function propertyKey(key: PropertyKey): string | null {
   if (key.type === 'Identifier') return key.name;
@@ -55,10 +56,9 @@ function exportedConfig(program: Program): ObjectExpression | null {
   return config?.type === 'ObjectExpression' ? config : null;
 }
 
+// The last preset key wins, and a spread after it may bring its own preset, so only a jest-expo preset with nothing after it that could override it counts.
 export function setsJestExpoPreset(path: string, text: string): boolean {
   const config = exportedConfig(parseText(path, text).program);
-  return (config?.properties ?? []).some(
-    (property) =>
-      property.type === 'Property' && propertyKey(property.key) === 'preset' && property.value.type === 'Literal' && property.value.value === JEST_EXPO,
-  );
+  const deciding = (config?.properties ?? []).findLast((property) => property.type === 'SpreadElement' || propertyKey(property.key) === PRESET_KEY);
+  return deciding?.type === 'Property' && deciding.value.type === 'Literal' && deciding.value.value === JEST_EXPO;
 }

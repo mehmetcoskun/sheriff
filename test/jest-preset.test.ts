@@ -21,4 +21,13 @@ describe('setsJestExpoPreset', () => {
     ];
     expect(forms.map(([path = '', text = '']) => setsJestExpoPreset(path, text))).toEqual([false, false, false, false]);
   });
+
+  it('lets the last preset decide: a spread after it may override it, a spread before it may not', () => {
+    const forms = [
+      ['jest.config.js', "const base = require('./base');\nmodule.exports = { preset: 'jest-expo', ...base };"],
+      ['jest.config.js', "module.exports = { preset: 'jest-expo', preset: 'react-native' };"],
+      ['jest.config.js', "const base = require('./base');\nmodule.exports = { ...base, preset: 'jest-expo', testTimeout: 1 };"],
+    ];
+    expect(forms.map(([path = '', text = '']) => setsJestExpoPreset(path, text))).toEqual([false, false, true]);
+  });
 });
