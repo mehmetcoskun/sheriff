@@ -3,10 +3,10 @@ import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import { codeIndex, declarationOf, type CodeFile, type CodeIndex, type Located } from '#src/steps/i18n/code-index';
-import { children, valuesOf } from '#src/steps/i18n/key-sources';
+import { children } from '#src/steps/i18n/key-sources';
 import type { App, Finding } from '#src/types';
 import type { ModuleResolver } from './module-resolver';
-import { hashKey, NOT_STATIC, staticValue } from './static-values';
+import { hashKey, NOT_STATIC, objectLiteralOf, propertyName, staticValue } from './static-values';
 
 // KK 6: one query is written once; the same static key, or the same GraphQL document sent with the same variables, in two query calls is a copy of it.
 const QUERY_CALLS = new Set(['useQuery', 'useSuspenseQuery', 'useInfiniteQuery', 'useSuspenseInfiniteQuery', 'useLazyQuery', 'useBackgroundQuery']);
@@ -43,18 +43,17 @@ function isQueryCall(node: AstNode, ancestors: AstNode[]): boolean {
 }
 
 function objectAt(node: unknown, file: CodeFile, index: CodeIndex): Located | null {
-  if (!isNode(node)) return null;
-  const values = valuesOf({ node, file }, { index, seen: new Set() });
-  const [found] = values.found;
-  return !values.isOpen && values.found.length === 1 && found?.node.type === 'ObjectExpression' ? found : null;
+  return objectLiteralOf(node, file, index);
 }
 
-// The entry an options object ends up with, a later entry or spread winning: `{ queryKey: ['x'], ...{ queryKey: ['a'] } }` has `['a']`; `open` when a spread cannot be followed.
+// The entry an options object ends up with, a later entry or spread winning: `{ queryKey: ['x'], ...{ queryKey: ['a'] } }` has `['a']`; `open` when a spread or a computed key cannot be known.
 function optionEntry(holder: Located, name: string, index: CodeIndex, depth = 0): Located | 'open' | null {
   for (const property of children(holder.node, 'properties').toReversed()) {
     if (property.type !== 'SpreadElement') {
+      const key = propertyName(property, holder.file, index);
       const value = field(property, 'value');
-      if (nameOf(field(property, 'key')) === name && field(property, 'computed') !== true && isNode(value)) return { node: value, file: holder.file };
+      if (key === null) return 'open';
+      if (key === name && isNode(value)) return { node: value, file: holder.file };
       continue;
     }
     const spread = depth < MAX_ALIASES ? objectAt(field(property, 'argument'), holder.file, index) : null;

@@ -122,3 +122,25 @@ describe('duplicate queries: static keys and documents (R9.1)', () => {
     expect(await run({ 'src/use-a.ts': apollo('useA'), 'src/use-b.ts': apollo('useB') })).toEqual([]);
   });
 });
+
+describe('duplicate queries: what cannot be proven is unknown (R10.0, review 12)', () => {
+  const source = (lines: string[], body: string): string[] => [IMPORT, ...lines, `export const useA = () => useQuery(${body});`];
+
+  it('leaves a reassigned or mutated key unknown', async () => {
+    const reassigned = source(["let key = ['a'];", "export const change = () => { key = ['b']; };"], "{ queryKey: key, queryFn: () => fetch('/a') }");
+    expect(await run({ 'src/use-a.ts': reassigned, 'src/use-b.ts': keyed("['a']") })).toEqual([]);
+    const pushed = source(["const key = ['a'];", "key.push('b');"], "{ queryKey: key, queryFn: () => fetch('/a') }");
+    expect(await run({ 'src/use-a.ts': pushed, 'src/use-b.ts': keyed("['a', 'b']") })).toEqual([]);
+    const assigned = source(["const options = { queryKey: ['a'], queryFn: () => fetch('/a') };", "Object.assign(options, { queryKey: ['b'] });"], 'options');
+    expect(await run({ 'src/use-a.ts': assigned, 'src/use-b.ts': keyed("['a']") })).toEqual([]);
+  });
+
+  it('reads computed option keys: a static one counts, one that cannot be known leaves the key unknown', async () => {
+    const quoted = source([], "{ ['queryKey']: ['x'], queryFn: () => fetch('/a') }");
+    expect(await run({ 'src/use-a.ts': quoted, 'src/use-b.ts': keyed("['x']") })).toHaveLength(1);
+    const hidden = source(['const name = String(Date.now());'], "{ queryKey: ['x'], [name]: ['y'], queryFn: () => fetch('/a') }");
+    expect(await run({ 'src/use-a.ts': hidden, 'src/use-b.ts': keyed("['x']") })).toEqual([]);
+    const named = source(["const name = 'queryKey';"], "{ queryKey: ['x'], [name]: ['y'], queryFn: () => fetch('/a') }");
+    expect(await run({ 'src/use-a.ts': named, 'src/use-b.ts': keyed("['x']") })).toEqual([]);
+  });
+});
