@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { discoverApps } from '#src/apps/discover-apps';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
+import { runChecks } from '#src/run-checks';
 import { makeProject } from './fixture';
 
 const TSCONFIG_WITH_COMMENTS = ['{', '  // Bundler mode', '  "compilerOptions": { "paths": { "@/*": ["./src/renderer/src/*"], }, },', '}'].join('\n');
@@ -146,10 +147,24 @@ describe('sheriff.json ignore patterns', () => {
       'web/src/gen/out.ts': '',
       'sheriff.json': JSON.stringify({ ignore: ['web/src/legacy/**', 'src/gen/**', 'src/olds/**'] }),
     });
-    const { apps, problems } = await discoverApps(root);
+    const { apps, problems, notes } = await discoverApps(root);
     expect(apps[0]?.ignore).toEqual([...GENERATED_IGNORE, 'src/legacy/**', 'src/gen/**', 'src/olds/**']);
-    expect(problems).toEqual([
-      { file: 'sheriff.json', text: 'ignore deseni hiçbir dosyaya uymuyor: src/olds/** (uygulama klasörüne ya da köke göre yazılır)' },
-    ]);
+    expect(problems).toEqual([]);
+    expect(notes).toEqual([{ file: 'sheriff.json', text: 'ignore deseni hiçbir dosyaya uymuyor: src/olds/** (uygulama klasörüne ya da köke göre yazılır)' }]);
+  });
+
+  it('shows a pattern that matches nothing as a note of the discovery step, which stays green (R11.5)', async () => {
+    const root = await makeProject({
+      'web/package.json': '{}',
+      'web/src/a.ts': '',
+      'sheriff.json': JSON.stringify({ ignore: ['src/olds/**'] }),
+    });
+    const options = { isJson: true, isQuiet: true, isHook: false, only: 'none' };
+    const report = await runChecks({ repo: root, apps: root }, await discoverApps(root), options);
+    expect(report.results['repo']?.['discovery']).toMatchObject({
+      status: 'pass',
+      count: 0,
+      notes: [{ file: 'sheriff.json', text: expect.stringContaining('src/olds/**') }],
+    });
   });
 });

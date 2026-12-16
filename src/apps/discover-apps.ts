@@ -17,7 +17,8 @@ const SKIPPED_FOLDER = 'node_modules';
 const LOCALES_FOLDER = 'locales';
 const REPO_ID = 'repo';
 
-export type Discovery = { apps: App[]; problems: Finding[] };
+// notes: what is worth knowing but breaks no rule, such as an ignore pattern that leaves nothing out.
+export type Discovery = { apps: App[]; problems: Finding[]; notes?: Finding[] };
 
 function keysOf(value: JsonValue | undefined): string[] {
   return isRecord(value) ? Object.keys(value) : [];
@@ -86,5 +87,5 @@ export async function discoverApps(root: string): Promise<Discovery> {
   const unmatched = await unmatchedIgnores(folders, config.ignore);
   const missing = listed.missing.map((folder) => ({ file: 'sheriff.json', text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
   const none = apps.length === 0 ? [{ file: 'package.json', text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
-  return { apps, problems: [...config.problems, ...unmatched, ...missing, ...none] };
+  return { apps, problems: [...config.problems, ...missing, ...none], notes: unmatched };
 }

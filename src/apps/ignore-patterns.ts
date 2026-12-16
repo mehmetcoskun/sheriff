@@ -16,7 +16,7 @@ export function appIgnore(folder: string, patterns: string[]): string[] {
   return [...GENERATED_IGNORE, ...patterns.map((pattern) => forApp(folder, pattern))];
 }
 
-// A pattern that leaves out nothing is a typo or a wrong base; said out loud, it cannot quietly check more than intended.
+// R11.5: a pattern that leaves out nothing is likely a typo or a wrong base; it breaks no rule, so it is a note, said out loud all the same.
 export async function unmatchedIgnores(apps: AppFolder[], patterns: string[]): Promise<Finding[]> {
   if (patterns.length === 0) return [];
   const files = await Promise.all(apps.map(async ({ folder, app }) => ({ folder, paths: await gitFiles(app.dir) })));

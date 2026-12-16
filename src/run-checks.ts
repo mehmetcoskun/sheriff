@@ -103,8 +103,9 @@ function repoApp(root: string): App {
 }
 
 // Discovery problems are reported like any other step, so a missing app turns the run red instead of shrinking it.
-function discoveryStep(problems: Finding[]): Step {
-  return { key: 'discovery', title: 'Uygulamalar bulundu, sheriff.json geçerli', run: () => Promise.resolve(problems) };
+function discoveryStep(problems: Finding[], notes: Finding[]): Step {
+  const outcome = notes.length > 0 ? { findings: problems, notes } : problems;
+  return { key: 'discovery', title: 'Uygulamalar bulundu, sheriff.json geçerli', run: () => Promise.resolve(outcome) };
 }
 
 // In hook mode the apps are checked in a snapshot of the commit while git metadata stays in the repository.
@@ -117,7 +118,7 @@ export async function runChecks(roots: Roots, discovery: Discovery, options: Cli
   const toRepo = (dir: string): string => join(root, relative(roots.apps, dir));
   const apps = discovery.apps.filter((app) => !only || app.name === only);
   const setup = setupStep(discovery.apps, root);
-  const repoSteps = [discoveryStep(discovery.problems), setup, ...REPO_STEPS];
+  const repoSteps = [discoveryStep(discovery.problems, discovery.notes ?? []), setup, ...REPO_STEPS];
   const projects = [...apps.map((app) => app.name), REPO_PROJECT];
   reportProgress(isJson, { projects });
   const appResults = await Promise.all(apps.map(async (app) => [app.name, await runAppSteps(app, appContext)] as const));

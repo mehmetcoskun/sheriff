@@ -90,7 +90,7 @@ Testlerde dosya sınırı 600 satır ve sihirli sayı serbest. Fonksiyon 80 sat�
 ```
 
 - `apps`: uygulama listesi. Listede olup bulunamayan klasör kırmızıdır.
-- `ignore`: ek dışlama desenleri; her uygulamanın klasörüne göre (`src/legacy/**`) ya da köke göre, uygulama klasörüyle başlayarak (`web/src/legacy/**`) yazılır. Hiçbir uygulamada hiçbir dosyaya uymayan desen `discovery` bulgusudur. Çeviri dosyaları da bu listeden okunur.
+- `ignore`: ek dışlama desenleri; her uygulamanın klasörüne göre (`src/legacy/**`) ya da köke göre, uygulama klasörüyle başlayarak (`web/src/legacy/**`) yazılır. Hiçbir uygulamada hiçbir dosyaya uymayan desen kırmızı değil, `discovery` adımında not olarak görünür (büyük olasılıkla yazım hatası ya da yanlış taban). Çeviri dosyaları da bu listeden okunur.
 - `externalNames`: dış bir protokolün alanını yerel tiple yansıtan evet/hayır adları (ör. WhatsApp'ın `fromMe`). Ad uygulamanın her yerinde muaftır (aynı adlı yerel değişken dahil). Raporda istisna olarak görünür.
 - Her uygulamada en az bir denetlenen kaynak dosya kalmalı; `ignore` ile dışlanan dosya sayısı yapı adımının notlarında görünür.
 
