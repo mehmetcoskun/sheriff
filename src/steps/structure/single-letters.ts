@@ -1,12 +1,21 @@
-import { Visitor, type CallExpression, type Expression, type ForStatementInit, type ForStatementLeft, type ParamPattern } from 'oxc-parser';
+import {
+  Visitor,
+  type BindingIdentifier,
+  type CallExpression,
+  type Expression,
+  type ForStatementInit,
+  type ForStatementLeft,
+  type ObjectPattern,
+  type ParamPattern,
+} from 'oxc-parser';
 import { patternBindings, type Binding } from '#src/source/bindings';
 import { TRANSLATE_FUNCTION } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
 import type { TranslatorTypes } from './translator-types';
+import { readUnderscoreBindings } from './underscore-reads';
 
 const SINGLE_LETTER = /^\p{L}$/u;
-const UNUSED = '_';
 const COUNTERS = new Set(['i', 'j']);
 const TRANSLATION_HOOKS = new Set(['useT', 'useTranslation', 'getFixedT']);
 const TRANSLATION_OBJECTS = new Set(['i18n', 'i18next']);
@@ -33,6 +42,17 @@ function isTranslationParam(param: ParamPattern, source: ParsedSource, translato
   return param.type === 'Identifier' && param.name === TRANSLATE_FUNCTION && translators(source, param.typeAnnotation?.typeAnnotation);
 }
 
+// `({ t }: { t: Translate })`: the member type of the destructured t key tells whether it is the translator.
+function destructuredTranslator(param: ParamPattern, source: ParsedSource, translators: TranslatorTypes): Binding[] {
+  const literal = param.type === 'ObjectPattern' ? param.typeAnnotation?.typeAnnotation : undefined;
+  if (param.type !== 'ObjectPattern' || literal?.type !== 'TSTypeLiteral') return [];
+  const member = literal.members.find(
+    (signature) => signature.type === 'TSPropertySignature' && signature.key.type === 'Identifier' && signature.key.name === TRANSLATE_FUNCTION,
+  );
+  const memberType = member?.type === 'TSPropertySignature' ? member.typeAnnotation?.typeAnnotation : undefined;
+  return translators(source, memberType) ? translationKeys(param) : [];
+}
+
 function isArrayFrom(callee: Expression): boolean {
   return callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && callee.object.name === ARRAY && calleeName(callee) === FROM;
 }
@@ -46,15 +66,23 @@ function iterationIndex(call: CallExpression): ParamPattern | undefined {
   return callback.params[calleeName(call.callee) === REDUCE ? REDUCE_INDEX : 1];
 }
 
-type Scan = { bindings: Binding[]; allowed: Set<number>; underscoreUses: number };
+type Scan = { bindings: Binding[]; allowed: Set<number> };
 
 function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
-  const scan: Scan = { bindings: [], allowed: new Set(), underscoreUses: 0 };
+  const scan: Scan = { bindings: [], allowed: new Set() };
   const allow = (bindings: Binding[], names: (name: string) => boolean): void =>
     bindings.filter((binding) => names(binding.name)).forEach((binding) => scan.allowed.add(binding.start));
   const params = (list: ParamPattern[]): void => {
     scan.bindings.push(...list.flatMap(patternBindings));
     allow(list.filter((param) => isTranslationParam(param, source, translators)).flatMap(patternBindings), (name) => name === TRANSLATE_FUNCTION);
+    allow(
+      list.flatMap((param) => destructuredTranslator(param, source, translators)),
+      (name) => name === TRANSLATE_FUNCTION,
+    );
+  };
+  const named = (id: BindingIdentifier | null, list: ParamPattern[]): void => {
+    if (id) scan.bindings.push({ name: id.name, start: id.start });
+    params(list);
   };
   const forHead = (head: ForStatementInit | ForStatementLeft | null): void => {
     if (head?.type === 'VariableDeclaration')
@@ -64,14 +92,12 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       );
   };
   new Visitor({
-    Identifier(node) {
-      if (node.name === UNUSED) scan.underscoreUses += 1;
-    },
     VariableDeclarator(node) {
       const bindings = patternBindings(node.id);
       scan.bindings.push(...bindings);
       const isTyped = node.id.type === 'Identifier' && translators(source, node.id.typeAnnotation?.typeAnnotation);
-      if (isTranslation(node.init) || isTyped) allow(bindings, (name) => name === TRANSLATE_FUNCTION);
+      if (isTyped || (isTranslation(node.init) && node.id.type === 'Identifier')) allow(bindings, (name) => name === TRANSLATE_FUNCTION);
+      if (isTranslation(node.init) && node.id.type === 'ObjectPattern') allow(translationKeys(node.id), (name) => name === TRANSLATE_FUNCTION);
     },
     ForStatement: (node) => forHead(node.init),
     ForInStatement: (node) => forHead(node.left),
@@ -80,8 +106,8 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       const index = iterationIndex(node);
       if (index) allow(patternBindings(index), (name) => COUNTERS.has(name));
     },
-    FunctionDeclaration: (node) => params(node.params),
-    FunctionExpression: (node) => params(node.params),
+    FunctionDeclaration: (node) => named(node.id, node.params),
+    FunctionExpression: (node) => named(node.id, node.params),
     ArrowFunctionExpression: (node) => params(node.params),
     CatchClause: (node) => scan.bindings.push(...patternBindings(node.param)),
     // `import { z } from 'zod'` keeps the library's own name; only a name chosen here (`as`, default, namespace) counts.
@@ -91,17 +117,30 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
     ImportDefaultSpecifier: (node) => scan.bindings.push({ name: node.local.name, start: node.local.start }),
     ImportNamespaceSpecifier: (node) => scan.bindings.push({ name: node.local.name, start: node.local.start }),
     TSTypeParameter: (node) => scan.bindings.push({ name: node.name.name, start: node.name.start }),
+    TSTypeAliasDeclaration: (node) => scan.bindings.push({ name: node.id.name, start: node.id.start }),
+    TSInterfaceDeclaration: (node) => scan.bindings.push({ name: node.id.name, start: node.id.start }),
+    TSEnumDeclaration: (node) => scan.bindings.push({ name: node.id.name, start: node.id.start }),
+    ClassDeclaration: (node) => named(node.id, []),
+    ClassExpression: (node) => named(node.id, []),
   }).visit(source.program);
   return scan;
+}
+
+// `const { t } = useTranslation()` binds the translator; `const { ready: t } = …` binds something else under its letter.
+function translationKeys(pattern: ObjectPattern): Binding[] {
+  return pattern.properties.flatMap((property) =>
+    property.type !== 'RestElement' && !property.computed && property.key.type === 'Identifier' && property.key.name === TRANSLATE_FUNCTION
+      ? patternBindings(property.value)
+      : [],
+  );
 }
 
 // A name is how code explains itself; one letter explains nothing outside a loop counter, i18n's t and an unused _.
 export function singleLetterFindings(source: ParsedSource, translators: TranslatorTypes): Finding[] {
   const scan = collect(source, translators);
-  const underscoreBindings = scan.bindings.filter((binding) => binding.name === UNUSED).length;
-  const isUnderscoreUsed = scan.underscoreUses > underscoreBindings;
+  const readUnderscores = readUnderscoreBindings(source, new Set(scan.bindings.map((binding) => binding.start)));
   return scan.bindings
     .toSorted((first, second) => first.start - second.start)
-    .filter((binding) => (SINGLE_LETTER.test(binding.name) && !scan.allowed.has(binding.start)) || (binding.name === UNUSED && isUnderscoreUsed))
+    .filter((binding) => (SINGLE_LETTER.test(binding.name) && !scan.allowed.has(binding.start)) || readUnderscores.has(binding.start))
     .map((binding) => ({ file: source.path, line: source.lineOf(binding.start), text: `tek harfli ad: ${binding.name}; ne olduğunu söyleyen bir ad ver` }));
 }

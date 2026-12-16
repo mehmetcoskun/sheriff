@@ -71,7 +71,9 @@ describe('singleLetterFindings', () => {
   it('leaves property names alone', () => {
     expect(namesOf(['export const point = { x: 1, y: 2 };', 'export type Point = { x: number };'])).toEqual([]);
   });
+});
 
+describe('singleLetterFindings translator and declarations', () => {
   it('allows t typed as a translator: a key-to-text function type or an alias of one, also imported from another file', () => {
     const lines = [
       'type Translate = (key: string, fallback?: string) => string;',
@@ -90,5 +92,36 @@ describe('singleLetterFindings', () => {
     ]);
     expect(singleLetterFindings(user, translatorTypes([shared, user]))).toEqual([]);
     expect(singleLetterFindings(user, translatorTypes([user])).map((finding) => letterOf(finding.text))).toEqual(['t', 't']);
+    expect(namesOf(['export const nested = ({ t }: { t: (key: string) => string }) => t;', 'export const plain = ({ t }: { t: number }) => t;'])).toEqual([
+      't',
+    ]);
+  });
+
+  it('fails single-letter function, class, type, interface and enum names', () => {
+    const lines = [
+      'function f() { return 1; }',
+      'export class C {}',
+      'export const made = class D {};',
+      'export type T = number;',
+      'export interface I { size: number }',
+      'export enum E { One }',
+      'export const g = function h() { return f; };',
+    ];
+    expect(namesOf(lines)).toEqual(['f', 'C', 'D', 'T', 'I', 'E', 'g', 'h']);
+  });
+
+  it('frees only the binding read from the t key of a translation hook', () => {
+    const lines = [
+      'const { t, ready: r } = useTranslation();',
+      'const { ready: t } = useTranslation();',
+      'const { t: translate } = useTranslation();',
+      'export const used = [t, r, translate];',
+    ];
+    expect(namesOf(lines)).toEqual(['r', 't']);
+  });
+
+  it('judges each _ by the reads in its own scope, never by property names', () => {
+    expect(namesOf(['export function clean(_, value) { return value._; }', 'export const keyed = { _: 1 };'])).toEqual([]);
+    expect(namesOf(['export const first = [1].map((_, index) => index);', 'export const second = [1].map((_) => _ + 1);'])).toEqual(['_']);
   });
 });
