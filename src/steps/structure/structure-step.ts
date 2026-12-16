@@ -54,7 +54,7 @@ export const structureStep: Step = {
     // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
     if (files.length === 0)
       return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || 'kaynak klasörü yok'})` }], notes };
-    const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
+    const sources = await Promise.all(files.map((path) => parseSource(app, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = { translators: translatorTypes(sources), router: await detectRouter(app.dir, app.dependencies), resolve: moduleResolver(app.dir) };
     const index = codeIndex(sources, app.aliases, facts.resolve);

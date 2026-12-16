@@ -1,4 +1,4 @@
-import { parseText, type ParsedSource } from '#src/source/parse-source';
+import { parseText, type ParsedSource, type SourceMode } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import { graphqlState, graphqlTokens, type GraphqlState } from './graphql-tokens';
@@ -94,8 +94,8 @@ function literalTokens(text: string, range: Range): Token[] {
 }
 
 // The tokens of a script with comments and import or re-export statements left out, and the parsed source for line numbers.
-export function scriptTokens(path: string, text: string): { tokens: Token[]; source: ParsedSource } {
-  const source = parseText(path, text);
+export function scriptTokens(path: string, text: string, mode: SourceMode): { tokens: Token[]; source: ParsedSource } {
+  const source = parseText(path, text, mode);
   const { literals, locals } = sourceFacts(source);
   const skipped: Range[] = [...source.comments, ...source.program.body.filter(isImportStatement)].map(({ start, end }) => ({ start, end, kind: 'skip' }));
   const ranges = [...skipped, ...literals].sort((left, right) => left.start - right.start);

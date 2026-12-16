@@ -1,4 +1,5 @@
 import { join } from 'node:path';
+import { sourceModeOf } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { readText } from '#src/source/read-text';
 import type { App, Finding, Step } from '#src/types';
@@ -14,7 +15,8 @@ async function codeFiles(app: App): Promise<CodeFile[]> {
   // The shared inventory, file by file, so the copy search sees exactly what every other step checks.
   const prefixes = app.sourceDirs.map((dir) => `${dir}/`);
   const paths = (await projectFiles(app)).filter((path) => CODE_FILE.test(path) && prefixes.some((prefix) => path.startsWith(prefix)));
-  return Promise.all(paths.map(async (path) => ({ path, lines: codeLines(path, await readText(join(app.dir, path))) })));
+  const mode = sourceModeOf(app);
+  return Promise.all(paths.map(async (path) => ({ path, lines: codeLines(path, await readText(join(app.dir, path)), mode) })));
 }
 
 export const duplicatesStep: Step = {

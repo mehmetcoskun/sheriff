@@ -47,13 +47,25 @@ function positionLookup(text: string, lineOf: (offset: number) => number): (offs
   };
 }
 
-export function parseText(path: string, text: string): ParsedSource {
-  const result = parseSync(path, text);
+// How an app's `.js` files are read: with JSX when the app uses React, React Native or Expo, whose toolchains (Babel, Metro, Vite's React plugin) accept it there.
+export type SourceMode = { isJsx: boolean };
+
+const PLAIN: SourceMode = { isJsx: false };
+const JSX_PACKAGES = new Set(['react', 'react-native', 'expo']);
+const SCRIPT_FILE = /\.[cm]?js$/;
+
+export function sourceModeOf(app: { dependencies: string[] }): SourceMode {
+  return { isJsx: app.dependencies.some((name) => JSX_PACKAGES.has(name)) };
+}
+
+export function parseText(path: string, text: string, mode: SourceMode = PLAIN): ParsedSource {
+  const result = parseSync(path, text, mode.isJsx && SCRIPT_FILE.test(path) ? { lang: 'jsx' } : {});
   const lineOf = lineLookup(text);
   const errors = result.errors.map((error) => ({ message: error.message, offset: error.labels[0]?.start ?? 0 }));
   return { path, text, program: result.program, comments: result.comments, module: result.module, lineOf, at: positionLookup(text, lineOf), errors };
 }
 
-export async function parseSource(dir: string, path: string): Promise<ParsedSource> {
-  return parseText(path, await readText(join(dir, path)));
+// Every AST check reads an app's files in the same mode.
+export async function parseSource(app: { dir: string; dependencies: string[] }, path: string): Promise<ParsedSource> {
+  return parseText(path, await readText(join(app.dir, path)), sourceModeOf(app));
 }

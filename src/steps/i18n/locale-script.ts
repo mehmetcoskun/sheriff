@@ -1,6 +1,6 @@
 import { DEFAULT_EXPORT } from '#src/source/known-names';
 import type { JsonValue } from '#src/source/parse-jsonc';
-import { parseText, type ParsedSource } from '#src/source/parse-source';
+import { parseText, type ParsedSource, type SourceMode } from '#src/source/parse-source';
 import { field, isNode, nameOf, type AstNode } from '#src/source/walk';
 
 // A translation module read without running it: its messages, a file holding no messages of its own, or a reason it cannot be read.
@@ -155,8 +155,8 @@ function withoutDefault(source: ParsedSource, scope: Scope): ScriptMessages {
 }
 
 // `export default { … }` or `export default tr` with `const tr = { … }`; a file of types, or one gathering inventory files, holds no messages itself.
-export function scriptMessages(path: string, text: string, translationFile: TranslationImport): ScriptMessages {
-  const source = parseText(path, text);
+export function scriptMessages(path: string, text: string, translationFile: TranslationImport, mode: SourceMode): ScriptMessages {
+  const source = parseText(path, text, mode);
   const [error] = source.errors;
   if (error !== undefined) return { problem: `sözdizimi hatası: ${error.message} (satır ${String(source.lineOf(error.offset))})` };
   const scope = scopeOf(source, translationFile);

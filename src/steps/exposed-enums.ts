@@ -73,7 +73,7 @@ function isRegisterCall(node: AstNode, ancestors: AstNode[]): boolean {
 
 // R6.2: an enum given to Nest GraphQL's registerEnumType is part of the API schema, so its members are used by the clients; by file and enum name.
 export async function exposedEnums(app: App): Promise<Set<string>> {
-  const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app.dir, path)));
+  const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app, path)));
   const index = codeIndex(sources, app.aliases, moduleResolver(app.dir));
   const exposed = new Set<string>();
   for (const file of index.files.values()) {

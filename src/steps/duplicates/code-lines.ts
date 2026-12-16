@@ -1,3 +1,4 @@
+import type { SourceMode } from '#src/source/parse-source';
 import { graphqlState, graphqlTokens } from './graphql-tokens';
 import { scriptTokens, type Token } from './script-tokens';
 
@@ -34,14 +35,14 @@ function graphqlLines(text: string): Map<number, Token[]> {
   return byLine(tokens, lineOf);
 }
 
-function scriptLines(path: string, text: string): Map<number, Token[]> {
-  const { tokens, source } = scriptTokens(path, text);
+function scriptLines(path: string, text: string, mode: SourceMode): Map<number, Token[]> {
+  const { tokens, source } = scriptTokens(path, text, mode);
   return byLine(tokens, (offset) => source.lineOf(offset));
 }
 
 // The lines of a file that carry code, each with its line number: what a copy is made of; in GraphQL only selection lines carry it, never variable definitions or arguments.
-export function codeLines(path: string, text: string): CodeLine[] {
-  const lines = GRAPHQL_FILE.test(path) ? graphqlLines(text) : scriptLines(path, text);
+export function codeLines(path: string, text: string, mode: SourceMode): CodeLine[] {
+  const lines = GRAPHQL_FILE.test(path) ? graphqlLines(text) : scriptLines(path, text, mode);
   return [...lines].flatMap(([line, tokens]) => {
     const exact = tokens.map((token) => token.text).join(SPACE);
     const counted = tokens.flatMap((token) => (token.isCounted ? [token.text] : [])).join(SPACE);

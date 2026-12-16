@@ -74,7 +74,7 @@ export const booleanNamesStep: Step = {
     if (!typescriptDir) return { reason: 'typescript kurulu değil' };
     const appDir = realpathSync(app.dir);
     const externalNames = new Set(app.externalNames);
-    const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
+    const sources = await Promise.all(files.map((path) => parseSource(app, path)));
     const queries = appQueries(appDir, sources, externalNames);
     const lookup: Lookup =
       queries.length === 0 ? { answers: [], problem: null, unchecked: [], unmatched: [] } : await lookupTypes(app, graph.projects, typescriptDir, queries);

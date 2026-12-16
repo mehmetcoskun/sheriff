@@ -3,7 +3,7 @@ import { scriptMessages } from '#src/steps/i18n/locale-script';
 
 // Only `./account.json` and `./auth.json` are translation files of the inventory here.
 const inventoryFile = (request: string): string | null => (['./account.json', './auth.json'].includes(request) ? request.slice(2, -'.json'.length) : null);
-const read = (lines: string[]): ReturnType<typeof scriptMessages> => scriptMessages('tr/index.ts', lines.join('\n'), inventoryFile);
+const read = (lines: string[]): ReturnType<typeof scriptMessages> => scriptMessages('tr/index.ts', lines.join('\n'), inventoryFile, { isJsx: false });
 
 describe('scriptMessages', () => {
   it('reads a default-exported object through same-file constants, spreads, nesting and as const', () => {

@@ -1,4 +1,4 @@
-import { parseSource } from '#src/source/parse-source';
+import { parseSource, sourceModeOf } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
 import { moduleResolver } from '#src/steps/structure/module-resolver';
@@ -12,7 +12,7 @@ import { turkishTextFindings } from './turkish-text';
 // The whole app is read first, since a key may sit in a constant another file exports.
 async function appCode(app: App): Promise<{ usages: KeyUsages; turkish: Finding[] }> {
   const usages = emptyUsages();
-  const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app.dir, path)));
+  const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app, path)));
   const index = codeIndex(sources, app.aliases, moduleResolver(app.dir));
   for (const file of index.files.values()) collectKeyUsages(file, index, usages);
   return { usages, turkish: sources.flatMap((source) => turkishTextFindings(source, app.localesDirs)) };
@@ -71,7 +71,7 @@ export const i18nStep: Step = {
   run: async (app) => {
     if (app.localesDirs.length === 0) return { reason: 'locales klasörü yok' };
     const inventory = await projectFiles(app);
-    const folders = await Promise.all(app.localesDirs.map((folder) => localeKeys(app.dir, folder, inventory)));
+    const folders = await Promise.all(app.localesDirs.map((folder) => localeKeys(app.dir, folder, inventory, sourceModeOf(app))));
     const languages = mergedLanguages(folders);
     const sites = new Map([...languages.values()].reverse().flatMap(({ keys }) => [...keys]));
     const problems = folders.flatMap((folder) => folder.problems);

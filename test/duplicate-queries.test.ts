@@ -13,7 +13,7 @@ const SHARED = {
 const run = async (files: Record<string, string[]>): Promise<string[]> => {
   const all = Object.entries({ ...SHARED, ...files });
   const dir = await makeProject(Object.fromEntries(all.map(([path, lines]) => [path, lines.join('\n')])));
-  const sources = await Promise.all(all.map(([path]) => parseSource(dir, path)));
+  const sources = await Promise.all(all.map(([path]) => parseSource(makeApp(dir), path)));
   return duplicateQueryFindings(makeApp(dir), sources, moduleResolver(dir)).map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
 };
 const hook = (name: string, body: string): string[] => [
