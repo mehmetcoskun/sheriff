@@ -51,11 +51,27 @@ export async function runChecks(roots: Roots, discovery: Discovery, options: Cli
   const appContext = { root: roots.apps, isJson };
   const toRepo = (dir: string): string => join(root, relative(roots.apps, dir));
   const apps = discovery.apps.filter((app) => !only || app.name === only);
-  const repoSteps = [discoveryStep(discovery.problems), setupStep(discovery.apps.map((app) => ({ ...app, dir: toRepo(app.dir) }))), ...REPO_STEPS];
+  const setup = setupStep(discovery.apps, root);
+  const repoSteps = [discoveryStep(discovery.problems), setup, ...REPO_STEPS];
   const projects = [...apps.map((app) => app.name), REPO_PROJECT];
   reportProgress(isJson, { projects });
   const appResults = await Promise.all(apps.map(async (app) => [app.name, await runSteps(APP_STEPS, app, app.name, appContext)] as const));
-  const repoResults = await runSteps(repoSteps, repoApp(root), REPO_PROJECT, { root, isJson });
+  // Setup reads the hook files and the root manifest the commit will carry, so it runs where the apps are checked.
+  const [gitResults, setupResults] = await Promise.all([
+    runSteps(
+      repoSteps.filter((step) => step !== setup),
+      repoApp(root),
+      REPO_PROJECT,
+      { root, isJson },
+    ),
+    runSteps([setup], repoApp(roots.apps), REPO_PROJECT, appContext),
+  ]);
+  const repoResults = Object.fromEntries(
+    repoSteps.flatMap((step) => {
+      const result = gitResults[step.key] ?? setupResults[step.key];
+      return result ? [[step.key, result]] : [];
+    }),
+  );
   return {
     root,
     ranAt: new Date().toISOString(),

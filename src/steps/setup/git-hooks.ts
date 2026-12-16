@@ -102,9 +102,9 @@ async function hooksPathFindings(root: string): Promise<Finding[]> {
 }
 
 // Rules only hold if they run before every commit; commit messages only through commit-msg, end-to-end tests before push.
-export async function gitHookFindings(root: string, apps: App[]): Promise<Finding[]> {
+export async function gitHookFindings(root: string, apps: App[], gitRoot: string): Promise<Finding[]> {
   const e2eDirs = apps.filter((app) => app.scripts[E2E_SCRIPT] !== undefined).map((app) => relative(root, app.dir));
   const hooks = e2eDirs.length > 0 ? [PRE_COMMIT, COMMIT_MSG, PRE_PUSH] : [PRE_COMMIT, COMMIT_MSG];
   const perHook = await Promise.all(hooks.map((hook) => hookFindings(root, hook, e2eDirs)));
-  return [...(await hooksPathFindings(root)), ...perHook.flat()];
+  return [...(await hooksPathFindings(gitRoot)), ...perHook.flat()];
 }

@@ -27,7 +27,7 @@ describe('commit-msg hook in a real git commit', () => {
     expect(await commit(dir, 'add screen')).toBe(1);
     expect(await commit(dir, '[FEAT]: Yeni ekran\n\nCo-Authored-By: Ayşe <a@b.c>')).toBe(1);
     expect(await commit(dir, '[FEAT]: Yeni ekran')).toBe(0);
-    const outcome = await setupStep([makeApp(dir)]).run(makeApp(dir), dir);
+    const outcome = await setupStep([makeApp(dir)], dir).run(makeApp(dir), dir);
     const texts = Array.isArray(outcome) ? outcome.map((finding) => finding.text) : [];
     expect(texts.filter((text) => text.includes('commit-msg') || text.includes('mesaj'))).toEqual([]);
   });

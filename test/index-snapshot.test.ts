@@ -96,3 +96,22 @@ describe('hook mode checks the commit, not the working tree', () => {
     expect(await formatSeen(report)).toEqual({ status: 'fail', files: ['a.ts'] });
   });
 });
+
+describe('hook mode setup and failures', () => {
+  it('reads the root manifest the commit carries, not the one fixed afterwards in the working tree', async () => {
+    const { dir, report } = await hookedRepo();
+    await writeFile(join(dir, 'package.json'), '{ broken');
+    await git(dir, 'add', 'package.json');
+    await writeFile(join(dir, 'package.json'), `${JSON.stringify({ name: 'shop', private: true }, null, 2)}\n`);
+    expect(await git(dir, 'commit', '-q', '-m', 'broken manifest')).toBe(0);
+    const setup = JSON.parse(await readFile(report, 'utf8')).results.repo.setup;
+    expect(setup.items.map((item: { text: string }) => item.text)).toContainEqual(expect.stringMatching(/^kök package.json /));
+  });
+
+  it('reports a snapshot it cannot build as one failing step instead of crashing', async () => {
+    const { dir } = await hookedRepo();
+    const run = await runCommand(['bun', CLI, '--json', '--hook'], dir, { env: { GIT_INDEX_FILE: join(dir, 'missing-index') } });
+    const result = JSON.parse(run.stdout).results.repo.snapshot;
+    expect([run.code, result.status, result.items[0].text]).toEqual([1, 'fail', expect.stringContaining('commit görüntüsü kurulamadı')]);
+  });
+});

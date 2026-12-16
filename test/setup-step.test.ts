@@ -23,7 +23,7 @@ async function wiredRoot(extra: Record<string, string> = {}): Promise<string> {
 }
 
 async function run(root: string, apps: App[]): Promise<string[]> {
-  const outcome = await setupStep(apps).run(makeApp(root), root);
+  const outcome = await setupStep(apps, root).run(makeApp(root), root);
   if (!Array.isArray(outcome)) throw new Error('setup always returns findings');
   return outcome.map((finding) => `${finding.file}: ${finding.text}`);
 }

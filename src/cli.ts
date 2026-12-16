@@ -3,8 +3,10 @@ import { discoverApps } from './apps/discover-apps';
 import { checkAppName, parseOptions, UsageError, type CliOptions } from './cli-options';
 import { checkCommitMessage } from './commit-msg';
 import { formatReport } from './report/print-report';
+import { snapshotFailure } from './report/snapshot-failure';
 import { hasFailure, runChecks, type Roots } from './run-checks';
-import { takeHookIndex, withIndexSnapshot } from './source/index-snapshot';
+import { SnapshotError, takeHookIndex, withIndexSnapshot } from './source/index-snapshot';
+import type { Report } from './types';
 
 const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] [--hook] | sheriff commit-msg <dosya>';
 const COMMIT_MSG = 'commit-msg';
@@ -24,8 +26,15 @@ async function main(): Promise<number> {
   const options = parseOptions(process.argv.slice(2));
   const root = process.cwd();
   const hookIndex = takeHookIndex(root);
-  if (options.isHook) return withIndexSnapshot(root, hookIndex, (snapshot) => checkAndReport({ repo: root, apps: snapshot }, options));
-  return checkAndReport({ repo: root, apps: root }, options);
+  if (!options.isHook) return checkAndReport({ repo: root, apps: root }, options);
+  try {
+    return await withIndexSnapshot(root, hookIndex, (snapshot) => checkAndReport({ repo: root, apps: snapshot }, options));
+  } catch (error) {
+    if (!(error instanceof SnapshotError)) throw error;
+    // Without the snapshot nothing was checked; the commit is stopped with the reason in the usual report shape.
+    printReport(snapshotFailure(root, error), options);
+    return 1;
+  }
 }
 
 async function checkAndReport(roots: Roots, options: CliOptions): Promise<number> {
@@ -35,8 +44,12 @@ async function checkAndReport(roots: Roots, options: CliOptions): Promise<number
     discovery.apps.map((app) => app.name),
   );
   const report = await runChecks(roots, discovery, options);
-  process.stdout.write(options.isJson ? `${JSON.stringify(report)}\n` : formatReport(report, options.isQuiet));
+  printReport(report, options);
   return hasFailure(report) ? 1 : 0;
+}
+
+function printReport(report: Report, options: CliOptions): void {
+  process.stdout.write(options.isJson ? `${JSON.stringify(report)}\n` : formatReport(report, options.isQuiet));
 }
 
 try {
