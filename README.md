@@ -152,7 +152,9 @@ bun add -d github:mehmetcoskun/sheriff
    export default { ...tailwind, tailwindStylesheet: './src/styles/theme.css' };
    ```
 
-Prettier eklentileri, knip ve jscpd uygulamalara kurulmaz (KK 55); kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
+5. Her uygulamada `tsconfig.json` (`noImplicitAny` ve `strictNullChecks` açık; `strict: true` yeter); tip bilgili lint TypeScript 7 tabanlı olduğundan `baseUrl` yazılmaz, `paths` girdileri `./` ile başlar.
+
+`typecheck`, `lint` ve `test` betiği gerekmez: sheriff tsc, oxlint ve vitest/jest'i kendisi çalıştırır; uygulamada bu betikler varsa okunmaz. Prettier eklentileri, knip ve jscpd uygulamalara kurulmaz (KK 55); kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
 
 ## Kullanım
 
@@ -176,6 +178,20 @@ Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `d
 
 - Yukarı akış dalı varsa yalnız orada olmayan commit'lere bakar.
 - Yukarı akış yoksa hiçbir uzak dalda olmayan commit'lere bakar; hiç uzak yoksa hepsine. Uzak dallar fetch edilmemişse fazladan commit denetlenebilir.
+
+## Sheriff'in bildiği istisnalar
+
+Ayar yazmadan geçerli olan, kuralın amacından gelen muafiyetler:
+
+- **Üretilmiş ve dışlanan kod:** git'in yok saydığı dosyalar, üretilmiş kod (`gql/` klasörleri, `*.gen.ts`, `.d.ts`), `sheriff.json#ignore` desenleri; uçtan uca testler (`*.e2e-spec.*`) birim test adımına girmez.
+- **Parametre sayısı:** TypeScript'in `this` parametresi ve `@nestjs/*` dekoratörlü sınıfın kurucusu.
+- **Evet/hayır adı:** kütüphane tipine aynı adla verilen değer, kütüphane tipini uygulayan üye, bileşen props'undaki HTML boolean nitelikleri ve `asChild`, `sheriff.json#externalNames`.
+- **Tekrar eden sabit:** test kodu (test dosyaları ve `test/` altındaki yardımcılar), camelCase ve fonksiyon içindeki sabitler.
+- **Çoğul biçim:** sayıdan sonra adı çekimlenmeyen dillerde (`tr`, `az`, `hu`, `kk`, `ky`, `uz`, `tk`) düz anahtar yeter.
+- **JSON:** okuyan aracı yorum ve sondaki virgül kabul eden dosyalar JSONC okunur (bkz. `structure` / Bozuk JSON).
+- **Paketler:** çalışma anında yüklenen paket projenin knip ayarında `ignoreDependencies` ile yazılır; raporda istisna olarak görünür.
+
+Uygulamaya özgü istisnalar (oxlint `overrides`, `ignorePatterns`) raporda not (ℹ) olarak her zaman görünür.
 
 ## Denetlenmeyenler (elle bakılır)
 
@@ -210,3 +226,13 @@ Sheriff kanıtlayamadığı şeye kırmızı demez: değeri yeniden atanan ya da
 - **Uygulamalar arası tekrar:** kopya kod da tekrar eden sabit de uygulama içinde aranır; iki uygulamanın aynı `SECOND_MS`'i ya da aynı dosyası yakalanmaz.
 - **Yerel tip takma adı:** `type Options = DataSourceOptions` ile yazılan TypeORM ayarı tanınmaz (`import { DataSourceOptions as Options }` tanınır).
 - **İzlenemeyen çeviri seçeneği:** `t('items', opts)` gibi okunamayan seçenekle yapılan çağrıda düz anahtar ya da herhangi bir çoğul biçim yeter; çoğul biçimlerin tamlığı denetlenmez.
+
+## Sürüm notu
+
+`strict-checks` dalı (yayımlanmadı; `main` 6f37c94'ün üstünde):
+
+- **Kesinlik ilkesi:** kanıtlanamayana kırmızı yok. Yeniden atanan, yerinde değiştirilen (başka ad, üye ya da yıkım üzerinden dahil), çağrıyla, `new` ile ya da çalışma anında kurulan değer "bilinmiyor" sayılır. Kalan yanlış yeşil sınıfları "Sınırlar"da.
+- **Yeni denetimler:** sözdizimi hatası ve bozuk JSON/JSONC (2.18), tekrar eden sorgu ve GraphQL belgesi, tekrar eden sabit (asıl tanım `constants` dosyası ya da `export` edilen), migration (TypeORM, Prisma, Drizzle, Knex, Sequelize, MikroORM; betikler kabuk gibi ayrıştırılır), yerel derleme klasörü, i18n çoğul biçimleri.
+- **Testler:** koşucunun JSON raporundan çalışan/geçen/kalan/atlanan sayısı not olarak görünür; test dosyası olmayan uygulama nedenli na.
+- **Sağlamlık:** dış araçlar çekirdek sayısıyla sınırlı kuyrukta, okumalar sınırlı, araç başına 10 dakika zaman aşımı; araç hatası tek bulgu ve kısa günlük, raporun her biçiminde ⚠ ile ayrı durum.
+- **Okuma:** JSONC jsonc-parser ile ve tek dosya listesinden; React, React Native ve Expo uygulamalarında `.js` dosyaları JSX ile okunur.
