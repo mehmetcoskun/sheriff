@@ -7,6 +7,7 @@ import { children } from '#src/steps/i18n/key-sources';
 import type { App, Finding } from '#src/types';
 import type { ModuleResolver } from './module-resolver';
 import { hashKey, NOT_STATIC, objectLiteralOf, propertyName, resolvedExpression, staticValue } from './static-values';
+import { writtenDeclarations } from './written-bindings';
 
 // KK 6: one query is written once; the same static key, or the same GraphQL document sent with the same variables, in two query calls is a copy of it.
 const QUERY_CALLS = new Set(['useQuery', 'useSuspenseQuery', 'useInfiniteQuery', 'useSuspenseInfiniteQuery', 'useLazyQuery', 'useBackgroundQuery']);
@@ -93,7 +94,8 @@ function documentOf(reference: Located, index: CodeIndex): Document | null {
   for (let hop = 0; hop <= MAX_ALIASES; hop += 1) {
     const declaration = declarationOf(at, index);
     const init = declaration?.node.type === 'VariableDeclarator' ? field(declaration.node, 'init') : null;
-    if (!declaration || !isNode(init)) return null;
+    // A name bound anew (`target = gql…`) may hold another document by the time it is sent.
+    if (!declaration || !isNode(init) || writtenDeclarations(index).has(declaration.node)) return null;
     if (isDocument(init)) return { id: `${declaration.file.source.path}:${String(declaration.node.start)}`, name: nameOf(field(declaration.node, 'id')) ?? '' };
     if (init.type !== 'Identifier') return null;
     at = { node: init, file: declaration.file };

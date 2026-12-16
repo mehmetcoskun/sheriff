@@ -329,3 +329,21 @@ describe('duplicate queries: changes through a member, a later reference and a c
     expect(await run({ 'src/use-a.ts': deep, 'src/use-b.ts': keyed("[['users']]") })).toEqual([]);
   });
 });
+
+describe('duplicate queries: a document name bound anew (review 14)', () => {
+  it('gives no verdict on a name that may hold another document', async () => {
+    const lines = [
+      ...hook('useA', '').slice(0, -1),
+      "import { gql } from '@apollo/client';",
+      'let target = CUSTOMERS;',
+      'export const reset = () => {',
+      '  target = gql`query Other { other }`;',
+      '};',
+      'export const useA = () => useQuery(target);',
+    ];
+    const direct = [...hook('useB', '').slice(0, -1), 'export const useB = () => useQuery(CUSTOMERS);'];
+    expect(await run({ 'src/use-a.ts': lines, 'src/use-b.ts': direct })).toEqual([]);
+    const kept = lines.filter((line) => !line.includes('reset') && !line.includes('Other') && line !== '};');
+    expect(await run({ 'src/use-a.ts': kept, 'src/use-b.ts': direct })).toHaveLength(1);
+  });
+});
