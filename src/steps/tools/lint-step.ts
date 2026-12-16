@@ -1,41 +1,64 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { manifestBin, packageBin } from '#src/source/package-bin';
+import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
-import { located, matches, tail } from './tool-output';
+import { inChunks, tail, unique } from './tool-output';
 
-const CONFIG_FILE = '.oxlintrc.json';
-const UNIX_LINT_LINE = /^(.+?):(\d+):\d+: (.*)$/;
+const OXLINT_CONFIG = '.oxlintrc.json';
+const LINTED_FILE = /\.[cm]?[jt]sx?$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
 
-// The type-aware engine embeds TypeScript 7, which rejects some older tsconfig options; that is a tool limit, not a code finding.
-function withTsconfigErrorsMerged(findings: Finding[]): Finding[] {
-  const tsconfigFiles = [...new Set(findings.filter((finding) => finding.text.includes(TSCONFIG_ERROR)).map((finding) => finding.file))];
-  const merged = tsconfigFiles.map((file) => ({
-    file,
-    text: 'tip bilgili lint bu tsconfig dosyasını okuyamıyor (TypeScript 7 ile kalkan ayar, ör. baseUrl ya da ./ ile başlamayan paths); tip bilgili kurallar ölçülemedi',
-  }));
-  return [...merged, ...findings.filter((finding) => !finding.text.includes(TSCONFIG_ERROR))];
+function textOf(value: JsonValue | undefined): string {
+  return typeof value === 'string' ? value : '';
 }
 
-function lintArgv(app: App): string[] {
-  const ignores = app.ignore.flatMap((pattern) => ['--ignore-pattern', pattern]);
-  const config = join(app.dir, CONFIG_FILE);
-  return [packageBin('oxlint', 'bin/oxlint'), '-c', config, '--type-aware', '--deny-warnings', '--format', 'unix', ...ignores, ...app.sourceDirs];
+function lineOf(diagnostic: Record<string, JsonValue>): number | undefined {
+  const [label] = Array.isArray(diagnostic['labels']) ? diagnostic['labels'] : [];
+  const span = isRecord(label) ? label['span'] : undefined;
+  return isRecord(span) && typeof span['line'] === 'number' ? span['line'] : undefined;
 }
 
-// Sheriff runs its own oxlint with type information, so an app's lint script can neither skip rules nor drop the type-aware ones.
+// The type-aware engine embeds TypeScript 7 and rejects some older tsconfig options; its help line names the option to change.
+function diagnosticText(diagnostic: Record<string, JsonValue>): string {
+  const code = textOf(diagnostic['code']);
+  const [help = ''] = textOf(diagnostic['help']).split('\n');
+  if (code === TSCONFIG_ERROR) return `tip bilgili lint bu tsconfig ayarını okuyamıyor, tip bilgili kurallar ölçülemedi: ${help}`;
+  return `${textOf(diagnostic['message'])} [${code}]`;
+}
+
+function diagnosticFindings(stdout: string): Finding[] | null {
+  const { value, error } = parseJsoncChecked(stdout);
+  if (error !== null || !isRecord(value) || !Array.isArray(value['diagnostics'])) return null;
+  return value['diagnostics']
+    .filter(isRecord)
+    .map((diagnostic) => ({ file: textOf(diagnostic['filename']), line: lineOf(diagnostic), text: diagnosticText(diagnostic) }));
+}
+
+async function lintChunk(app: App, files: string[]): Promise<Finding[]> {
+  const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', join(app.dir, OXLINT_CONFIG), '--type-aware', '--deny-warnings', '--format', 'json', ...files];
+  const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
+  const { code, stdout, output } = await runCommand(argv, app.dir, { env });
+  const findings = diagnosticFindings(stdout);
+  // A run that fails without a readable report is a tool error, never a pass.
+  if (findings === null || (code !== 0 && findings.length === 0)) return tail(output);
+  return findings;
+}
+
+// Sheriff runs its own oxlint with type information over the shared file list, so an app's lint script can neither skip rules nor files.
 export const lintStep: Step = {
   key: 'lint',
   title: 'oxlint (tip bilgili), 0 hata 0 uyarı',
   run: async (app) => {
-    if (!existsSync(join(app.dir, CONFIG_FILE))) return [{ file: CONFIG_FILE, text: `${CONFIG_FILE} yok; lint çalıştırılamıyor` }];
-    if (app.sourceDirs.length === 0) return [{ file: '', text: 'kaynak klasörü yok; lint çalıştırılamıyor' }];
-    const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
-    const { code, output } = await runCommand(lintArgv(app), app.dir, { env });
-    if (code === 0) return [];
-    const findings = matches(output, UNIX_LINT_LINE, located);
-    return findings.length > 0 ? withTsconfigErrorsMerged(findings) : tail(output);
+    // The config step already reports the missing file; linting with defaults would measure the wrong rules.
+    if (!existsSync(join(app.dir, OXLINT_CONFIG))) return { reason: `${OXLINT_CONFIG} yok (config adımında kırmızı)` };
+    const files = (await projectFiles(app)).filter((path) => LINTED_FILE.test(path) && app.sourceDirs.some((dir) => path.startsWith(`${dir}/`)));
+    if (files.length === 0) return [{ file: '', text: 'lint edilecek kaynak dosyası yok' }];
+    const results: Finding[] = [];
+    for (const chunk of inChunks(files)) results.push(...(await lintChunk(app, chunk)));
+    // Project-wide diagnostics such as tsconfig errors repeat in every chunk.
+    return unique(results);
   },
 };

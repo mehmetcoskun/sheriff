@@ -21,15 +21,25 @@ describe('lintStep', () => {
     expect(findings).toEqual([expect.objectContaining({ file: 'src/load.ts', line: 2, text: expect.stringContaining('no-floating-promises') })]);
   });
 
-  it('reports a tsconfig the type-aware engine cannot read once, as a tool limit', async () => {
+  it('reports each tsconfig option the type-aware engine rejects, with the reason it gives', async () => {
     const tsconfig = { compilerOptions: { strict: true, baseUrl: '.', paths: { '@/*': ['src/*'] } }, include: ['src'] };
     const dir = await makeProject({ ...PROJECT, 'tsconfig.json': JSON.stringify(tsconfig, null, 2), 'src/a.ts': 'export const total = 1;\n' });
     const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
-    expect(findings).toEqual([{ file: 'tsconfig.json', text: expect.stringContaining('tip bilgili lint bu tsconfig dosyasını okuyamıyor') }]);
+    expect(findings).toEqual([
+      { file: 'tsconfig.json', line: 4, text: expect.stringContaining("Option 'baseUrl' has been removed") },
+      { file: 'tsconfig.json', line: 7, text: expect.stringContaining('Non-relative paths are not allowed') },
+    ]);
   });
 
-  it('fails an app without .oxlintrc.json instead of linting with defaults', async () => {
+  it('lints only the shared file list, so sheriff.json ignores and git-ignored files stay out', async () => {
+    const bad = 'export const value: any = 1;\n';
+    const dir = await makeProject({ ...PROJECT, '.gitignore': 'src/tmp/\n', 'src/legacy/a.ts': bad, 'src/tmp/b.ts': bad, 'src/c.mjs': 'debugger;\n' });
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false, ignore: ['**/legacy/**'] }), dir);
+    expect(findings).toEqual([expect.objectContaining({ file: 'src/c.mjs', text: expect.stringContaining('no-debugger') })]);
+  });
+
+  it('does not lint with defaults when .oxlintrc.json is missing, leaving the red to the config step', async () => {
     const dir = await makeProject({ 'src/a.ts': 'export const a = 1;\n' });
-    expect(await lintStep.run(makeApp(dir), dir)).toEqual([{ file: '.oxlintrc.json', text: '.oxlintrc.json yok; lint çalıştırılamıyor' }]);
+    expect(await lintStep.run(makeApp(dir), dir)).toEqual({ reason: '.oxlintrc.json yok (config adımında kırmızı)' });
   });
 });

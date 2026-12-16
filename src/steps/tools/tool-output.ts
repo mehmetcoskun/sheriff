@@ -1,6 +1,13 @@
 import type { Finding } from '#src/types';
 
 const MAX_TAIL_LINES = 30;
+// Long file lists are split so a command line stays well under the system limit.
+const FILES_PER_RUN = 200;
+
+export function inChunks(files: string[]): string[][] {
+  return Array.from({ length: Math.ceil(files.length / FILES_PER_RUN) }, (_unused, index) => files.slice(index * FILES_PER_RUN, (index + 1) * FILES_PER_RUN));
+}
+
 export function unique(findings: Finding[]): Finding[] {
   const seen = new Set<string>();
   return findings.filter((finding) => {
