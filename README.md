@@ -12,7 +12,7 @@ Her uygulama için:
 
 - `packages`
   - `package.json` ile `bun.lock` uyumlu (paketler `bun add` / `bun remove` ile değişmiş) ve yalnız `bun.lock` var.
-  - `dependencies` ve `devDependencies`'teki her paket uygulamadan proje köküne kadar bir `node_modules` içinde bulunmalı. Bulunamayan varsa packages adımına "bağımlılıklar kurulu değil: bun install (eksik: …)" bulgusu eklenir (öteki paket bulgularının yanına); kurulum gerektiren adımlar (`config`, `types`, `lint`, `format`, `booleans`, `unused`, `tests`) `na` olur. Paketin varlığına bakılır, sürümüne bakılmaz.
+  - `dependencies` ve `devDependencies`'teki her paket uygulamadan proje köküne kadar bir `node_modules` içinde, okunabilir ve semver aralığına uyan sürümle bulunmalı (`workspace:`, `github:` gibi semver dışı aralıklarda yalnız varlığına bakılır). Uymayan varsa packages adımına "bağımlılıklar kurulu değil: bun install (eksik: …)" bulgusu eklenir (öteki paket bulgularının yanına); kurulum gerektiren adımlar (`config`, `types`, `lint`, `format`, `booleans`, `unused`, `tests`) `na` olur.
   - Bun kayıt deposuna gitmek isterse sonuç "bun.lock doğrulanamadı" olur, uyuşmazlık sayılmaz.
 - `config`: ayarlar sheriff profilinde.
   - `.oxlintrc.json` yalnız sheriff'in React ya da Node profilini genişletir.

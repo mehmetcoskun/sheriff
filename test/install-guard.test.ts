@@ -32,13 +32,19 @@ describe('an app whose dependencies are not installed', () => {
     const web = join(root, 'web');
     const install = async (dir: string, name: string): Promise<void> => {
       await mkdir(join(dir, 'node_modules', name), { recursive: true });
-      await writeFile(join(dir, 'node_modules', name, 'package.json'), '{}');
+      await writeFile(join(dir, 'node_modules', name, 'package.json'), JSON.stringify({ version: name === 'typescript' ? '5.4.0' : '3.2.0' }));
     };
     await install(root, 'sheriff');
     expect(missingDependencies(web, root)).toEqual(['typescript', 'vitest']);
     await install(web, 'typescript');
     expect(missingDependencies(web, root)).toEqual(['vitest']);
     await install(root, 'vitest');
+    expect(missingDependencies(web, root)).toEqual([]);
+    await writeFile(join(root, 'node_modules', 'vitest', 'package.json'), JSON.stringify({ version: '2.1.0' }));
+    expect(missingDependencies(web, root)).toEqual(['vitest (kurulu 2.1.0, istenen 3)']);
+    await writeFile(join(root, 'node_modules', 'vitest', 'package.json'), '{ broken');
+    expect(missingDependencies(web, root)).toEqual(['vitest (bozuk kurulum)']);
+    await writeFile(join(root, 'node_modules', 'vitest', 'package.json'), JSON.stringify({ version: '3.0.0-beta.1' }));
     expect(missingDependencies(web, root)).toEqual([]);
     expect(missingDependencies(web, web)).toEqual(['vitest']);
   });
