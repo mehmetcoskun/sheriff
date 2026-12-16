@@ -8,7 +8,7 @@ type Site = { file: string; line: number };
 // How a key is asked for: plainly (the full key is read), with a count (plural forms), or with a count and `ordinal: true`.
 export type KeyMode = 'plain' | 'counted' | 'ordinal';
 // Keys the code names by how they are asked for, prefixes it builds keys from at run time, and calls whose key could not be traced.
-export type KeyUsages = { byMode: Record<KeyMode, Map<string, Site>>; dynamic: Map<string, Site>; open: Site[] };
+export type KeyUsages = { byMode: Record<KeyMode, Map<string, Site>>; dynamic: Map<string, Site>; open: Site[]; partial: Site[] };
 
 type Keys = { exact: string[]; prefixes: string[]; isOpen: boolean };
 
@@ -21,7 +21,7 @@ const HOOK = 'useTranslation';
 const NAMESPACE_SEPARATOR = ':';
 
 export function emptyUsages(): KeyUsages {
-  return { byMode: { plain: new Map(), counted: new Map(), ordinal: new Map() }, dynamic: new Map(), open: [] };
+  return { byMode: { plain: new Map(), counted: new Map(), ordinal: new Map() }, dynamic: new Map(), open: [], partial: [] };
 }
 
 function templateKeys(node: AstNode): Keys {
@@ -105,7 +105,10 @@ function record(keys: Keys, site: Site, usages: KeyUsages, mode: KeyMode): void 
   for (const key of keys.exact) if (!named.has(key)) named.set(key, site);
   for (const prefix of keys.prefixes) if (!usages.dynamic.has(prefix)) usages.dynamic.set(prefix, site);
   // A call with nothing traced to a source is shown, so an unchecked key never passes unseen.
-  if (keys.exact.length === 0 && keys.prefixes.length === 0) usages.open.push(site);
+  const isNothing = keys.exact.length === 0 && keys.prefixes.length === 0;
+  if (isNothing) usages.open.push(site);
+  // Some branches traced and one not (`t(isOn ? 'items' : value)`): the traced keys count and the call is still shown.
+  else if (keys.isOpen) usages.partial.push(site);
 }
 
 function prefixed(key: string, prefix: string): string {

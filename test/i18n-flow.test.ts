@@ -100,3 +100,12 @@ describe('i18nStep prefixes (review 7)', () => {
     ]);
   });
 });
+
+describe('i18nStep partly traced keys (review 8)', () => {
+  it('counts the traced branch and still shows the call when another branch cannot be traced', async () => {
+    const source = "export const label = (isOn: boolean, value: string) => t(isOn ? 'items' : value);";
+    expect(await run({ 'src/locales/tr.json': JSON.stringify({ items: 'Öğeler' }), 'src/a.ts': source })).toEqual([
+      { file: 'src/a.ts', line: 1, text: 'çeviri anahtarının bir kolu statik izlenemiyor' },
+    ]);
+  });
+});

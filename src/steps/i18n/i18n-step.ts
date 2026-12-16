@@ -38,7 +38,8 @@ function keyFindings(keys: Set<string>, usages: KeyUsages, sites: Map<string, Ke
   const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', ...sites.get(key), text: `kullanılmayan çeviri: ${key}` }));
   // A key whose source could not be followed is shown at its call, so a check that could not be made is never a silent pass.
   const open = usages.open.map((site) => ({ ...site, text: 'çeviri anahtarı statik izlenemiyor' }));
-  return [...missing, ...unused, ...open];
+  const partial = usages.partial.map((site) => ({ ...site, text: 'çeviri anahtarının bir kolu statik izlenemiyor' }));
+  return [...missing, ...unused, ...open, ...partial];
 }
 
 function mergedLanguages(folders: LocaleKeys[]): Map<string, LanguageKeys> {
