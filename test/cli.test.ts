@@ -12,7 +12,7 @@ describe('sheriff CLI', () => {
     const report = JSON.parse(stdout);
     expect(code).toBe(1);
     expect(report.projects).toEqual(['web', 'repo']);
-    expect(report.steps.structure).toBe('Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni ve boş test');
+    expect(report.steps.structure).toBe('Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test ve migration');
     expect(report.results.web.structure).toMatchObject({ status: 'fail', count: 1, items: [{ file: 'src/BadName.ts' }] });
     expect(report.results.web.i18n.status).toBe('na');
     expect(output).toContain('KARNE_STEP {"projects":["web","repo"]}');

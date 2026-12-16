@@ -1,6 +1,6 @@
 import { detectRouter, type Router } from '#src/apps/router';
 import { parseSource, type ParsedSource } from '#src/source/parse-source';
-import { userIgnoredFiles } from '#src/source/project-files';
+import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
@@ -9,6 +9,7 @@ import { emptyTestFindings } from './empty-tests';
 import { hookFindings } from './hooks';
 import { importFindings } from './imports';
 import { magicNumberFindings } from './magic-numbers';
+import { migrationAppFindings, migrationSourceFindings } from './migrations';
 import { moduleResolver, type ModuleResolver } from './module-resolver';
 import { isRouteFile, namingFindings } from './naming';
 import { paramFindings } from './params';
@@ -30,14 +31,15 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
     ...magicNumberFindings(source),
     ...singleLetterFindings(source, facts.translators),
     ...emptyTestFindings(source),
+    ...migrationSourceFindings(source),
   ];
 }
 
 export const structureStep: Step = {
   key: 'structure',
-  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni ve boş test',
+  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test ve migration',
   run: async (app) => {
-    const [files, ignored] = await Promise.all([sourceFiles(app), userIgnoredFiles(app)]);
+    const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
     // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
     if (files.length === 0)
@@ -45,6 +47,6 @@ export const structureStep: Step = {
     const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = { translators: translatorTypes(sources), router: await detectRouter(app.dir, app.dependencies), resolve: moduleResolver(app.dir) };
-    return { findings: sources.flatMap((source) => sourceFindings(app, source, facts)), notes };
+    return { findings: [...sources.flatMap((source) => sourceFindings(app, source, facts)), ...migrationAppFindings(app, inventory)], notes };
   },
 };
