@@ -45,6 +45,15 @@ describe('formatStep', () => {
     ]);
   });
 
+  it('names files with spaces in both kinds of finding, and does not read code frames as files', async () => {
+    const dir = await makeProject({ ...CONFIG, 'src/my file.ts': 'const x = {\n  a: b.c: 1,\n};\n', 'src/other file.ts': 'export const a = "x"\n' });
+    const findings = await formatStep.run(makeApp(dir), dir);
+    expect(findings).toEqual([
+      { file: 'src/my file.ts', text: expect.stringMatching(/^prettier okuyamıyor: SyntaxError/) },
+      { file: 'src/other file.ts', text: 'prettier biçiminde değil' },
+    ]);
+  });
+
   it('checks lists longer than one command line in parts, and fails an app with nothing left to check', async () => {
     const many = Object.fromEntries(Array.from({ length: 450 }, (_unused, index) => [`src/f${index}.ts`, `export const value${index} = 1;\n`]));
     const dir = await makeProject({ ...CONFIG, ...many, 'src/f449.ts': 'export const last = "x"\n' });
