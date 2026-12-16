@@ -96,6 +96,12 @@ describe('setupStep pre-push and root', () => {
     expect(await run(root, [])).toEqual([
       '.githooks/pre-commit: kancada izin verilmeyen satır: cd web (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
     ]);
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -en\nbun run check\n');
+    expect(await run(root, [])).toEqual([
+      '.githooks/pre-commit: kancada izin verilmeyen satır: set -en (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
+    ]);
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -eu -o pipefail\nbun run check\n');
+    expect(await run(root, [])).toEqual([]);
   });
 
   it('requires pre-push once an app has end-to-end tests, and flags a hook that is not executable', async () => {

@@ -10,12 +10,14 @@ const E2E_SCRIPT = 'test:e2e';
 // Git does not put node_modules/.bin on a hook's PATH, so a local sheriff is reached through bun.
 const SHERIFF = String.raw`(?:bun\s+run(?:\s+--?[\w-]+)*\s+check|bunx\s+sheriff)`;
 const OPTIONS = String.raw`(?:\s+--?[\w-]+(?:[=\s][^\s;&|]+)?)*`;
+// Only options that keep commands running and stop on errors: -n would skip every command and still exit 0.
+const SET_ERREXIT = String.raw`set\s+-(?=[euxv]*e)[euxv]+(?:\s+-o\s+pipefail)?`;
 // A hook may only move to the repository root: any other folder runs that folder's own check script instead.
-const SETUP_LINE = /^(set\s+-[a-z]*e[a-z]*|cd\s+"\$\(git\s+rev-parse\s+--show-toplevel\)")$/;
+const SETUP_LINE = new RegExp(`^(${SET_ERREXIT}|cd\\s+"\\$\\(git\\s+rev-parse\\s+--show-toplevel\\)")$`);
 const CWD_OPTION = /--cwd(?:=|\s+)(\S+)/;
 const QUOTES = /^["']|["']$/g;
 const DIR_EDGES = /^\.\/|\/$/g;
-const STOPS_ON_ERROR = /^set\s+-[a-z]*e/;
+const STOPS_ON_ERROR = new RegExp(`^${SET_ERREXIT}$`);
 const EXEC_PREFIX = /^exec\s+/;
 const SHEBANG = /^#!/;
 const COMMENT = /^#/;
