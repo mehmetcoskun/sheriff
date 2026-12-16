@@ -199,12 +199,18 @@ describe('configStep tsconfig', () => {
 });
 
 describe('configStep old tools', () => {
-  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip; jscpd is no longer a sheriff tool', async () => {
-    const tools = { dependencies: ['knip', 'jscpd'] };
+  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip, and no app carry jscpd or a Prettier plugin (KK 55)', async () => {
+    const tools = { dependencies: ['knip', 'jscpd', 'prettier-plugin-tailwindcss'] };
     const sheriffCopy = await sheriffApp({ 'package.json': JSON.stringify({ name: 'sheriff' }) }, tools);
     expect((await run(sheriffCopy)).texts).toEqual([]);
     const shop = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, tools);
-    expect((await run(shop)).texts).toEqual(['knip uygulamaya kurulmaz; sheriff kendisi getirir']);
+    expect((await run(shop)).texts).toEqual([
+      'knip uygulamaya kurulmaz; sheriff kendisi getirir',
+      'jscpd uygulamaya kurulmaz; kopya kodu sheriff kendisi arar',
+      'prettier-plugin-tailwindcss uygulamaya kurulmaz; sheriff kendisi getirir',
+    ]);
+    const plain = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, { dependencies: ['prettier', 'jscpd-badge'] });
+    expect((await run(plain)).texts).toEqual([]);
   });
 
   it('fails eslint packages and scripts, and a jest-expo preset that is only a comment', async () => {

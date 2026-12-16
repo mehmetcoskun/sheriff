@@ -22,7 +22,7 @@ Her uygulama için:
   - tsconfig'te `noImplicitAny` ve `strictNullChecks` açık.
   - eslint ve `expo lint` yok (ayar dosyası, paket ya da betik).
   - Expo uygulamasında test yalnız jest + `jest-expo` preset (`package.json#jest` ya da jest ayar dosyası); `@testing-library/react-native` ve `vitest` paketi, `maestro/` ya da `.maestro/` klasörü kırmızı.
-  - knip ve Prettier eklentileri uygulamaya kurulmaz (sheriff getirir).
+  - knip, jscpd ve Prettier eklentileri uygulamaya kurulmaz (knip ve eklentileri sheriff getirir, kopya kodu sheriff kendisi arar).
 - `types`: tsconfig projelerinin her biri uygulamanın kendi `tsc`'siyle. Hiçbir projeye girmeyen kaynak dosya kırmızı.
 - `lint`: oxlint, tip bilgili, `--deny-warnings`.
 - `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
@@ -148,7 +148,7 @@ bun add -d github:mehmetcoskun/sheriff
    export default { ...tailwind, tailwindStylesheet: './src/styles/theme.css' };
    ```
 
-Prettier eklentileri ve knip uygulamalara kurulmaz; kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
+Prettier eklentileri, knip ve jscpd uygulamalara kurulmaz (KK 55); kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
 
 ## Kullanım
 

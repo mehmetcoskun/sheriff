@@ -7,8 +7,12 @@ import type { App, Finding } from '#src/types';
 import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
 import { readJsonObject } from './read-json';
 
-// Sheriff brings these itself; a copy inside the app drifts from the shared settings.
-const SHERIFF_TOOLS = new Set(['knip']);
+// KK 55: sheriff brings knip itself and searches for copies on its own; a copy of either tool inside the app drifts from the shared settings.
+const SHERIFF_TOOLS = new Map([
+  ['knip', 'sheriff kendisi getirir'],
+  ['jscpd', 'kopya kodu sheriff kendisi arar'],
+]);
+const PRETTIER_REASON = 'sheriff kendisi getirir';
 const PRETTIER_PLUGIN = /(^|\/)prettier-plugin-/;
 const ESLINT_CONFIG = /^(eslint\.config\.[cm]?[jt]s|\.eslintrc(\.\w+)?)$/;
 const OLD_LINT_COMMAND = /\b(expo lint|eslint)\b/;
@@ -21,7 +25,7 @@ async function toolFindings(app: App): Promise<Finding[]> {
   // Sheriff itself is where these tools belong; it is known by its package name, so a copy of its commit counts too.
   if ((await readJsonObject(join(app.dir, 'package.json')))?.['name'] === SHERIFF_PACKAGE) return [];
   const installed = app.dependencies.filter((name) => SHERIFF_TOOLS.has(name) || PRETTIER_PLUGIN.test(name));
-  return installed.map((name) => ({ file: 'package.json', text: `${name} uygulamaya kurulmaz; sheriff kendisi getirir` }));
+  return installed.map((name) => ({ file: 'package.json', text: `${name} uygulamaya kurulmaz; ${SHERIFF_TOOLS.get(name) ?? PRETTIER_REASON}` }));
 }
 
 function eslintFindings(app: App): Finding[] {
