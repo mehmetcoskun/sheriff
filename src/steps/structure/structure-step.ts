@@ -6,6 +6,7 @@ import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
 import { componentFindings } from './components';
 import { emptyTestFindings } from './empty-tests';
+import { englishNameFindings } from './english-names';
 import { hookFindings } from './hooks';
 import { importFindings } from './imports';
 import { magicNumberFindings } from './magic-numbers';
@@ -32,6 +33,7 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
     ...singleLetterFindings(source, facts.translators),
     ...emptyTestFindings(source),
     ...migrationSourceFindings(source),
+    ...englishNameFindings(source),
   ];
 }
 

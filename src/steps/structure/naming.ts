@@ -4,6 +4,8 @@ import type { Finding } from '#src/types';
 import { isRouteName } from './route-names';
 
 const KEBAB_SEGMENT = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+// KK 13/29: a letter outside ASCII is named apart from case, since the fix is an English name, not a lower-case one.
+const NON_ASCII = /\P{ASCII}/u;
 const SOURCE_EXTENSION = /\.[cm]?[jt]sx?$/;
 const KNOWN_SUFFIXES = /\.(test|e2e-spec|spec|d)$/;
 const TANSTACK_FOLDER = 'routes';
@@ -35,6 +37,9 @@ export function namingFindings(path: string, router: Router | null): Finding[] {
   const start = routeStart(folders, router);
   const isValid = (name: string, index: number, isFolder: boolean): boolean =>
     router && start !== null && index >= start ? isRouteName(router.kind, name, isFolder) : name.split('.').every((part) => KEBAB_SEGMENT.test(part));
+  const foreignFolder = folders.find((folder) => NON_ASCII.test(folder));
+  if (foreignFolder) return [{ file: path, text: `klasör adı İngilizce olmalı (ASCII dışı harf): ${foreignFolder}` }];
+  if (NON_ASCII.test(fileName(path))) return [{ file: path, text: 'dosya adı İngilizce olmalı (ASCII dışı harf)' }];
   const badFolder = folders.find((folder, index) => !isValid(folder, index, true));
   if (badFolder) return [{ file: path, text: `klasör adı küçük harf ve tireli olmalı: ${badFolder}` }];
   return isValid(fileName(path), folders.length, false) ? [] : [{ file: path, text: 'dosya adı küçük harf ve tireli olmalı' }];
