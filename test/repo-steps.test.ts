@@ -1,4 +1,4 @@
-import { mkdtemp } from 'node:fs/promises';
+import { mkdtemp, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -51,6 +51,18 @@ describe('repo steps on a real repository', () => {
       [{ file: '', text: expect.stringContaining('git deposu değil') }],
       [{ file: '', text: expect.stringContaining('git deposu değil') }],
     ]);
+  });
+});
+
+describe('commitsStep edge cases', () => {
+  it('passes an orphan branch with no commit yet and fails a HEAD git cannot read', async () => {
+    const dir = await makeProject({ 'a.txt': 'x' });
+    await git(dir, 'add', 'a.txt');
+    await git(dir, 'commit', '-q', '-m', 'first');
+    await git(dir, 'checkout', '-q', '--orphan', 'fresh');
+    expect(await commitsStep.run(makeApp(dir), dir)).toEqual([]);
+    await writeFile(join(dir, '.git', 'HEAD'), 'not a ref\n');
+    expect(await commitsStep.run(makeApp(dir), dir)).toEqual([{ file: '', text: expect.stringMatching(/^(HEAD okunamadı|git deposu değil)/) }]);
   });
 });
 

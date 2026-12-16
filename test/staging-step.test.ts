@@ -26,6 +26,15 @@ describe('stagingStep', () => {
   });
 });
 
+describe('stagingStep errors', () => {
+  it('fails once when git cannot read the index, instead of passing', async () => {
+    const dir = await makeProject({ 'a.ts': 'export const a = 1;\n' });
+    await writeFile(join(dir, '.git', 'index'), 'not an index');
+    const findings = await stagingStep.run(makeApp(dir), dir);
+    expect(findings).toEqual([{ file: '', text: expect.stringMatching(/^git diff çalışmadı: /) }]);
+  });
+});
+
 describe('hook mode', () => {
   it('turns on with --hook or inside a git hook, and adds the staging step to the report', async () => {
     delete process.env['GIT_INDEX_FILE'];
