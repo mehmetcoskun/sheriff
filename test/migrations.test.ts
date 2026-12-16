@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { migrationAppFindings } from '#src/steps/structure/migration-scripts';
-import { migrationSourceFindings } from '#src/steps/structure/migrations';
-import { makeApp, parse } from './fixture';
+import { migrationCodeFindings } from '#src/steps/structure/migrations';
+import { indexOf, makeApp } from './fixture';
 
-const textsOf = (lines: string[]): string[] =>
-  migrationSourceFindings(parse('src/data-source.ts', lines)).map((finding) => `${String(finding.line)} ${finding.text}`);
+const filesOf = (files: Record<string, string[]>): string[] =>
+  migrationCodeFindings(indexOf(files)).map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
+const textsOf = (lines: string[]): string[] => filesOf({ 'src/data-source.ts': lines }).map((text) => text.replace('src/data-source.ts:', ''));
 const ORM = "import { DataSource } from 'typeorm';";
 
 describe('migrations in code (R1.13, R9.2)', () => {
@@ -40,6 +41,69 @@ describe('migrations in code (R1.13, R9.2)', () => {
   it('passes empty or switched-off migrations and a migrations key outside TypeORM', () => {
     expect(textsOf([ORM, 'export const source = new DataSource({ entities: [], migrations: [] as const, migrationsRun: false });'])).toEqual([]);
     expect(textsOf(["export const transfer = { subscribers: [], migrations: ['move'] };"])).toEqual([]);
+  });
+});
+
+describe('migration settings followed across files and values (R10.0, R10.2, review 12)', () => {
+  const NEST = "import { TypeOrmModule } from '@nestjs/typeorm';";
+
+  it('reads a factory that returns from a block, and passes one whose return cannot be followed', () => {
+    const block = [
+      NEST,
+      'export const db = TypeOrmModule.forRootAsync({ useFactory: () => {',
+      '  const run = true;',
+      '  return { migrationsRun: run };',
+      '} });',
+    ];
+    expect(textsOf(block)).toEqual(['2 migration yok: TypeORM ayarında migrationsRun']);
+    const nested = [
+      NEST,
+      'export const db = TypeOrmModule.forRootAsync({ useFactory: (config: Config) => {',
+      '  const read = () => { return { migrationsRun: true }; };',
+      '  return config.get(read);',
+      '} });',
+    ];
+    expect(textsOf(nested)).toEqual([]);
+  });
+
+  it('follows a setting imported from another file', () => {
+    const files = {
+      'src/settings.ts': ["export const settings = { type: 'postgres', migrations: ['dist/migrations/*.js'] };"],
+      'src/data-source.ts': [ORM, "import { settings } from './settings';", 'export const source = new DataSource(settings);'],
+    };
+    expect(filesOf(files)).toEqual(['src/data-source.ts:3 migration yok: TypeORM ayarında dolu migrations alanı']);
+  });
+
+  it('reads a value through its constant: false and an empty list are off, a written-to value is not proven', () => {
+    expect(
+      textsOf([
+        ORM,
+        'const off = false;',
+        'const empty = [];',
+        "export const source = new DataSource({ type: 'postgres', migrationsRun: off, migrations: empty });",
+      ]),
+    ).toEqual([]);
+    expect(textsOf([ORM, 'const on = true;', "export const source = new DataSource({ type: 'postgres', migrationsRun: on });"])).toEqual([
+      '3 migration yok: TypeORM ayarında migrationsRun',
+    ]);
+    expect(
+      textsOf([ORM, 'let on = true;', 'export const off = () => { on = false; };', 'export const source = new DataSource({ migrationsRun: on });']),
+    ).toEqual([]);
+    expect(textsOf([ORM, "export const source = new DataSource({ migrations: [__dirname + '/migrations/*.js'] });"])).toEqual([
+      '2 migration yok: TypeORM ayarında dolu migrations alanı',
+    ]);
+  });
+
+  it('takes the settings type only from TypeORM or Nest, written on the name, with satisfies or through the namespace', () => {
+    expect(textsOf(['type DataSourceOptions = { migrations: string[] };', "export const options: DataSourceOptions = { migrations: ['m/*.js'] };"])).toEqual(
+      [],
+    );
+    expect(
+      textsOf(["import type { DataSourceOptions } from 'typeorm';", "export const options = { migrations: ['m/*.js'] } satisfies DataSourceOptions;"]),
+    ).toEqual(['2 migration yok: TypeORM ayarında dolu migrations alanı']);
+    expect(textsOf(["import type * as orm from 'typeorm';", "export const options: orm.DataSourceOptions = { migrations: ['m/*.js'] };"])).toEqual([
+      '2 migration yok: TypeORM ayarında dolu migrations alanı',
+    ]);
   });
 });
 

@@ -31,15 +31,19 @@ function identifierValue(node: AstNode, context: Context): Result {
   return initial ? evaluate(initial.node, { ...context, file: initial.file }) : NOT_STATIC;
 }
 
-// The object literal an expression stands for, through constants nothing writes to: `useQuery(options)` with `const options = { … }`.
-export function objectLiteralOf(node: unknown, file: CodeFile, index: CodeIndex): Located | null {
-  let at: Located | null = isNode(node) ? { node, file } : null;
-  for (let step = 0; at && step <= MAX_STEPS; step += 1) {
-    const inner = unwrapped(at.node);
-    if (inner.type === 'ObjectExpression') return { node: inner, file: at.file };
-    at = inner.type === 'Identifier' ? initialValue(inner, at.file, index) : null;
+// What an expression stands for through constants nothing writes to, parentheses and `as const`: `useQuery(options)` with `const options = { … }`, an imported setting.
+export function resolvedExpression(node: unknown, file: CodeFile, index: CodeIndex): Located | null {
+  let at: Located | null = isNode(node) ? { node: unwrapped(node), file } : null;
+  for (let step = 0; at?.node.type === 'Identifier' && step <= MAX_STEPS; step += 1) {
+    const initial = initialValue(at.node, at.file, index);
+    at = initial ? { node: unwrapped(initial.node), file: initial.file } : null;
   }
-  return null;
+  return at?.node.type === 'Identifier' ? null : at;
+}
+
+export function objectLiteralOf(node: unknown, file: CodeFile, index: CodeIndex): Located | null {
+  const at = resolvedExpression(node, file, index);
+  return at?.node.type === 'ObjectExpression' ? at : null;
 }
 
 // A property's key, computed ones included when static; null when it cannot be known.

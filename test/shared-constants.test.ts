@@ -1,14 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { codeIndex } from '#src/steps/i18n/code-index';
 import { sharedConstantFindings } from '#src/steps/structure/shared-constants';
-import { parse } from './fixture';
+import { indexOf } from './fixture';
 
-const run = (files: Record<string, string[]>): string[] => {
-  const sources = Object.entries(files).map(([path, lines]) => parse(path, lines));
-  const paths = new Set(sources.map((source) => source.path));
-  const index = codeIndex(sources, [], (target) => [`${target}.ts`, target].find((path) => paths.has(path)) ?? null);
-  return sharedConstantFindings(index).map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
-};
+const run = (files: Record<string, string[]>): string[] =>
+  sharedConstantFindings(indexOf(files)).map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
 
 const message = (name: string, earlier: string): string => `aynı sabit iki dosyada: ${name} (önce: ${earlier}); ortak dosyada durmalı`;
 

@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { runCommand } from '#src/source/run-command';
+import { codeIndex, type CodeIndex } from '#src/steps/i18n/code-index';
 import type { App, Finding, StepOutcome } from '#src/types';
 
 export const CLI = join(import.meta.dirname, '..', 'src', 'cli.ts');
@@ -62,4 +63,11 @@ export function findingsOf(outcome: StepOutcome): Finding[] {
   if (Array.isArray(outcome)) return outcome;
   if ('reason' in outcome) throw new Error(`step did not apply: ${outcome.reason}`);
   return outcome.findings;
+}
+
+// An app's code index held in memory: relative imports resolve to the files given, with or without `.ts`.
+export function indexOf(files: Record<string, string[]>): CodeIndex {
+  const sources = Object.entries(files).map(([path, lines]) => parse(path, lines));
+  const paths = new Set(sources.map((source) => source.path));
+  return codeIndex(sources, [], (target) => [`${target}.ts`, target].find((path) => paths.has(path)) ?? null);
 }

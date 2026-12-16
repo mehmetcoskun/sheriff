@@ -13,7 +13,7 @@ import { hookFindings } from './hooks';
 import { importFindings } from './imports';
 import { magicNumberFindings } from './magic-numbers';
 import { migrationAppFindings } from './migration-scripts';
-import { migrationSourceFindings } from './migrations';
+import { migrationCodeFindings } from './migrations';
 import { moduleResolver, type ModuleResolver } from './module-resolver';
 import { isRouteFile, namingFindings } from './naming';
 import { nativeFolderFindings } from './native-folders';
@@ -37,7 +37,6 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
     ...magicNumberFindings(source),
     ...singleLetterFindings(source, facts.translators),
     ...emptyTestFindings(source),
-    ...migrationSourceFindings(source),
     ...englishNameFindings(source),
   ];
 }
@@ -55,13 +54,15 @@ export const structureStep: Step = {
     const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = { translators: translatorTypes(sources), router: await detectRouter(app.dir, app.dependencies), resolve: moduleResolver(app.dir) };
+    const index = codeIndex(sources, app.aliases, facts.resolve);
     return {
       findings: [
         ...sources.flatMap((source) => sourceFindings(app, source, facts)),
         ...migrationAppFindings(app, inventory),
         ...nativeFolderFindings(app, inventory),
         ...duplicateQueryFindings(app, sources, facts.resolve),
-        ...sharedConstantFindings(codeIndex(sources, app.aliases, facts.resolve)),
+        ...sharedConstantFindings(index),
+        ...migrationCodeFindings(index),
       ],
       notes,
     };
