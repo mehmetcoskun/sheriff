@@ -24,7 +24,7 @@
   ],
   "scripts": {
     "check": "bun src/cli.ts",
-    "format": "prettier --write src test",
+    "format": "prettier --write .",
     "lint": "oxlint src test",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"

@@ -1,9 +1,6 @@
-import { packageBin } from '#src/source/package-bin';
 import { runCommand } from '#src/source/run-command';
 import type { Finding, Step } from '#src/types';
-import { matches, tail } from './tool-output';
 
-const PRETTIER_WARNING = /^\[warn\] (\S+\.\w+)$/;
 const LOCKFILE_CHANGED = /lockfile had changes/;
 
 function lockfileFindings(code: number, output: string): Finding[] {
@@ -17,17 +14,5 @@ export const packagesStep: Step = {
   run: async (app) => {
     const { code, output } = await runCommand(['bun', 'install', '--frozen-lockfile', '--dry-run'], app.dir);
     return lockfileFindings(code, output);
-  },
-};
-
-export const formatStep: Step = {
-  key: 'format',
-  title: 'Prettier biçimi (satır 160)',
-  run: async (app) => {
-    if (app.sourceDirs.length === 0) return { reason: 'kaynak klasörü yok' };
-    const { code, output } = await runCommand(['bun', packageBin('prettier', 'bin/prettier.cjs'), '--check', ...app.sourceDirs], app.dir);
-    if (code === 0) return [];
-    const files = matches(output, PRETTIER_WARNING, (match) => ({ file: match[1] ?? '', text: 'prettier biçiminde değil' }));
-    return files.length > 0 ? files : tail(output);
   },
 };

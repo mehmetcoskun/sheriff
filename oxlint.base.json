@@ -1,11 +1,6 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": [
-    "typescript",
-    "unicorn",
-    "oxc",
-    "import"
-  ],
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
   "categories": {
     "correctness": "error"
   },
@@ -23,24 +18,14 @@
       "error",
       {
         "min": 2,
-        "exceptions": [
-          "i",
-          "j",
-          "t",
-          "_"
-        ],
+        "exceptions": ["i", "j", "t", "_"],
         "properties": "never"
       }
     ],
     "typescript/no-magic-numbers": [
       "error",
       {
-        "ignore": [
-          -1,
-          0,
-          1,
-          2
-        ],
+        "ignore": [-1, 0, 1, 2],
         "ignoreArrayIndexes": true,
         "ignoreDefaultValues": true,
         "ignoreClassFieldInitialValues": true,
@@ -66,25 +51,13 @@
         "skipComments": true
       }
     ],
-    "eslint/complexity": [
-      "error",
-      15
-    ],
-    "eslint/max-params": [
-      "error",
-      4
-    ],
-    "eslint/max-depth": [
-      "error",
-      3
-    ],
+    "eslint/complexity": ["error", 15],
+    "eslint/max-params": ["error", 4],
+    "eslint/max-depth": ["error", 3],
     "eslint/no-console": [
       "error",
       {
-        "allow": [
-          "warn",
-          "error"
-        ]
+        "allow": ["warn", "error"]
       }
     ],
     "eslint/no-var": "error",
@@ -103,13 +76,7 @@
   },
   "overrides": [
     {
-      "files": [
-        "**/*.test.ts",
-        "**/*.spec.ts",
-        "**/*.test.tsx",
-        "**/*.e2e-spec.ts",
-        "**/test/**"
-      ],
+      "files": ["**/*.test.ts", "**/*.spec.ts", "**/*.test.tsx", "**/*.e2e-spec.ts", "**/test/**"],
       "rules": {
         "typescript/no-magic-numbers": "off",
         "eslint/max-lines-per-function": "off",

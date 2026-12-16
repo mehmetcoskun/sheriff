@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
+import { runCommand } from '#src/source/run-command';
 import type { App, Finding, StepOutcome } from '#src/types';
 
 const SHERIFF_MODULES = join(import.meta.dirname, '..', 'node_modules');
@@ -15,6 +16,8 @@ export async function makeProject(files: Record<string, string>): Promise<string
       await writeFile(join(dir, path), text);
     }),
   );
+  // Steps read their file list from git, as they do in a real project.
+  await runCommand(['git', 'init', '-q'], dir);
   return dir;
 }
 

@@ -13,7 +13,7 @@ Her uygulama için:
 - `structure`: oxc-parser ile AST üzerinden; kebab-case dosya ve klasör adları (`routes/` altında TanStack adları serbest), dosya başına tek dışa açık React bileşeni ve dosya adının bileşen adına uyması, `useQuery` / `useMutation` yalnız `use-*.ts` hook dosyalarında, `../` ile üst klasöre çıkan import yok (yerine tsconfig `paths` ya da package.json `imports` ile tanımlı kök takma adı, ör. `@/`, `#/`), çok satırlı yorum yok, yorumlar İngilizce.
 - `duplicates`: jscpd ile 6 satır / 50 token ve üstü kopya kod; yalnız import listesinden oluşan kopyalar sayılmaz.
 - `unused`: knip ile kullanılmayan dosya, export ve paket.
-- `i18n`: kaynakta bir `locales` klasörü varsa; kodda olup çeviride olmayan, çeviride olup kullanılmayan anahtarlar ve diller arası eksikler. Çoğul ekleri (`_one`, `_other`) ve `` t(`durum.${x}`) `` önekleri tanınır.
+- `i18n`: kaynakta bir `locales` klasörü varsa; kodda olup çeviride olmayan, çeviride olup kullanılmayan anahtarlar ve diller arası eksikler. Çoğul ekleri (`_one`, `_other`) ve ``t(`durum.${x}`)`` önekleri tanınır.
 - `tests`: uygulamanın `test` betiği.
 
 Depo için:

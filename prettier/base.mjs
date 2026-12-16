@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url';
+
 // Shared prettier settings; plugins resolve from this package so apps need not install them.
 const sortImports = import.meta.resolve('@ianvs/prettier-plugin-sort-imports');
 

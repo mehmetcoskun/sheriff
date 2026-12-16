@@ -3,9 +3,10 @@ import { duplicatesStep } from './duplicates-step';
 import { i18nStep } from './i18n/i18n-step';
 import { commitsStep, privateNotesStep } from './repo-steps';
 import { structureStep } from './structure/structure-step';
+import { formatStep } from './tools/format-step';
 import { lintStep } from './tools/lint-step';
+import { packagesStep } from './tools/packages-step';
 import { testsStep } from './tools/tests-step';
-import { formatStep, packagesStep } from './tools/tool-steps';
 import { typesStep } from './tools/types-step';
 import { unusedStep } from './unused-step';
 
