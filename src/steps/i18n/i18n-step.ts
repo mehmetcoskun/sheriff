@@ -5,13 +5,7 @@ import type { App, Finding, Step } from '#src/types';
 import { appFacts } from './key-sources';
 import { collectFieldKeys, collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
 import { localeKeys } from './locale-keys';
-
-// i18next picks these suffixed keys itself from the count passed with the base key.
-const PLURAL_SUFFIX = /_(?:zero|one|two|few|many|other)$/;
-
-function baseKey(key: string): string {
-  return key.replace(PLURAL_SUFFIX, '');
-}
+import { baseKey, countedFindings, parityFindings } from './plurals';
 
 // The whole app is read first, since a key may sit in a constant another file exports.
 async function appUsages(app: App): Promise<KeyUsages> {
@@ -26,17 +20,11 @@ async function appUsages(app: App): Promise<KeyUsages> {
   return usages;
 }
 
-function parityFindings(byLanguage: Map<string, string[]>): Finding[] {
-  const all = new Set([...byLanguage.values()].flat());
-  return [...byLanguage.entries()].flatMap(([language, keys]) => {
-    const present = new Set(keys);
-    return [...all].filter((key) => !present.has(key)).map((key) => ({ file: language, text: `çevirisi eksik: ${key}` }));
-  });
-}
-
 function keyFindings(keys: Set<string>, usages: KeyUsages): Finding[] {
   const baseKeys = new Set([...keys].map(baseKey));
-  const missing = [...usages.used].filter((key) => !baseKeys.has(key)).map((key) => ({ file: '', text: `çeviri dosyasında yok: ${key}` }));
+  // The full key first: `t('reason_other')` names a key of its own before it is read as a plural form.
+  const isPresent = (key: string): boolean => keys.has(key) || baseKeys.has(key);
+  const missing = [...usages.used].filter((key) => !isPresent(key)).map((key) => ({ file: '', text: `çeviri dosyasında yok: ${key}` }));
   const isUsed = (key: string): boolean => {
     const base = baseKey(key);
     const isNamed = usages.used.has(key) || usages.used.has(base) || usages.fieldValues.has(key) || usages.fieldValues.has(base);
@@ -57,6 +45,7 @@ export const i18nStep: Step = {
     for (const folder of folders) for (const [language, keys] of folder.byLanguage) byLanguage.set(language, [...(byLanguage.get(language) ?? []), ...keys]);
     const keys = new Set([...byLanguage.values()].flat());
     const problems = folders.flatMap((folder) => folder.problems);
-    return [...problems, ...keyFindings(keys, await appUsages(app)), ...parityFindings(byLanguage)];
+    const usages = await appUsages(app);
+    return [...problems, ...keyFindings(keys, usages), ...parityFindings(byLanguage), ...countedFindings(byLanguage, usages.counted)];
   },
 };

@@ -136,3 +136,28 @@ describe('i18nStep key usages (2.15)', () => {
     expect(await i18nStep.run(app, dir)).toEqual([]);
   });
 });
+
+describe('i18nStep plural forms (2.15)', () => {
+  const run = async (files: Record<string, string>): Promise<unknown> => {
+    const dir = await makeProject(files);
+    return i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir);
+  };
+
+  it('compares languages by base key and asks a counted key for every form its language has', async () => {
+    const files = {
+      'src/locales/en.json': JSON.stringify({ items_one: 'item', items_other: 'items', title: 'Title' }),
+      'src/locales/ru.json': JSON.stringify({ items_one: 'a', items_few: 'b', items_other: 'd', title: 'T' }),
+      'src/locales/ja.json': JSON.stringify({ items: 'x', title: 'T' }),
+      'src/page.ts': "export const page = (count: number) => [t('items', { count }), t('title')];",
+    };
+    expect(await run(files)).toEqual([{ file: 'ru', text: 'çoğul biçimi eksik: items (_many)' }]);
+  });
+
+  it('takes the full key first, so a key ending in a plural word is its own key', async () => {
+    const files = {
+      'src/locales/en.json': JSON.stringify({ reason_other: 'Other reason', status: 'Status' }),
+      'src/page.ts': "export const page = () => [t('reason_other'), t('status', { count: 2 })];",
+    };
+    expect(await run(files)).toEqual([{ file: 'en', text: 'çoğul biçimi eksik: status (_one, _other)' }]);
+  });
+});

@@ -49,7 +49,7 @@ Her uygulama için:
   - Hiçbir tsconfig projesinde olmayan dosyalar notlarda listelenir.
 - `duplicates`: jscpd ile 6 satır ve en az 50 token kopya kod, ortak dosya listesindeki kaynak dosyalar arasında. Yalnız import listesinden oluşan kopya sayılmaz.
 - `unused`: knip ile kullanılmayan dosya, export ve paket. `sheriff.json#ignore` ile dışlanan dosya varsa knip deponun o dosyalar çıkarılmış bir kopyasında çalışır; dışlanan dosyanın importu bir export'u kullanılıyor göstermez. Üretilmiş koddaki bulgular düşülür. Uygulamada knip ayarı yoksa sheriff'in varsayılanı kullanılır.
-- `i18n`: `locales` klasörü olan uygulamada; kodda olup çeviride olmayan, çeviride olup kullanılmayan anahtarlar ve diller arası eksikler. Çoğul ekleri (`_one`, `_other`) ve ``t(`durum.${x}`)`` önekleri tanınır.
+- `i18n`: `locales` klasörü olan uygulamada; kodda olup çeviride olmayan, çeviride olup kullanılmayan anahtarlar ve diller arası eksikler. Kullanım yalnız `t()`'ye, `i18nKey`'e ya da ``t(`durum.${x}`)`` önekine ulaşan değerlerdir (sabit, içe aktarılan sabit, sabit dizi/nesne, parametreye verilen argüman izlenir); düz string kullanım sayılmaz. Anahtar önce tam adıyla aranır, sonra çoğul eki (`_zero`…`_other`) atılarak; diller taban anahtarla karşılaştırılır. `count` ile çağrılan anahtarın her dilde `Intl.PluralRules` kategorilerinin hepsi (`tr`, `en`: `_one`, `_other`; `ru`: `_one`, `_few`, `_many`, `_other`) bulunmalı; yalnız `other` kategorisi olan dilde düz anahtar yeter.
 - `tests`: birim testleri, uygulamanın vitest ya da jest kurulumuyla. `ignore` ile dışlanan test dosyaları vitest'e `--exclude` ile verilir; jest'te çalışsalar da hataları rapora girmez. Uçtan uca testler pre-push kancasında çalışır.
 
 Depo için:
