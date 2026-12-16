@@ -70,3 +70,24 @@ describe('configStep prettier', () => {
     expect((await run(app)).texts).toEqual(['izin verilmeyen prettier ayarı: printWidth', 'başka prettier ayarı olmamalı: prettier.config.js']);
   });
 });
+
+describe('configStep tsconfig', () => {
+  it('fails each referenced project whose effective noImplicitAny is off', async () => {
+    const app = await sheriffApp({
+      'tsconfig.json': JSON.stringify({ files: [], references: [{ path: './tsconfig.app.json' }, { path: './tsconfig.node.json' }] }),
+      'tsconfig.app.json': JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] }),
+      'tsconfig.node.json': JSON.stringify({ compilerOptions: { strict: true, noImplicitAny: false }, include: ['vite.config.ts'] }),
+    });
+    expect((await run(app)).texts).toEqual(['etkin noImplicitAny true olmalı (örtük any ve boş olabilecek değerler denetlenmeli)']);
+  });
+
+  it('takes strict from the compiler default when no option is set', async () => {
+    const tsconfig = JSON.stringify({ include: ['src'] });
+    expect((await run(await sheriffApp({ 'tsconfig.json': tsconfig }))).texts).toEqual([]);
+  });
+
+  it('accepts the two options set without strict', async () => {
+    const tsconfig = JSON.stringify({ compilerOptions: { strict: false, noImplicitAny: true, strictNullChecks: true }, include: ['src'] });
+    expect((await run(await sheriffApp({ 'tsconfig.json': tsconfig }))).texts).toEqual([]);
+  });
+});
