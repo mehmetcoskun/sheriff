@@ -10,24 +10,36 @@ const REGISTER = 'registerEnumType';
 const GRAPHQL_PACKAGE = '@nestjs/graphql';
 const ENUM_MEMBER = 'kullanılmayan enum üyesi: ';
 
-// The import a name is bound to, when it comes from Nest GraphQL: `registerEnumType`, its alias, or the package namespace.
-function graphqlImport(name: string, ancestors: AstNode[]): AstNode | null {
-  const binding = bindingOf(name, ancestors);
-  const source = binding?.statement.type === 'ImportDeclaration' ? field(binding.statement, 'source') : null;
-  return binding && isNode(source) && field(source, 'value') === GRAPHQL_PACKAGE ? binding.declaration : null;
+// A `const` alias is followed this many steps back to its import; a longer chain is no registration anyone writes.
+const MAX_ALIASES = 8;
+
+// What an expression refers to through `const` aliases: `reg` in `const reg = registerEnumType`, `g` in `const g = graphql`; the import specifier it ends at, or null.
+function importOf(expression: unknown, ancestors: AstNode[], depth: number): AstNode | null {
+  if (!isNode(expression) || expression.type !== 'Identifier' || depth > MAX_ALIASES) return null;
+  const binding = bindingOf(nameOf(expression) ?? '', ancestors);
+  if (!binding) return null;
+  const source = binding.statement.type === 'ImportDeclaration' ? field(binding.statement, 'source') : null;
+  if (isNode(source)) return field(source, 'value') === GRAPHQL_PACKAGE ? binding.declaration : null;
+  const id = field(binding.declaration, 'id');
+  const isConstAlias =
+    binding.declaration.type === 'VariableDeclarator' && field(binding.statement, 'kind') === 'const' && isNode(id) && id.type === 'Identifier';
+  return isConstAlias ? registerOf(field(binding.declaration, 'init'), binding.scopes, depth + 1) : null;
+}
+
+// Nest GraphQL's registerEnumType by any of its names: imported, aliased on import, read from the package namespace, or held in a `const`.
+function registerOf(expression: unknown, ancestors: AstNode[], depth: number): AstNode | null {
+  if (!isNode(expression)) return null;
+  if (expression.type === 'Identifier') return importOf(expression, ancestors, depth);
+  const isMember = expression.type === 'MemberExpression' && field(expression, 'computed') !== true && nameOf(field(expression, 'property')) === REGISTER;
+  const namespace = isMember ? importOf(field(expression, 'object'), ancestors, depth) : null;
+  return namespace?.type === 'ImportNamespaceSpecifier' ? expression : null;
 }
 
 // Only Nest GraphQL's own registerEnumType counts; a local function of the same name registers nothing.
 function isRegisterCall(node: AstNode, ancestors: AstNode[]): boolean {
-  const callee = node.type === 'CallExpression' ? field(node, 'callee') : null;
-  if (!isNode(callee)) return false;
-  if (callee.type === 'Identifier') {
-    const specifier = graphqlImport(nameOf(callee) ?? '', ancestors);
-    return specifier?.type === 'ImportSpecifier' && nameOf(field(specifier, 'imported')) === REGISTER;
-  }
-  const object = callee.type === 'MemberExpression' && field(callee, 'computed') !== true ? field(callee, 'object') : null;
-  if (!isNode(object) || nameOf(field(callee, 'property')) !== REGISTER) return false;
-  return graphqlImport(nameOf(object) ?? '', ancestors)?.type === 'ImportNamespaceSpecifier';
+  const found = node.type === 'CallExpression' ? registerOf(field(node, 'callee'), ancestors, 0) : null;
+  if (found?.type === 'ImportSpecifier') return nameOf(field(found, 'imported')) === REGISTER;
+  return found?.type === 'MemberExpression';
 }
 
 // R6.2: an enum given to Nest GraphQL's registerEnumType is part of the API schema, so its members are used by the clients; by file and enum name.
