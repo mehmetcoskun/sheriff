@@ -2,8 +2,10 @@ import { join, relative } from 'node:path';
 import type { Discovery } from './apps/discover-apps';
 import type { CliOptions } from './cli-options';
 import { reportProgress } from './report/progress';
+import { isInstalled } from './source/app-bin';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
 import { setupStep } from './steps/setup/setup-step';
+import { packagesStep } from './steps/tools/packages-step';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
@@ -26,6 +28,21 @@ function toResult(outcome: StepOutcome, seconds: number): StepResult {
   const [findings, notes] = Array.isArray(outcome) ? [outcome, []] : [outcome.findings, outcome.notes];
   const result: StepResult = { status: findings.length === 0 ? 'pass' : 'fail', count: findings.length, items: findings, seconds };
   return notes.length > 0 ? { ...result, notes } : result;
+}
+
+const NOT_INSTALLED = 'bağımlılıklar kurulu değil: bun install';
+
+// One red for the missing install instead of a red from every tool that cannot find its dependencies.
+function guarded(step: Step, app: App, root: string): Step {
+  if (isInstalled(app, root)) return step;
+  if (step.isInstallNeeded) return { ...step, run: () => Promise.resolve({ reason: NOT_INSTALLED }) };
+  if (step.key !== packagesStep.key) return step;
+  return { ...step, run: async (...args) => withFinding(await step.run(...args), { file: 'package.json', text: NOT_INSTALLED }) };
+}
+
+function withFinding(outcome: StepOutcome, finding: Finding): StepOutcome {
+  if ('reason' in outcome) return [finding];
+  return Array.isArray(outcome) ? [finding, ...outcome] : { ...outcome, findings: [finding, ...outcome.findings] };
 }
 
 async function runSteps(steps: Step[], app: App, project: string, context: RunContext): Promise<Record<string, StepResult>> {
@@ -55,7 +72,20 @@ export async function runChecks(roots: Roots, discovery: Discovery, options: Cli
   const repoSteps = [discoveryStep(discovery.problems), setup, ...REPO_STEPS];
   const projects = [...apps.map((app) => app.name), REPO_PROJECT];
   reportProgress(isJson, { projects });
-  const appResults = await Promise.all(apps.map(async (app) => [app.name, await runSteps(APP_STEPS, app, app.name, appContext)] as const));
+  const appResults = await Promise.all(
+    apps.map(
+      async (app) =>
+        [
+          app.name,
+          await runSteps(
+            APP_STEPS.map((step) => guarded(step, app, roots.apps)),
+            app,
+            app.name,
+            appContext,
+          ),
+        ] as const,
+    ),
+  );
   // Setup reads the hook files and the root manifest the commit will carry, so it runs where the apps are checked.
   const [gitResults, setupResults] = await Promise.all([
     runSteps(

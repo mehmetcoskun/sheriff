@@ -37,6 +37,7 @@ function appRelative(appDir: string, file: string): string {
 // The app's own TypeScript checks every project of its tsconfig, so a missing or no-op typecheck script cannot hide errors.
 export const typesStep: Step = {
   key: 'types',
+  isInstallNeeded: true,
   title: 'TypeScript tip kontrolü',
   run: async (app, root) => {
     const graph = await tsconfigProjects(app.dir);

@@ -51,6 +51,7 @@ async function lintChunk(app: App, files: string[]): Promise<Finding[]> {
 // Sheriff runs its own oxlint with type information over the shared file list, so an app's lint script can neither skip rules nor files.
 export const lintStep: Step = {
   key: 'lint',
+  isInstallNeeded: true,
   title: 'oxlint (tip bilgili), 0 hata 0 uyarı',
   run: async (app) => {
     // The config step already reports the missing file; linting with defaults would measure the wrong rules.

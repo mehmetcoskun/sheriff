@@ -41,6 +41,7 @@ function toFinding(appDir: string, positions: Map<string, (offset: number) => Po
 
 export const booleanNamesStep: Step = {
   key: 'booleans',
+  isInstallNeeded: true,
   title: 'Evet/hayır adları (tip denetleyicisiyle is/has/can)',
   run: async (app, root) => {
     const graph = await tsconfigProjects(app.dir);

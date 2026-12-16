@@ -51,6 +51,7 @@ function configArgs(app: App, manifest: JsonValue): string[] {
 
 export const unusedStep: Step = {
   key: 'unused',
+  isInstallNeeded: true,
   title: 'Kullanılmayan dosya, export ve paket yok',
   run: async (app) => {
     const manifest = parseJsonc(await readFile(join(app.dir, 'package.json'), 'utf8'));

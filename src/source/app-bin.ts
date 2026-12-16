@@ -17,3 +17,8 @@ export function appBin(appDir: string, root: string, name: string): string | nul
 export function appPackage(appDir: string, root: string, name: string): string | null {
   return findUp(appDir, root, name);
 }
+
+// An app with dependencies needs a node_modules of its own or one hoisted to the project root.
+export function isInstalled(app: { dir: string; dependencies: string[] }, root: string): boolean {
+  return app.dependencies.length === 0 || findUp(app.dir, root, '') !== null;
+}

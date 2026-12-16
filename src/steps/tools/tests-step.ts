@@ -68,6 +68,7 @@ async function runTests(app: App, bin: string, runner: Runner, tests: string[]):
 // End-to-end tests run before push, so only unit test files decide whether this step applies.
 export const testsStep: Step = {
   key: 'tests',
+  isInstallNeeded: true,
   title: 'Birim testleri',
   run: async (app, root) => {
     const tests = (await projectFiles(app)).filter(isUnitTestFile);

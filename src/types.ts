@@ -31,6 +31,8 @@ export type Step = {
   key: string;
   title: string;
   run: (app: App, root: string) => Promise<StepOutcome>;
+  // Steps that run the app's own tools or read its installed types say nothing useful before `bun install`.
+  isInstallNeeded?: boolean;
 };
 
 // The same shape the Karne panel reads, so the panel shows exactly what this check decides.
