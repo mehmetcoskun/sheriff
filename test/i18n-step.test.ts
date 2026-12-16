@@ -6,11 +6,12 @@ const SCREEN_SOURCE = [
   "export const title = t('cart.title');",
   "export const items = (count: number) => t('cart.items', { count });",
   'export const status = (value: string) => t(`cart.status.${value}`);',
-  "export const tab = 'cart.tabs.open';",
+  "const TABS = ['cart.tabs.open'] as const;",
+  'export const tabs = TABS.map((tab) => t(tab));',
 ].join('\n');
 
 describe('i18nStep', () => {
-  it('passes per-screen files with plural, dynamic and literal keys', async () => {
+  it('passes per-screen files with plural, dynamic and traced constant keys', async () => {
     const dir = await makeProject({
       'src/locales/tr/cart.json': JSON.stringify({
         title: 'Sepet',
@@ -76,5 +77,52 @@ describe('i18nStep translation files (R1.12)', () => {
       { file: 'src/locales/tr.ts', text: 'çeviri dosyası statik okunamıyor: CallExpression statik bir metin değil' },
       { file: '', text: 'çeviri dosyasında yok: title' },
     ]);
+  });
+});
+
+describe('i18nStep key usages (2.15)', () => {
+  it('counts only keys that reach t() or i18nKey: literals elsewhere are text', async () => {
+    const source = [
+      "export const text = 'menu.open';",
+      "const LABELS = { open: 'menu.label.open', closed: 'menu.label.closed' } as const;",
+      'export const label = (state: keyof typeof LABELS) => t(LABELS[state]);',
+      "const ITEMS = [{ title: 'menu.items.first' }];",
+      'export const items = ITEMS.map((item) => t(item.title));',
+      "export const choice = (isNew: boolean) => t(isNew ? 'menu.new' : 'menu.old');",
+      "const KEY = 'menu.key';",
+      'export const view = <Trans i18nKey={KEY} />;',
+    ].join('\n');
+    const messages = {
+      menu: { open: 'Aç', label: { open: 'Açık', closed: 'Kapalı' }, items: { first: 'İlk' }, new: 'Yeni', old: 'Eski', key: 'Anahtar' },
+    };
+    const dir = await makeProject({ 'src/locales/tr.json': JSON.stringify(messages), 'src/menu.tsx': source });
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: menu.open' }]);
+  });
+
+  it('stops at constants that refer to each other', async () => {
+    const source = ['const first = second;', 'const second = first;', 'export const text = t(first);'].join('\n');
+    const dir = await makeProject({ 'src/locales/tr.json': JSON.stringify({ a: 'A' }), 'src/a.ts': source });
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: a' }]);
+  });
+
+  it('follows a key through a parameter, an imported constant and only the property t() reads', async () => {
+    const dir = await makeProject({
+      'src/locales/tr.json': JSON.stringify({ toast: { failed: 'Olmadı' }, plan: { trial: 'Deneme' }, nav: { home: 'Ana' } }),
+      'src/save.ts': "function save(failureKey: string) { return t(failureKey); }\nexport const run = () => save('toast.failed');",
+      'src/plan-keys.ts': "export const PLAN_KEY = { trial: 'plan.trial' } as const;",
+      'src/plan.ts': "import { PLAN_KEY } from './plan-keys';\nexport const label = (plan: 'trial') => t(PLAN_KEY[plan]);",
+      'src/tabs.ts': "const TABS = [{ label: 'nav.home', icon: 'house' }];\nexport const tabs = TABS.map((tab) => t(tab.label));",
+    });
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([]);
+  });
+
+  it('counts the values of a property that an unresolved t() call reads, as for a prop or a function result', async () => {
+    const dir = await makeProject({
+      'src/locales/tr.json': JSON.stringify({ nav: { home: 'Ana' }, status: { on: 'Açık' }, spare: 'Boş' }),
+      'src/nav.ts': "export const NAV = [{ to: '/', labelKey: 'nav.home' }];",
+      'src/link.tsx': 'export const NavLink = ({ item }: { item: { labelKey: string } }) => <a>{t(item.labelKey)}</a>;',
+      'src/tone.ts': "export function tone() { return { key: 'status.on' }; }\nexport const shown = () => t(tone().key);",
+    });
+    expect(await i18nStep.run(makeApp(dir, { localesDirs: ['src/locales'] }), dir)).toEqual([{ file: '', text: 'kullanılmayan çeviri: spare' }]);
   });
 });

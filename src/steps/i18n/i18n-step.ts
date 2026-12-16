@@ -1,7 +1,8 @@
 import { parseSource } from '#src/source/parse-source';
 import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
-import { collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
+import { appFacts } from './key-sources';
+import { collectFieldKeys, collectKeyUsages, emptyUsages, type KeyUsages } from './key-usages';
 import { localeKeys } from './locale-keys';
 
 // i18next picks these suffixed keys itself from the count passed with the base key.
@@ -11,9 +12,16 @@ function baseKey(key: string): string {
   return key.replace(PLURAL_SUFFIX, '');
 }
 
+// The whole app is read first, since a key may sit in a constant another file exports.
 async function appUsages(app: App): Promise<KeyUsages> {
   const usages = emptyUsages();
-  for (const path of await sourceFiles(app)) collectKeyUsages(await parseSource(app.dir, path), usages);
+  const sources = await Promise.all((await sourceFiles(app)).map((path) => parseSource(app.dir, path)));
+  const facts = appFacts(sources);
+  for (const source of sources) {
+    const own = facts.get(source.path);
+    if (own) collectKeyUsages(source, own, usages);
+  }
+  if (usages.fields.size > 0) for (const source of sources) collectFieldKeys(source, usages);
   return usages;
 }
 
@@ -30,7 +38,8 @@ function keyFindings(keys: Set<string>, usages: KeyUsages): Finding[] {
   const missing = [...usages.used].filter((key) => !baseKeys.has(key)).map((key) => ({ file: '', text: `çeviri dosyasında yok: ${key}` }));
   const isUsed = (key: string): boolean => {
     const base = baseKey(key);
-    return usages.used.has(base) || usages.literals.has(base) || [...usages.dynamic].some((prefix) => base.startsWith(prefix));
+    const isNamed = usages.used.has(key) || usages.used.has(base) || usages.fieldValues.has(key) || usages.fieldValues.has(base);
+    return isNamed || [...usages.dynamic].some((prefix) => base.startsWith(prefix));
   };
   const unused = [...keys].filter((key) => !isUsed(key)).map((key) => ({ file: '', text: `kullanılmayan çeviri: ${key}` }));
   return [...missing, ...unused];
