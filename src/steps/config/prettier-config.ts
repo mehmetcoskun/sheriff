@@ -2,6 +2,7 @@ import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { ObjectExpression, Statement } from 'oxc-parser';
+import { SHERIFF_PACKAGE } from '#src/source/known-names';
 import { parseText } from '#src/source/parse-source';
 import type { App, Finding } from '#src/types';
 import { readJsonObject } from './read-json';
@@ -10,7 +11,6 @@ const PRETTIER_CONFIG = '.prettierrc.mjs';
 const OTHER_CONFIG = /^(\.prettierrc(\..+)?|prettier\.config\..+)$/;
 const PACKAGE_SETTINGS: Record<string, SettingKind> = { 'sheriff/prettier': 'base', 'sheriff/prettier-tailwind': 'tailwind' };
 const SETTING_FILES: Record<string, SettingKind> = { 'base.mjs': 'base', 'tailwind.mjs': 'tailwind' };
-const SHERIFF_PACKAGE = 'sheriff';
 const ALLOWED_KEYS = new Set(['tailwindStylesheet', 'tailwindConfig']);
 const EXPO_TAILWIND_CONFIG = './tailwind.config.js';
 const ACCEPTED_FORMS =

@@ -3,9 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { lintStep } from '#src/steps/tools/lint-step';
 import { makeApp, makeProject } from './fixture';
 
-const NODE_PROFILE = join(import.meta.dirname, '..', 'oxlint.node.json');
+const NODE_PROFILE_PATH = join(import.meta.dirname, '..', 'oxlint.node.json');
 const PROJECT = {
-  '.oxlintrc.json': JSON.stringify({ extends: [NODE_PROFILE] }),
+  '.oxlintrc.json': JSON.stringify({ extends: [NODE_PROFILE_PATH] }),
   'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [] }, include: ['src'] }),
 };
 

@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { OXLINT_CONFIG } from '#src/source/known-names';
 import { manifestBin, packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
@@ -7,7 +8,6 @@ import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
 import { inChunks, tail, unique } from './tool-output';
 
-const OXLINT_CONFIG = '.oxlintrc.json';
 const LINTED_FILE = /\.[cm]?[jt]sx?$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
 

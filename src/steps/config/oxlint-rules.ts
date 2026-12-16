@@ -1,4 +1,5 @@
 import { dirname, resolve } from 'node:path';
+import { OXLINT_CONFIG } from '#src/source/known-names';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
 import type { Finding } from '#src/types';
 import { readJsonObject, type JsonObject } from './read-json';
@@ -29,7 +30,6 @@ const CORE_RULES = new Set([
 // Keys that only add to what the profile sets; they are listed as the app's own choices.
 const NOTED_KEYS = ['plugins', 'jsPlugins', 'env', 'globals', 'settings'];
 const ALL_FILES = 'tüm dosyalar';
-const OXLINT_CONFIG = '.oxlintrc.json';
 
 function rulesOf(rules: JsonValue | undefined, files: string): RuleSetting[] {
   return isRecord(rules) ? Object.entries(rules).map(([rule, value]) => ({ rule, value, files })) : [];

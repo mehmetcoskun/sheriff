@@ -3,7 +3,7 @@ import { join, normalize } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import type { Alias } from '#src/types';
 
-const TSCONFIG_FILE = /^tsconfig(\..+)?\.json$/;
+const TSCONFIG_NAME = /^tsconfig(\..+)?\.json$/;
 const WILDCARD = '*';
 
 function firstTarget(targets: JsonValue | undefined): string {
@@ -24,7 +24,7 @@ function aliasesOf(entries: { [key: string]: JsonValue }, base: string): Alias[]
 }
 
 async function tsconfigAliases(dir: string): Promise<Alias[]> {
-  const names = (await readdir(dir)).filter((name) => TSCONFIG_FILE.test(name)).sort();
+  const names = (await readdir(dir)).filter((name) => TSCONFIG_NAME.test(name)).sort();
   const perFile = await Promise.all(
     names.map(async (name) => {
       const config = parseJsonc(await readFile(join(dir, name), 'utf8'));

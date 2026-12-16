@@ -1,11 +1,11 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { glob, readdir, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { NUL } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { runCommand } from '#src/source/run-command';
 
 export const ROOT_FOLDER = '.';
-const NUL = '\u0000';
 const SKIPPED_FOLDERS = new Set(['node_modules', 'dist', 'out', 'build', 'coverage']);
 
 function isSkipped(name: string): boolean {

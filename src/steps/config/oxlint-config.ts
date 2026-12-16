@@ -1,14 +1,13 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
+import { OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { App, Finding } from '#src/types';
 import { oxlintRuleCheck, readProfile, type RuleCheck } from './oxlint-rules';
 import { readConfigObject, readJsonObject, type JsonObject } from './read-json';
 
-const OXLINT_CONFIG = '.oxlintrc.json';
 const REACT_PROFILE = 'oxlint.react.json';
 const NODE_PROFILE = 'oxlint.node.json';
-const SHERIFF_PACKAGE = 'sheriff';
 // Only generated code may be left out of linting: a generated file name, or everything below a generated folder.
 const GENERATED_FILE = /^[\w*.-]*\.(gen\.[cm]?[jt]sx?|d\.[cm]?ts)$/;
 const GENERATED_FOLDERS = new Set(['gql', 'generated', '__generated__']);

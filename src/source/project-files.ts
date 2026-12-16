@@ -1,9 +1,9 @@
 import { existsSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
 import type { App } from '#src/types';
+import { NUL } from './known-names';
 import { runCommand } from './run-command';
 
-const NUL = '\u0000';
 const SKIPPED_SEGMENT = 'node_modules';
 
 function isIgnored(app: App, path: string): boolean {
