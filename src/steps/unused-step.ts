@@ -10,6 +10,7 @@ import { runCommand } from '#src/source/run-command';
 import type { App, Finding, Step } from '#src/types';
 import { exposedEnums, isExposedMember } from './exposed-enums';
 import { knipSetup } from './knip-config';
+import { tail } from './tools/tool-output';
 
 type KnipEntry = { name?: string; namespace?: string; line?: number; col?: number };
 type KnipIssue = { [kind: string]: unknown };
@@ -102,7 +103,7 @@ async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]
   // Knip's own ignore options only hide results; a left-out file must not count as a user of what it imports.
   const { code, stdout, output } = await withoutFiles(app.dir, await userIgnoredFiles(app), (dir) => runCommand(argv, dir));
   const json = stdout.slice(stdout.indexOf('{'), stdout.lastIndexOf('}') + 1);
-  if (code === KNIP_FAILED || !json) return { findings: [...setup.findings, { file: '', text: `knip çalışmadı: ${output.trim()}` }], notes: setup.notes };
+  if (code === KNIP_FAILED || !json) return { findings: [...setup.findings, ...tail(output, 'knip çalışmadı')], notes: setup.notes };
   const report: KnipReport = JSON.parse(json);
   // Generated code stays in the run, since the app imports it, but nothing in it is reported.
   const shown = knipFindings(report).filter((finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)));

@@ -59,7 +59,10 @@ describe('unusedStep knip setup and report (2.16)', () => {
     ]);
     const broken = await makeProject({ 'package.json': '{}', 'knip.ts': 'throw new Error("bad");' });
     const outcome = await unusedStep.run(makeApp(broken), broken);
-    expect(findingsOf(outcome).map((finding) => finding.text)).toEqual(['knip ayarı okunamadı: error: bad', expect.stringMatching(/^knip çalışmadı: /)]);
+    expect(findingsOf(outcome).map((finding) => finding.text)).toEqual([
+      'knip ayarı okunamadı: error: bad',
+      expect.stringMatching(/^araç hatası: knip çalışmadı: /),
+    ]);
   });
 
   it('leaves the exports of a package’s published entry files alone', async () => {

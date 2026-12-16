@@ -32,10 +32,14 @@ function started(argv: string[], cwd: string, options: CommandOptions): Promise<
     // A command may exit before reading its input; the exit code already says what happened.
     child.stdin?.on('error', () => undefined);
     child.stdin?.end(options.input);
+    // Both streams go into one log as they arrive, so an error reads beside the line that led to it.
     const stdout: string[] = [];
-    const stderr: string[] = [];
-    child.stdout?.on('data', (chunk: Buffer) => stdout.push(chunk.toString()));
-    child.stderr?.on('data', (chunk: Buffer) => stderr.push(chunk.toString()));
+    const output: string[] = [];
+    child.stdout?.on('data', (chunk: Buffer) => {
+      stdout.push(chunk.toString());
+      output.push(chunk.toString());
+    });
+    child.stderr?.on('data', (chunk: Buffer) => output.push(chunk.toString()));
     const timer = setTimeout(() => {
       child.kill('SIGKILL');
       reject(new ToolTimeout(`${argv.join(' ')} ${String(timeoutMs / MS_PER_MINUTE)} dakikada bitmedi (zaman aşımı)`));
@@ -46,7 +50,7 @@ function started(argv: string[], cwd: string, options: CommandOptions): Promise<
     });
     child.on('close', (code) => {
       clearTimeout(timer);
-      resolve({ code: code ?? FAILED_TO_START, stdout: stdout.join(''), output: [...stdout, ...stderr].join('') });
+      resolve({ code: code ?? FAILED_TO_START, stdout: stdout.join(''), output: output.join('') });
     });
   });
 }

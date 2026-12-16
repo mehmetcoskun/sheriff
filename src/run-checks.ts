@@ -8,6 +8,7 @@ import { ToolTimeout } from './source/run-command';
 import { APP_STEPS, REPO_STEPS } from './steps/all-steps';
 import { setupStep } from './steps/setup/setup-step';
 import { packagesStep } from './steps/tools/packages-step';
+import { counted, TOOL_ERROR } from './steps/tools/tool-output';
 import type { App, Finding, Report, Step, StepOutcome, StepResult } from './types';
 
 const MS_PER_SECOND = 1000;
@@ -15,7 +16,7 @@ const MS_PER_SECOND = 1000;
 type RunContext = { root: string; isJson: boolean };
 
 function failureText(error: unknown): string {
-  return error instanceof ToolTimeout ? `araç hatası: ${error.message}` : `denetim çalışmadı: ${String(error)}`;
+  return error instanceof ToolTimeout ? `${TOOL_ERROR}${error.message}` : `denetim çalışmadı: ${String(error)}`;
 }
 
 async function runStep(step: Step, app: App, project: string, context: RunContext): Promise<StepResult> {
@@ -30,7 +31,8 @@ async function runStep(step: Step, app: App, project: string, context: RunContex
 
 function toResult(outcome: StepOutcome, seconds: number): StepResult {
   if ('reason' in outcome) return { status: 'na', count: 0, items: [], seconds, reason: outcome.reason };
-  const [findings, notes] = Array.isArray(outcome) ? [outcome, []] : [outcome.findings, outcome.notes];
+  const [all, notes] = Array.isArray(outcome) ? [outcome, []] : [outcome.findings, outcome.notes];
+  const findings = counted(all);
   const result: StepResult = { status: findings.length === 0 ? 'pass' : 'fail', count: findings.length, items: findings, seconds };
   return notes.length > 0 ? { ...result, notes } : result;
 }
