@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { duplicatesStep } from '#src/steps/duplicates-step';
+import { findCopies, type CodeFile, type Copy } from '#src/steps/duplicates/copies';
 import { findingsOf, makeApp, makeProject } from './fixture';
 
 const IMPORTS = Array.from({ length: 8 }, (_unused, index) => `import { helperNumber${index}, otherHelper${index} } from './helpers-${index}';`);
@@ -110,9 +111,9 @@ describe('duplicatesStep meaningful lines', () => {
     ]);
   });
 
-  it('reports a run of repeated lines inside one file once, without overlapping itself', async () => {
+  it('reports a run of repeated lines inside one file once, as its two halves, without overlapping itself', async () => {
     const repeated = Array.from({ length: 14 }, () => '  rows.push(0);');
-    expect(await texts({ 'src/first.ts': fn('first', repeated) })).toEqual(['src/first.ts:8 6 satır src/first.ts:2 ile aynı']);
+    expect(await texts({ 'src/first.ts': fn('first', repeated) })).toEqual(['src/first.ts:9 7 satır src/first.ts:2 ile aynı']);
   });
 
   it('compares only code files, not translation or data JSON', async () => {
@@ -213,5 +214,37 @@ describe('duplicatesStep GraphQL tokens (R8.2)', () => {
         '\n',
       );
     expect(await texts({ 'src/first.ts': mutation('First', 'id'), 'src/second.ts': mutation('Second', 'key') })).toEqual([]);
+  });
+});
+
+const calls = (from: number, to: number): string[] => Array.from({ length: to - from + 1 }, (_, offset) => `call${String(from + offset)}();`);
+const asFile = (path: string, lines: string[]): CodeFile => ({ path, lines: lines.map((text, index) => ({ line: index + 1, text, shape: text, locals: [] })) });
+const described = (copies: Copy[]): string[] =>
+  copies.map(({ at, of, length }) => `${at.file.path}:${String(at.index + 1)} ${String(length)} ${of.file.path}:${String(of.index + 1)}`);
+
+describe('findCopies order and partners (R8.3)', () => {
+  it('finds the same copies whatever order the files come in, keeping overlapping copies with different partners', () => {
+    const files = [asFile('a.ts', calls(1, 6)), asFile('b.ts', calls(4, 9)), asFile('c.ts', calls(1, 9))];
+    const expected = ['c.ts:1 6 a.ts:1', 'c.ts:4 6 b.ts:1'];
+    expect(described(findCopies(files, SIX.length))).toEqual(expected);
+    expect(
+      described(
+        findCopies(
+          [files[2], files[0], files[1]].filter((file) => file !== undefined),
+          SIX.length,
+        ),
+      ),
+    ).toEqual(expected);
+  });
+
+  it('leaves out a copy only when reported copies already hold both its sides', () => {
+    const files = ['a.ts', 'b.ts', 'c.ts'].map((path) => asFile(path, calls(1, 6)));
+    expect(described(findCopies(files, SIX.length))).toEqual(['b.ts:1 6 a.ts:1', 'c.ts:1 6 a.ts:1']);
+  });
+
+  it('reports the full length of a copy two files share after a start seventy files share', () => {
+    const shared = Array.from({ length: 70 }, (_, index) => asFile(`s${String(index).padStart(2, '0')}.ts`, [...calls(1, 6), `other${String(index)}();`]));
+    const pair = ['x.ts', 'y.ts'].map((path) => asFile(path, calls(1, 18)));
+    expect(described(findCopies([...shared, ...pair], SIX.length)).filter((copy) => copy.startsWith('y.ts'))).toEqual(['y.ts:1 18 x.ts:1']);
   });
 });

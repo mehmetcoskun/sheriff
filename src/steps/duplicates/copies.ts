@@ -4,9 +4,6 @@ export type CodeFile = { path: string; lines: CodeLine[] };
 type Place = { file: CodeFile; index: number };
 export type Copy = { at: Place; of: Place; length: number };
 
-// One copy is reported against at most this many earlier places with the same lines; a block found in hundreds of files is still reported in each.
-const MAX_PARTNERS = 64;
-
 function shapeAt(place: Place, offset: number): string | undefined {
   return place.file.lines[place.index + offset]?.shape;
 }
@@ -45,16 +42,6 @@ function runLength(at: Place, of: Place): number {
   return length;
 }
 
-function longestCopy(at: Place, partners: Place[], minLines: number): Copy | undefined {
-  let best: Copy | undefined;
-  for (const of of partners) {
-    if (isContinuation(at, of)) continue;
-    const length = runLength(at, of);
-    if (length >= minLines && (best === undefined || length > best.length)) best = { at, of, length };
-  }
-  return best;
-}
-
 function windowKey(file: CodeFile, index: number, minLines: number): string {
   return file.lines
     .slice(index, index + minLines)
@@ -62,25 +49,69 @@ function windowKey(file: CodeFile, index: number, minLines: number): string {
     .join('\n');
 }
 
-// Every run of at least minLines identical code lines, each reported once at its later place against the earliest longest earlier one.
-export function findCopies(files: CodeFile[], minLines: number): Copy[] {
-  const seen = new Map<string, Place[]>();
-  const copies: Copy[] = [];
+// Places grouped by the lines they start: the common-prefix index every pair of a copy shares, with no cap on how many places one group holds.
+function windowGroups(files: CodeFile[], minLines: number): Place[][] {
+  const groups = new Map<string, Place[]>();
   for (const file of files) {
-    // Lines already inside a reported copy start no new one; a run of repeated lines would otherwise be found at every offset.
-    let coveredUntil = 0;
     for (let index = 0; index + minLines <= file.lines.length; index += 1) {
       const key = windowKey(file, index, minLines);
-      const at = { file, index };
-      const partners = seen.get(key);
-      const copy = index >= coveredUntil && partners ? longestCopy(at, partners, minLines) : undefined;
-      if (copy) {
-        copies.push(copy);
-        coveredUntil = index + copy.length;
-      }
-      if (!partners) seen.set(key, [at]);
-      else if (partners.length < MAX_PARTNERS) partners.push(at);
+      const group = groups.get(key);
+      if (group) group.push({ file, index });
+      else groups.set(key, [{ file, index }]);
     }
   }
+  return [...groups.values()].filter((group) => group.length > 1);
+}
+
+// Every maximal run two places share, the later place first; a pair whose lines before also match is the same run seen further in.
+function pairCopies(group: Place[], minLines: number): Copy[] {
+  const copies: Copy[] = [];
+  group.forEach((at, position) => {
+    for (const of of group.slice(0, position)) {
+      if (isContinuation(at, of)) continue;
+      const length = runLength(at, of);
+      if (length >= minLines) copies.push({ at, of, length });
+    }
+  });
   return copies;
+}
+
+function byPlace(left: Place, right: Place): number {
+  return left.file.path.localeCompare(right.file.path) || left.index - right.index;
+}
+
+function byLength(left: Copy, right: Copy): number {
+  return right.length - left.length || byPlace(left.at, right.at) || byPlace(left.of, right.of);
+}
+
+// Which lines of each file a reported copy already holds, on either of its sides.
+class Coverage {
+  private readonly lines = new Map<CodeFile, Set<number>>();
+
+  holds(place: Place, length: number): boolean {
+    const held = this.lines.get(place.file);
+    return held !== undefined && Array.from({ length }, (_, offset) => place.index + offset).every((index) => held.has(index));
+  }
+
+  add(place: Place, length: number): void {
+    const held = this.lines.get(place.file) ?? new Set<number>();
+    for (let offset = 0; offset < length; offset += 1) held.add(place.index + offset);
+    this.lines.set(place.file, held);
+  }
+}
+
+// Every run of at least minLines identical code lines, reported at its later place, whatever order the files come in; a copy is left out only when reported copies already hold both its sides.
+export function findCopies(files: CodeFile[], minLines: number): Copy[] {
+  const sorted = [...files].sort((left, right) => left.path.localeCompare(right.path));
+  const candidates = windowGroups(sorted, minLines)
+    .flatMap((group) => pairCopies(group, minLines))
+    .sort(byLength);
+  const coverage = new Coverage();
+  const copies = candidates.filter((copy) => {
+    if (coverage.holds(copy.at, copy.length) && coverage.holds(copy.of, copy.length)) return false;
+    coverage.add(copy.at, copy.length);
+    coverage.add(copy.of, copy.length);
+    return true;
+  });
+  return copies.sort((left, right) => byPlace(left.at, right.at) || byPlace(left.of, right.of));
 }
