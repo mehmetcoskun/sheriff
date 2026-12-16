@@ -1,93 +1,107 @@
 import { existsSync, readdirSync, realpathSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 import type { ObjectExpression, Statement } from 'oxc-parser';
 import { parseText } from '#src/source/parse-source';
-import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { App, Finding } from '#src/types';
 import { readJsonObject } from './read-json';
 
-const CONFIG_FILE = '.prettierrc.mjs';
-const OTHER_CONFIGS = [
-  '.prettierrc',
-  '.prettierrc.json',
-  '.prettierrc.json5',
-  '.prettierrc.yaml',
-  '.prettierrc.yml',
-  '.prettierrc.toml',
-  '.prettierrc.js',
-  '.prettierrc.cjs',
-];
-const OTHER_CONFIG_PREFIX = 'prettier.config.';
-const PACKAGE_SETTINGS: Record<string, string> = { 'sheriff/prettier': 'prettier/base.mjs', 'sheriff/prettier-tailwind': 'prettier/tailwind.mjs' };
-const TAILWIND_SETTING = 'prettier/tailwind.mjs';
+const PRETTIER_CONFIG = '.prettierrc.mjs';
+const OTHER_CONFIG = /^(\.prettierrc(\..+)?|prettier\.config\..+)$/;
+const PACKAGE_SETTINGS: Record<string, SettingKind> = { 'sheriff/prettier': 'base', 'sheriff/prettier-tailwind': 'tailwind' };
+const SETTING_FILES: Record<string, SettingKind> = { 'base.mjs': 'base', 'tailwind.mjs': 'tailwind' };
+const SHERIFF_PACKAGE = 'sheriff';
 const ALLOWED_KEYS = new Set(['tailwindStylesheet', 'tailwindConfig']);
 const EXPO_TAILWIND_CONFIG = './tailwind.config.js';
+const ACCEPTED_FORMS =
+  "kabul edilen biçimler: export { default } from 'sheriff/prettier' ya da import config from 'sheriff/prettier-tailwind'; export default { ...config, tailwindStylesheet: '…' }";
 
-type PrettierShape = { setting: string; keys: Map<string, string> } | null;
+type SettingKind = 'base' | 'tailwind';
+type PrettierShape = { setting: string; keys: Map<string, string> };
 
-function settingFile(app: App, source: string): string {
+// A relative path counts when it reaches the setting file of any sheriff copy, so a global install works too.
+async function settingKind(app: App, source: string): Promise<SettingKind | null> {
   const packaged = PACKAGE_SETTINGS[source];
-  const path = packaged ? join(SHERIFF_ROOT, packaged) : resolve(app.dir, source);
-  return existsSync(path) ? realpathSync(path) : path;
+  if (packaged) return packaged;
+  const path = resolve(app.dir, source);
+  const real = existsSync(path) ? realpathSync(path) : path;
+  const manifest = await readJsonObject(join(dirname(dirname(real)), 'package.json'));
+  const isSheriff = basename(dirname(real)) === 'prettier' && manifest?.['name'] === SHERIFF_PACKAGE;
+  return isSheriff ? (SETTING_FILES[basename(real)] ?? null) : null;
 }
 
-function spreadKeys(object: ObjectExpression, imports: Map<string, string>): PrettierShape {
-  let setting = '';
+function spreadKeys(object: ObjectExpression, imports: Map<string, string>): PrettierShape | null {
+  const spreads = object.properties.filter((property) => property.type === 'SpreadElement');
+  const [spread] = spreads;
+  // A second spread could override any sheriff setting, so exactly one is allowed and it must be the import.
+  if (spreads.length !== 1 || spread?.type !== 'SpreadElement' || spread.argument.type !== 'Identifier') return null;
+  const setting = imports.get(spread.argument.name);
   const keys = new Map<string, string>();
   for (const property of object.properties) {
-    if (property.type === 'SpreadElement' && property.argument.type === 'Identifier') setting = imports.get(property.argument.name) ?? '';
-    else if (property.type === 'Property' && property.key.type === 'Identifier' && property.value.type === 'Literal')
-      keys.set(property.key.name, String(property.value.value));
-    else return null;
+    if (property.type === 'SpreadElement') continue;
+    if (property.key.type !== 'Identifier' || property.value.type !== 'Literal' || property.computed) return null;
+    keys.set(property.key.name, String(property.value.value));
   }
   return setting ? { setting, keys } : null;
 }
 
-// Allowed shapes: `export { default } from '<setting>'` or `import x from '<setting>'; export default { ...x, tailwindStylesheet: '…' }`.
-function shapeOf(body: Statement[]): PrettierShape {
+function reExported(statement: Statement): PrettierShape | null {
+  if (statement.type !== 'ExportNamedDeclaration' || !statement.source || statement.specifiers.length !== 1) return null;
+  const [specifier] = statement.specifiers;
+  const isDefault =
+    specifier?.local.type === 'Identifier' &&
+    specifier.local.name === 'default' &&
+    specifier.exported.type === 'Identifier' &&
+    specifier.exported.name === 'default';
+  return isDefault ? { setting: statement.source.value, keys: new Map() } : null;
+}
+
+function exportedDefault(statement: Statement, imports: Map<string, string>): PrettierShape | null {
+  if (statement.type !== 'ExportDefaultDeclaration') return null;
+  const declaration = statement.declaration;
+  if (declaration.type === 'ObjectExpression') return spreadKeys(declaration, imports);
+  const setting = declaration.type === 'Identifier' ? imports.get(declaration.name) : undefined;
+  return setting ? { setting, keys: new Map() } : null;
+}
+
+// Allowed: a re-export of the setting, or its default import exported as is or spread once with the tailwind keys.
+function shapeOf(body: Statement[]): PrettierShape | null {
   const imports = new Map<string, string>();
-  let shape: PrettierShape = null;
+  const shapes: (PrettierShape | null)[] = [];
   for (const statement of body) {
-    if (statement.type === 'ImportDeclaration' && statement.specifiers[0]?.type === 'ImportDefaultSpecifier')
-      imports.set(statement.specifiers[0].local.name, statement.source.value);
-    else if (statement.type === 'ExportNamedDeclaration' && statement.source && statement.specifiers.length === 1)
-      shape = { setting: statement.source.value, keys: new Map() };
-    else if (statement.type === 'ExportDefaultDeclaration' && statement.declaration.type === 'ObjectExpression')
-      shape = spreadKeys(statement.declaration, imports);
-    else return null;
+    const specifier = statement.type === 'ImportDeclaration' && statement.specifiers.length === 1 ? statement.specifiers[0] : undefined;
+    if (statement.type === 'ImportDeclaration' && specifier?.type === 'ImportDefaultSpecifier') imports.set(specifier.local.name, statement.source.value);
+    else shapes.push(reExported(statement) ?? exportedDefault(statement, imports));
   }
-  return shape;
+  const [shape] = shapes;
+  return shapes.length === 1 && shape ? shape : null;
 }
 
 async function otherConfigFindings(app: App): Promise<Finding[]> {
-  const others = readdirSync(app.dir).filter((name) => OTHER_CONFIGS.includes(name) || name.startsWith(OTHER_CONFIG_PREFIX));
+  const others = readdirSync(app.dir).filter((name) => OTHER_CONFIG.test(name) && name !== PRETTIER_CONFIG);
   const manifest = await readJsonObject(join(app.dir, 'package.json'));
   const fromManifest = manifest?.['prettier'] === undefined ? [] : ['package.json#prettier'];
   return [...others, ...fromManifest].map((name) => ({ file: name, text: `başka prettier ayarı olmamalı: ${name}` }));
 }
 
-function shapeFindings(app: App, shape: PrettierShape, isExpo: boolean): Finding[] {
-  if (!shape)
-    return [
-      { file: CONFIG_FILE, text: "yalnız sheriff/prettier ya da sheriff/prettier-tailwind'ı dışa aktarabilir, tailwindStylesheet/tailwindConfig ekleyebilir" },
-    ];
+async function shapeFindings(app: App, shape: PrettierShape | null): Promise<Finding[]> {
+  if (!shape) return [{ file: PRETTIER_CONFIG, text: `yalnız sheriff'in prettier ayarı dışa aktarılır; ${ACCEPTED_FORMS}` }];
   const findings: Finding[] = [];
-  const setting = settingFile(app, shape.setting);
-  const sheriffSettings = Object.values(PACKAGE_SETTINGS).map((path) => realpathSync(join(SHERIFF_ROOT, path)));
-  if (!sheriffSettings.includes(setting)) findings.push({ file: CONFIG_FILE, text: `sheriff'in prettier ayarını kullanmıyor: ${shape.setting}` });
+  const kind = await settingKind(app, shape.setting);
+  if (!kind) findings.push({ file: PRETTIER_CONFIG, text: `sheriff'in prettier ayarını kullanmıyor: ${shape.setting}` });
   const extraKeys = [...shape.keys.keys()].filter((key) => !ALLOWED_KEYS.has(key));
-  if (extraKeys.length > 0) findings.push({ file: CONFIG_FILE, text: `izin verilmeyen prettier ayarı: ${extraKeys.join(', ')}` });
-  const isTailwindExpo = setting === realpathSync(join(SHERIFF_ROOT, TAILWIND_SETTING)) && shape.keys.get('tailwindConfig') === EXPO_TAILWIND_CONFIG;
-  if (isExpo && !isTailwindExpo)
-    findings.push({ file: CONFIG_FILE, text: `Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: '${EXPO_TAILWIND_CONFIG}' olmalı` });
+  if (extraKeys.length > 0) findings.push({ file: PRETTIER_CONFIG, text: `izin verilmeyen prettier ayarı: ${extraKeys.join(', ')}` });
+  const isTailwindExpo = kind === 'tailwind' && shape.keys.get('tailwindConfig') === EXPO_TAILWIND_CONFIG;
+  if (app.dependencies.includes('expo') && !isTailwindExpo) {
+    findings.push({ file: PRETTIER_CONFIG, text: `Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: '${EXPO_TAILWIND_CONFIG}' olmalı` });
+  }
   return findings;
 }
 
 export async function prettierConfigFindings(app: App): Promise<Finding[]> {
   const others = await otherConfigFindings(app);
-  const path = join(app.dir, CONFIG_FILE);
-  if (!existsSync(path)) return [{ file: CONFIG_FILE, text: `${CONFIG_FILE} yok` }, ...others];
-  const source = parseText(CONFIG_FILE, await readFile(path, 'utf8'));
-  return [...shapeFindings(app, shapeOf(source.program.body), app.dependencies.includes('expo')), ...others];
+  const path = join(app.dir, PRETTIER_CONFIG);
+  if (!existsSync(path)) return [{ file: PRETTIER_CONFIG, text: `${PRETTIER_CONFIG} yok` }, ...others];
+  const source = parseText(PRETTIER_CONFIG, await readFile(path, 'utf8'));
+  return [...(await shapeFindings(app, shapeOf(source.program.body))), ...others];
 }

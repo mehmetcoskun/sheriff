@@ -131,6 +131,24 @@ describe('configStep prettier', () => {
   });
 });
 
+describe('configStep prettier shapes', () => {
+  it('accepts the default import exported as is, and a relative path into a sheriff copy', async () => {
+    const plain = "import config from 'sheriff/prettier';\n\nexport default config;\n";
+    expect((await run(await sheriffApp({ '.prettierrc.mjs': plain }))).texts).toEqual([]);
+    const relative = "export { default } from '../node_modules/sheriff/prettier/tailwind.mjs';\n";
+    expect((await run(await sheriffApp({ '.prettierrc.mjs': relative }))).texts).toEqual([]);
+  });
+
+  it('fails a renamed export, a second spread and every other prettier config file', async () => {
+    const renamed = "export { default as other } from 'sheriff/prettier';\n";
+    const spreads = "import extra from './extra.mjs';\nimport config from 'sheriff/prettier';\n\nexport default { ...extra, ...config };\n";
+    const shapes = await Promise.all([renamed, spreads].map(async (prettier) => (await run(await sheriffApp({ '.prettierrc.mjs': prettier }))).texts));
+    expect(shapes).toEqual([[expect.stringContaining('kabul edilen biçimler')], [expect.stringContaining('kabul edilen biçimler')]]);
+    const others = await sheriffApp({ '.prettierrc.ts': 'export default { semi: false };\n', '.prettierrc.cts': 'module.exports = {};\n' });
+    expect((await run(others)).texts).toEqual(['başka prettier ayarı olmamalı: .prettierrc.cts', 'başka prettier ayarı olmamalı: .prettierrc.ts']);
+  });
+});
+
 describe('configStep tsconfig', () => {
   it('fails each referenced project whose effective noImplicitAny is off', async () => {
     const app = await sheriffApp({
