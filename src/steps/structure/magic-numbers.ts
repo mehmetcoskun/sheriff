@@ -27,6 +27,14 @@ function namedConstantRanges(body: Statement[]): Range[] {
   });
 }
 
+const FUNCTIONS = new Set(['FunctionExpression', 'ArrowFunctionExpression']);
+
+// The constant's own value, as a number or inside a table; a function it holds is code, whose numbers still need names.
+function isInNamedValue(node: AstNode, ancestors: AstNode[], named: Range[]): boolean {
+  const range = named.find((candidate) => node.start >= candidate.start && node.end <= candidate.end);
+  return range !== undefined && !ancestors.some((ancestor) => FUNCTIONS.has(ancestor.type) && ancestor.start >= range.start);
+}
+
 type Signed = { value: number; start: number };
 
 // `-2`, `-(2)` and `-(2 as number)` are all minus two; the sign is read through parentheses and casts, and the finding starts at the minus.
@@ -85,8 +93,7 @@ export function magicNumberFindings(source: ParsedSource): Finding[] {
   const findings: Finding[] = [];
   walk(source.program, (node, ancestors) => {
     const signed = signedValue(node, ancestors);
-    if (signed === null || ALLOWED.has(signed.value) || named.some((range) => node.start >= range.start && node.end <= range.end) || isExempt(node, ancestors))
-      return;
+    if (signed === null || ALLOWED.has(signed.value) || isInNamedValue(node, ancestors, named) || isExempt(node, ancestors)) return;
     findings.push({
       file: source.path,
       ...source.at(signed.start),

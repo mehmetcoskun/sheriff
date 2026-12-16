@@ -106,3 +106,10 @@ describe('magicNumberFindings local parseInt (review 5)', () => {
     expect(magicNumberFindings(parse('src/b.ts', exported)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 800']);
   });
 });
+
+describe('magicNumberFindings in UPPER_SNAKE constants (review 6)', () => {
+  it('frees a constant’s number or table, but not the numbers of a function it holds', () => {
+    const lines = ['export const LIMITS = { max: 50, steps: [5, 10] };', 'export const WAIT = () => send(700);', 'export const RETRY = 3;'];
+    expect(magicNumberFindings(parse('src/limits.ts', lines)).map((finding) => finding.text.split(';')[0])).toEqual(['sihirli sayı 700']);
+  });
+});
