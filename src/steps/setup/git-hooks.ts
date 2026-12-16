@@ -12,8 +12,12 @@ const SHERIFF = String.raw`(?:bun\s+run(?:\s+--?[\w-]+)*\s+check|bunx\s+sheriff)
 const OPTIONS = String.raw`(?:\s+--?[\w-]+(?:[=\s][^\s;&|]+)?)*`;
 // Only options that keep commands running and stop on errors: -n would skip every command and still exit 0.
 const SET_ERREXIT = String.raw`set\s+-(?=[euxv]*e)[euxv]+(?:\s+-o\s+pipefail)?`;
-// A hook may only move to the repository root: any other folder runs that folder's own check script instead.
-const SETUP_LINE = new RegExp(`^(${SET_ERREXIT}|cd\\s+"\\$\\(git\\s+rev-parse\\s+--show-toplevel\\)")$`);
+// Before the command a hook may only move to the repository root: any other folder runs that folder's own check script instead.
+const ROOT_CD = /^cd\s+"\$\(git\s+rev-parse\s+--show-toplevel\)"$/;
+const CD_LINE = /^cd\b/;
+const EXIT_LINE = /^exit\b/;
+// -n reads every command without running it and +e turns stopping on errors off: the hook would pass without the check.
+const UNSAFE_SET = /^set\s+(?:-\w*n|\+\w*e)/;
 const CWD_OPTION = /--cwd(?:=|\s+)(\S+)/;
 const QUOTES = /^["']|["']$/g;
 const DIR_EDGES = /^\.\/|\/$/g;
@@ -61,13 +65,18 @@ function exitCodeFindings(file: string, lines: string[], commands: string[]): Fi
   return findings;
 }
 
-// Only the command itself and harmless setup may run, so nothing can swallow its exit code or end the hook first.
+// R11.2: other commands are free; only what keeps the command from running or swallows its exit code is red.
 function bodyFindings(file: string, hook: Hook, lines: string[]): Finding[] {
-  const commands = lines.filter((line) => hook.command.test(line.replace(EXEC_PREFIX, '')));
-  const others = lines.filter((line) => !commands.includes(line) && !SETUP_LINE.test(line));
-  const findings = others.map((line) => ({ file, text: `kancada izin verilmeyen satır: ${line} (kanca yalnız ${hook.purpose})` }));
-  if (commands.length === 0) return [...findings, { file, text: `kanca ${hook.purpose}` }];
-  return [...findings, ...exitCodeFindings(file, lines, commands)];
+  const isCommand = (line: string): boolean => hook.command.test(line.replace(EXEC_PREFIX, ''));
+  const commands = lines.filter(isCommand);
+  if (commands.length === 0) return [{ file, text: `kanca ${hook.purpose}` }];
+  const before = lines.slice(0, lines.findLastIndex(isCommand));
+  const exits = before.filter((line) => EXIT_LINE.test(line)).map((line) => `exit komuttan önce kancayı bitirir, komut hiç çalışmaz: ${line}`);
+  const moves = before
+    .filter((line) => CD_LINE.test(line) && !ROOT_CD.test(line))
+    .map((line) => `komuttan önce başka klasöre geçiliyor, orada o klasörün check'i çalışır: ${line} (yalnız cd "$(git rev-parse --show-toplevel)")`);
+  const sets = lines.filter((line) => UNSAFE_SET.test(line)).map((line) => `${line} komutları çalıştırmaz ya da hatasını yutar`);
+  return [...[...exits, ...moves, ...sets].map((text) => ({ file, text })), ...exitCodeFindings(file, lines, commands)];
 }
 
 function cwdOf(line: string): string {

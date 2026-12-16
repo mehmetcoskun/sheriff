@@ -73,7 +73,7 @@ Depo için:
 - `discovery`: uygulamalar bulundu, `sheriff.json` geçerli.
 - `setup`:
   - `core.hooksPath` `.githooks`'u gösterir. `pre-commit` ve `commit-msg` kancaları var ve çalıştırılabilir; `test:e2e` betiği olan bir uygulama varsa `pre-push` da.
-  - Kanca gövdesi çıkış kodunu yutmaz: tek komut son satırdır ya da ilk satır `set -e`'dir; `exec` yalnız son satırda; `cd` yalnız depo köküne.
+  - Kanca denetimi çalıştırır ve çıkış kodunu yutmaz: komut son satırdır ya da ilk satır `set -e`'dir (`set -n`/`set +e` yok); `exec` yalnız son satırda; komuttan önce `exit` yok ve `cd` yalnız depo köküne. Bunların dışında başka komutlar (lint-staged, echo…) serbesttir.
   - `pre-push`, `test:e2e` betiği olan her uygulamayı çalıştırır.
   - Kök `package.json`'da betik yalnız `check`, bağımlılık (dependencies, devDependencies, optional/peer dahil) yalnız `sheriff`; ad, sürüm, açıklama, lisans, `workspaces`, `packageManager`, `engines` gibi metaveri serbest. Kökün kendisi bir uygulamaysa bu şart aranmaz.
 - `commits`: push edilmemiş commit başlıkları `[FEAT]:`, `[UPDATE]:` ya da `[FIX]:` ile başlar ve İngilizce cümle değildir; mesajda `Co-Authored-By:`, `Claude-Session:` ve "Generated with Claude" satırları yoktur.

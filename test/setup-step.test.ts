@@ -36,10 +36,7 @@ describe('setupStep', () => {
   it('fails a pre-commit hook that does not run the check', async () => {
     const root = await wiredRoot();
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nbun run lint\n');
-    expect(await run(root, [])).toEqual([
-      '.githooks/pre-commit: kancada izin verilmeyen satır: bun run lint (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
-      '.githooks/pre-commit: kanca check çalıştırmalı: exec bun run --silent check --quiet',
-    ]);
+    expect(await run(root, [])).toEqual(['.githooks/pre-commit: kanca check çalıştırmalı: exec bun run --silent check --quiet']);
   });
 
   it('fails hooks that only mention the command, swallow its exit code or stop before it', async () => {
@@ -47,10 +44,22 @@ describe('setupStep', () => {
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nexit 0\n# bun run check --quiet\n');
     await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nbun run check commit-msg "$1" || true\n');
     expect(await run(root, [])).toEqual([
-      '.githooks/pre-commit: kancada izin verilmeyen satır: exit 0 (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
       '.githooks/pre-commit: kanca check çalıştırmalı: exec bun run --silent check --quiet',
-      '.githooks/commit-msg: kancada izin verilmeyen satır: bun run check commit-msg "$1" || true (kanca yalnız mesajı denetlemeli: exec bun run --silent check commit-msg "$1")',
       '.githooks/commit-msg: kanca mesajı denetlemeli: exec bun run --silent check commit-msg "$1"',
+    ]);
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -e\nexit 0\nbun run check --quiet\n');
+    await writeFile(join(root, '.githooks', 'commit-msg'), COMMIT_MSG);
+    expect(await run(root, [])).toEqual(['.githooks/pre-commit: exit komuttan önce kancayı bitirir, komut hiç çalışmaz: exit 0']);
+  });
+
+  it('lets other commands run around the check as long as its exit code still stops the commit (R11.2)', async () => {
+    const root = await wiredRoot();
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -e\nbun run lint-staged\nbun run check --quiet\necho bitti\n');
+    await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\necho "mesaj denetleniyor"\nexec bunx sheriff commit-msg "$1"\n');
+    expect(await run(root, [])).toEqual([]);
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nbun run check --quiet\necho bitti\n');
+    expect(await run(root, [])).toEqual([
+      '.githooks/pre-commit: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı ya da set -e ile başlanmalı)',
     ]);
   });
 
@@ -93,12 +102,12 @@ describe('setupStep pre-push and root', () => {
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\ncd web\nexec bun run check\n');
     await writeFile(join(root, '.githooks', 'commit-msg'), COMMIT_MSG);
     expect(await run(root, [])).toEqual([
-      '.githooks/pre-commit: kancada izin verilmeyen satır: cd web (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
+      '.githooks/pre-commit: komuttan önce başka klasöre geçiliyor, orada o klasörün check\'i çalışır: cd web (yalnız cd "$(git rev-parse --show-toplevel)")',
     ]);
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -en\nbun run check\n');
-    expect(await run(root, [])).toEqual([
-      '.githooks/pre-commit: kancada izin verilmeyen satır: set -en (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
-    ]);
+    expect(await run(root, [])).toEqual(['.githooks/pre-commit: set -en komutları çalıştırmaz ya da hatasını yutar']);
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -e\nset +e\nbun run lint\nbun run check\n');
+    expect(await run(root, [])).toEqual(['.githooks/pre-commit: set +e komutları çalıştırmaz ya da hatasını yutar']);
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -eu -o pipefail\nbun run check\n');
     expect(await run(root, [])).toEqual([]);
   });
