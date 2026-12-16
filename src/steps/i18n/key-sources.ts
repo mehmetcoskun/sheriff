@@ -60,25 +60,36 @@ export function elementsOf(holder: Located, flow: Flow): Values {
   );
 }
 
-// One named entry of a holder: an object's property, a JSX attribute, an array's numbered element.
+// The entries that may set a name, last first as JavaScript applies them: `{ count: 2, ...{ count: '2' } }` ends with `'2'`.
+function namedEntries(node: AstNode): AstNode[] {
+  return [...children(node, 'properties'), ...children(node, 'attributes')].toReversed();
+}
+
+// One named entry of a holder: an object's property, a JSX attribute, an array's numbered element; a later entry or spread overrides an earlier one.
 export function entryOf(holder: Located, name: string, outer: Flow): Values {
   const { node, file } = holder;
   // A holder that spreads what flows back into it (`return { ...state, … }` in a reducer) is read once per path.
   if (outer.seen.has(node)) return CLOSED;
-  const flow = step(outer, node);
-  const named = [...children(node, 'properties'), ...children(node, 'attributes')].filter(
-    (entry) => nameOf(field(entry, 'key') ?? field(entry, 'name')) === name,
-  );
-  const element = node.type === 'ArrayExpression' ? children(node, 'elements')[Number(name)] : undefined;
-  const values = [...named.flatMap((entry) => [field(entry, 'value')].filter(isNode)), ...(element ? [element] : [])];
   if (holder.items) return holder.items;
-  // A spread may hold the name without showing it: `<Group {...props} />`.
-  const spreads = [...children(node, 'properties'), ...children(node, 'attributes')].flatMap((entry) =>
-    entry.type.includes('Spread') ? [field(entry, 'argument')].filter(isNode) : [],
-  );
-  const inherited = values.length > 0 ? [] : spreads.map((spread) => valuesOf({ node: spread, file }, flow));
-  const throughSpreads = inherited.map((inner) => joined([{ found: [], isOpen: inner.isOpen }, ...inner.found.map((found) => entryOf(found, name, flow))]));
-  return joined([...throughSpreads, ...values.map((value) => valuesOf({ node: value, file }, flow))]);
+  const flow = step(outer, node);
+  const element = node.type === 'ArrayExpression' ? children(node, 'elements')[Number(name)] : undefined;
+  if (element) return valuesOf({ node: element, file }, flow);
+  let later: Values = CLOSED;
+  for (const entry of namedEntries(node)) {
+    const value = field(entry, 'value');
+    if (!entry.type.includes('Spread')) {
+      if (nameOf(field(entry, 'key') ?? field(entry, 'name')) === name && isNode(value)) return joined([later, valuesOf({ node: value, file }, flow)]);
+      continue;
+    }
+    // A spread may hold the name without showing it: `<Group {...props} />`; one that surely sets it hides every earlier entry.
+    const argument = field(entry, 'argument');
+    const spread = isNode(argument) ? valuesOf({ node: argument, file }, flow) : OPEN;
+    const inner = spread.found.map((found) => entryOf(found, name, flow));
+    const isSure = !spread.isOpen && inner.length > 0 && inner.every((values) => values.found.length > 0 && !values.isOpen);
+    later = joined([later, { found: [], isOpen: spread.isOpen }, ...inner]);
+    if (isSure) return later;
+  }
+  return later;
 }
 
 function staticName(member: AstNode): string | null {

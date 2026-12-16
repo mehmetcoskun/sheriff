@@ -129,6 +129,12 @@ describe('i18nStep calls that may come without a count (review 10)', () => {
     for (const call of calls) expect(await run({ ...both, 'src/page.ts': call })).toEqual([missing(1)]);
   });
 
+  it('takes the count a later spread sets over an earlier one, and an earlier one a later spread leaves', async () => {
+    expect(await run({ ...both, 'src/page.ts': "export const a = () => t('items', { count: 2, ...{ count: '2' } });" })).toEqual([missing(1)]);
+    expect(await run({ ...both, 'src/page.ts': "export const a = () => t('items', { ...{ count: '2' }, count: 2 });" })).toEqual([]);
+    expect(await run({ ...both, 'src/page.ts': "export const a = () => t('items', { count: 2, ...{ other: 1 } });" })).toEqual([]);
+  });
+
   it('still checks the plural forms of the branch that has a count', async () => {
     const files = {
       'src/locales/en.json': JSON.stringify({ items: 'Items' }),
