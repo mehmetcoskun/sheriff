@@ -45,7 +45,7 @@ describe('setupStep', () => {
     await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nbun run check commit-msg "$1" || true\n');
     expect(await run(root, [])).toEqual([
       '.githooks/pre-commit: kanca check çalıştırmalı: exec bun run --silent check --quiet',
-      '.githooks/commit-msg: kanca mesajı denetlemeli: exec bun run --silent check commit-msg "$1"',
+      '.githooks/commit-msg: bun run check commit-msg "$1" || true komutun hatasını yutar; yalnız || exit 1 geçerli',
     ]);
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nset -e\nexit 0\nbun run check --quiet\n');
     await writeFile(join(root, '.githooks', 'commit-msg'), COMMIT_MSG);
@@ -59,7 +59,7 @@ describe('setupStep', () => {
     expect(await run(root, [])).toEqual([]);
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nbun run check --quiet\necho bitti\n');
     expect(await run(root, [])).toEqual([
-      '.githooks/pre-commit: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı ya da set -e ile başlanmalı)',
+      '.githooks/pre-commit: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı, set -e ile başlanmalı ya da || exit 1 eklenmeli)',
     ]);
   });
 
@@ -86,7 +86,9 @@ describe('setupStep pre-push and root', () => {
     await runCommand(['git', 'config', 'core.hooksPath', './.githooks/'], root);
     expect(await run(root, apps)).toEqual([]);
     await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nbun run --cwd api test:e2e\nbun run --cwd web test:e2e\n');
-    expect(await run(root, apps)).toEqual(['.githooks/pre-push: birden çok komutlu kancanın ilk satırı set -e olmalı, yoksa ilk komutun hatası yutulur']);
+    expect(await run(root, apps)).toEqual([
+      '.githooks/pre-push: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı, set -e ile başlanmalı ya da || exit 1 eklenmeli)',
+    ]);
     await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nset -e\nexec bun run --cwd api test:e2e\n');
     expect(await run(root, apps)).toEqual(['.githooks/pre-push: pre-push web uygulamasının uçtan uca testlerini çalıştırmıyor: bun run --cwd web test:e2e']);
   });
@@ -96,7 +98,7 @@ describe('setupStep pre-push and root', () => {
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nbun run check\ncd "$(git rev-parse --show-toplevel)"\n');
     await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nset -e\nexec bunx sheriff commit-msg "$1"\nbunx sheriff commit-msg "$1"\n');
     expect(await run(root, [])).toEqual([
-      '.githooks/pre-commit: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı ya da set -e ile başlanmalı)',
+      '.githooks/pre-commit: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı, set -e ile başlanmalı ya da || exit 1 eklenmeli)',
       '.githooks/commit-msg: exec kancayı bitirir, ardındaki satırlar hiç çalışmaz: exec bunx sheriff commit-msg "$1"',
     ]);
     await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\ncd web\nexec bun run check\n');

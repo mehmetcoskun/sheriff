@@ -3,31 +3,26 @@ import { join, relative, resolve } from 'node:path';
 import { GIT } from '#src/source/known-names';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
+import { parseShell, ShellSyntaxError } from '#src/source/shell-script';
 import type { App, Finding } from '#src/types';
+import { commandWords, EXEC, isSuccessExit, placesOf, shellBefore, swallowText, type Place } from './hook-flow';
 
 const GIT_CONFIG = 'config';
 
 const HOOKS_DIR = '.githooks';
 const EXECUTE_BITS = 0o111;
 const E2E_SCRIPT = 'test:e2e';
+const CD = 'cd';
 // Git does not put node_modules/.bin on a hook's PATH, so a local sheriff is reached through bun.
 const SHERIFF = String.raw`(?:bun\s+run(?:\s+--?[\w-]+)*\s+check|bunx\s+sheriff)`;
 const OPTIONS = String.raw`(?:\s+--?[\w-]+(?:[=\s][^\s;&|]+)?)*`;
-// Only options that keep commands running and stop on errors: -n would skip every command and still exit 0.
-const SET_ERREXIT = String.raw`set\s+-(?=[euxv]*e)[euxv]+(?:\s+-o\s+pipefail)?`;
 // Before the command a hook may only move to the repository root: any other folder runs that folder's own check script instead.
 const ROOT_CD = /^cd\s+"\$\(git\s+rev-parse\s+--show-toplevel\)"$/;
-const CD_LINE = /^cd\b/;
-const EXIT_LINE = /^exit\b/;
 // -n reads every command without running it and +e turns stopping on errors off: the hook would pass without the check.
 const UNSAFE_SET = /^set\s+(?:-\w*n|\+\w*e)/;
 const CWD_OPTION = /--cwd(?:=|\s+)(\S+)/;
 const QUOTES = /^["']|["']$/g;
 const DIR_EDGES = /^\.\/|\/$/g;
-const STOPS_ON_ERROR = new RegExp(`^${SET_ERREXIT}$`);
-const EXEC_PREFIX = /^exec\s+/;
-const SHEBANG = /^#!/;
-const COMMENT = /^#/;
 
 type Hook = { name: string; command: RegExp; purpose: string };
 
@@ -47,39 +42,40 @@ const PRE_PUSH: Hook = {
   purpose: 'uçtan uca testleri çalıştırmalı: bun run --cwd <uygulama> test:e2e',
 };
 
-function effectiveLines(body: string): string[] {
-  const lines = body.split('\n').map((line) => line.trim());
-  return lines.filter((line) => line !== '' && !SHEBANG.test(line) && !COMMENT.test(line));
+function lineOf(place: Place): string {
+  return place.simple.text;
 }
 
-// Without set -e a hook exits with its last line's code, so the command must come last; exec ends the hook, so nothing may follow it.
-function exitCodeFindings(file: string, lines: string[], commands: string[]): Finding[] {
-  const isStoppingOnError = STOPS_ON_ERROR.test(lines[0] ?? '');
-  const findings: Finding[] = [];
-  if (commands.length > 1 && !isStoppingOnError)
-    findings.push({ file, text: 'birden çok komutlu kancanın ilk satırı set -e olmalı, yoksa ilk komutun hatası yutulur' });
-  if (commands.length === 1 && !isStoppingOnError && lines.at(-1) !== commands[0])
-    findings.push({
-      file,
-      text: 'komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı ya da set -e ile başlanmalı)',
-    });
-  const earlyExec = lines.slice(0, -1).filter((line) => EXEC_PREFIX.test(line));
-  findings.push(...earlyExec.map((line) => ({ file, text: `exec kancayı bitirir, ardındaki satırlar hiç çalışmaz: ${line}` })));
-  return findings;
-}
-
-// R11.2: other commands are free; only what keeps the command from running or swallows its exit code is red.
-function bodyFindings(file: string, hook: Hook, lines: string[]): Finding[] {
-  const isCommand = (line: string): boolean => hook.command.test(line.replace(EXEC_PREFIX, ''));
-  const commands = lines.filter(isCommand);
+// R12.2: the hook is read as shell; the command must run on every path, and its failure must stop the hook.
+function flowFindings(file: string, hook: Hook, body: string, places: Place[]): Finding[] {
+  const isCommand = (place: Place): boolean => hook.command.test(commandWords(place.simple).join(' '));
+  const commands = places.filter(isCommand);
   if (commands.length === 0) return [{ file, text: `kanca ${hook.purpose}` }];
-  const before = lines.slice(0, lines.findLastIndex(isCommand));
-  const exits = before.filter((line) => EXIT_LINE.test(line)).map((line) => `exit komuttan önce kancayı bitirir, komut hiç çalışmaz: ${line}`);
+  const steady = commands.filter((place) => !place.isConditional);
+  if (steady.length === 0)
+    return commands.map((place) => ({ file, text: `komut yalnız koşullu yolda çalışıyor (if, case, döngü, fonksiyon ya da || ardında): ${place.andOr.text}` }));
+  const lastStart = Math.max(...steady.map((place) => place.simple.start));
+  const before = places.filter((place) => place.simple.start < lastStart);
+  const exits = before.filter(isSuccessExit).map((place) => `exit komuttan önce kancayı bitirir, komut hiç çalışmaz: ${place.andOr.text}`);
   const moves = before
-    .filter((line) => CD_LINE.test(line) && !ROOT_CD.test(line))
-    .map((line) => `komuttan önce başka klasöre geçiliyor, orada o klasörün check'i çalışır: ${line} (yalnız cd "$(git rev-parse --show-toplevel)")`);
-  const sets = lines.filter((line) => UNSAFE_SET.test(line)).map((line) => `${line} komutları çalıştırmaz ya da hatasını yutar`);
-  return [...[...exits, ...moves, ...sets].map((text) => ({ file, text })), ...exitCodeFindings(file, lines, commands)];
+    .filter((place) => !place.isConditional && place.simple.words[0] === CD && !ROOT_CD.test(lineOf(place)))
+    .map((place) => `komuttan önce başka klasöre geçiliyor, orada o klasörün check'i çalışır: ${lineOf(place)} (yalnız cd "$(git rev-parse --show-toplevel)")`);
+  const execs = places
+    .filter((place) => !place.isConditional && !place.isFinal && place.simple.words[0] === EXEC)
+    .map((place) => `exec kancayı bitirir, ardındaki satırlar hiç çalışmaz: ${lineOf(place)}`);
+  const sets = places.filter((place) => UNSAFE_SET.test(lineOf(place))).map((place) => `${lineOf(place)} komutları çalıştırmaz ya da hatasını yutar`);
+  const swallowed = steady.flatMap((place) => swallowText(place, shellBefore(places, body, place.simple.start)) ?? []);
+  return [...exits, ...moves, ...sets, ...swallowed, ...execs].map((text) => ({ file, text }));
+}
+
+function bodyFindings(file: string, hook: Hook, body: string): { findings: Finding[]; places: Place[] } {
+  try {
+    const places = placesOf(parseShell(body));
+    return { findings: flowFindings(file, hook, body, places), places };
+  } catch (error) {
+    if (!(error instanceof ShellSyntaxError)) throw error;
+    return { findings: [{ file, text: `kanca kabuk betiği olarak okunamadı: ${error.message}` }], places: [] };
+  }
 }
 
 function cwdOf(line: string): string {
@@ -88,8 +84,9 @@ function cwdOf(line: string): string {
 }
 
 // Every app with end-to-end tests must run them before a push, not just the first one written into the hook.
-function e2eCoverageFindings(file: string, lines: string[], e2eDirs: string[]): Finding[] {
-  const covered = new Set(lines.filter((line) => PRE_PUSH.command.test(line.replace(EXEC_PREFIX, ''))).map(cwdOf));
+function e2eCoverageFindings(file: string, places: Place[], e2eDirs: string[]): Finding[] {
+  const runs = places.filter((place) => !place.isConditional).map((place) => commandWords(place.simple).join(' '));
+  const covered = new Set(runs.filter((line) => PRE_PUSH.command.test(line)).map(cwdOf));
   return e2eDirs
     .filter((dir) => !covered.has(dir))
     .map((dir) => ({
@@ -103,9 +100,9 @@ async function hookFindings(root: string, hook: Hook, e2eDirs: string[]): Promis
   const file = `${HOOKS_DIR}/${hook.name}`;
   if (!existsSync(path)) return [{ file, text: `kanca yok; ${hook.purpose}` }];
   const findings = (statSync(path).mode & EXECUTE_BITS) === 0 ? [{ file, text: 'kanca çalıştırılabilir değil (chmod +x)' }] : [];
-  const lines = effectiveLines(await readText(path));
-  const coverage = hook === PRE_PUSH ? e2eCoverageFindings(file, lines, e2eDirs) : [];
-  return [...findings, ...bodyFindings(file, hook, lines), ...coverage];
+  const body = bodyFindings(file, hook, await readText(path));
+  const coverage = hook === PRE_PUSH ? e2eCoverageFindings(file, body.places, e2eDirs) : [];
+  return [...findings, ...body.findings, ...coverage];
 }
 
 async function hooksPathFindings(root: string): Promise<Finding[]> {
@@ -113,6 +110,11 @@ async function hooksPathFindings(root: string): Promise<Finding[]> {
   const value = stdout.trim();
   if (value !== '' && resolve(root, value) === resolve(root, HOOKS_DIR)) return [];
   return [{ file: '.git/config', text: `core.hooksPath ${HOOKS_DIR} olmalı (git config core.hooksPath ${HOOKS_DIR})` }];
+}
+
+// The findings for a pre-commit hook's text alone, as the setup step reads it.
+export function preCommitFindings(body: string): string[] {
+  return bodyFindings(`${HOOKS_DIR}/${PRE_COMMIT.name}`, PRE_COMMIT, body).findings.map((finding) => finding.text);
 }
 
 // Rules only hold if they run before every commit; commit messages only through commit-msg, end-to-end tests before push.

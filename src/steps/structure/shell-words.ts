@@ -1,6 +1,7 @@
+import { BLANK } from '#src/source/shell-script';
+
 // A package script as POSIX sh reads it: words split on blanks outside quotes, `'…'` taken as written, `"…"` and `\x` escapes undone, and commands ended by `;`, `&`, `|`, `&&`, `||` or a new line outside quotes.
 const SEPARATORS = new Set([';', '&', '|', '\n']);
-const BLANK = /[ \t]/;
 const SINGLE = "'";
 const DOUBLE = '"';
 const ESCAPE = '\\';
