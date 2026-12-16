@@ -1,13 +1,25 @@
 #!/usr/bin/env bun
 import { discoverApps } from './apps/discover-apps';
 import { checkAppName, parseOptions, UsageError } from './cli-options';
+import { checkCommitMessage } from './commit-msg';
 import { formatReport } from './report/print-report';
 import { hasFailure, runChecks } from './run-checks';
 
-const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet]';
+const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] | sheriff commit-msg <dosya>';
+const COMMIT_MSG = 'commit-msg';
 const USAGE_EXIT_CODE = 2;
 
+async function commitMsg(args: string[]): Promise<number> {
+  const [file, ...rest] = args;
+  if (!file || rest.length > 0) throw new UsageError('commit-msg tek bir mesaj dosyası alır');
+  const findings = await checkCommitMessage(file);
+  for (const finding of findings) process.stderr.write(`✗ ${finding.text}\n`);
+  return findings.length > 0 ? 1 : 0;
+}
+
 async function main(): Promise<number> {
+  const [command, ...rest] = process.argv.slice(2);
+  if (command === COMMIT_MSG) return commitMsg(rest);
   const options = parseOptions(process.argv.slice(2));
   const root = process.cwd();
   const discovery = await discoverApps(root);
