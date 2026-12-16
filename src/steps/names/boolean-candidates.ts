@@ -1,5 +1,6 @@
 import { Visitor, type ArrowFunctionExpression, type BindingPattern, type Function, type ParamPattern, type PropertyKey } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
+import { bindingOf } from '#src/source/scopes';
 import { nameOf, walk, type AstNode } from '#src/source/walk';
 import { isPropertyName } from '#src/steps/structure/underscore-reads';
 
@@ -71,8 +72,9 @@ function isUnusedParam(candidate: Candidate, fn: AstNode): boolean {
   if (!UNUSED_PARAM.test(candidate.name)) return false;
   let isRead = false;
   walk(fn, (node, ancestors) => {
-    if (node.type === 'Identifier' && node.start !== candidate.start && nameOf(node) === candidate.name && !isPropertyName(node, ancestors.at(-1)))
-      isRead = true;
+    if (node.type !== 'Identifier' || node.start === candidate.start || nameOf(node) !== candidate.name || isPropertyName(node, ancestors.at(-1))) return;
+    // Only a read that reaches this parameter counts; an inner function's own `_flag` is another name.
+    isRead ||= bindingOf(candidate.name, ancestors)?.declaration === fn;
   });
   return !isRead;
 }

@@ -134,7 +134,11 @@ describe('booleanNamesStep exemptions (review 4)', () => {
   });
 
   it('treats a _ parameter the function reads like any other name', async () => {
-    const lines = ['export function choose(_active: boolean) { return _active; }', 'export function skip(_flag: boolean) { return 1; }'];
+    const lines = [
+      'export function choose(_active: boolean) { return _active; }',
+      'export function skip(_flag: boolean) { return 1; }',
+      'export function outer(_open: boolean) { return (_open: number) => _open; }',
+    ];
     expect(await namesIn({ 'src/a.ts': lines.join('\n') })).toEqual(['src/a.ts:1 _active']);
   });
 
