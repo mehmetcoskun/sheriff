@@ -25,13 +25,21 @@ describe('singleLetterFindings', () => {
   it('allows any letter as a for counter and i/j as the index of an array callback', () => {
     const lines = [
       'for (let i = 0; i < 2; i += 1) {}',
-      'for (const k of []) {}',
-      'for (const k in {}) {}',
+      'for (let n = 2, m = 0; n > m; n -= 1) {}',
       'export const doubled = [1].map((value, i) => value * i);',
       'export const summed = [1].reduce((sum, value, j) => sum + value + j, 0);',
       'export const rows = Array.from({ length: 2 }, (_, i) => i);',
     ];
     expect(namesOf(lines)).toEqual([]);
+  });
+
+  it('fails a single-letter for…of item and for…in key, which are no counters (R11.8)', () => {
+    expect(namesOf(['for (const c of []) {}', 'for (const k in {}) {}', 'for (const [a, b] of []) {}', 'for (const item of []) {}'])).toEqual([
+      'c',
+      'k',
+      'a',
+      'b',
+    ]);
   });
 
   it('fails a single-letter callback value and an index named other than i or j', () => {

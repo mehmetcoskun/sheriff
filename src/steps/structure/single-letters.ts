@@ -4,7 +4,6 @@ import {
   type CallExpression,
   type Expression,
   type ForStatementInit,
-  type ForStatementLeft,
   type ObjectPattern,
   type ParamPattern,
 } from 'oxc-parser';
@@ -84,7 +83,7 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
     if (id) scan.bindings.push({ name: id.name, start: id.start });
     params(list);
   };
-  const forHead = (head: ForStatementInit | ForStatementLeft | null): void => {
+  const forHead = (head: ForStatementInit | null): void => {
     if (head?.type === 'VariableDeclaration')
       allow(
         head.declarations.flatMap((declarator) => patternBindings(declarator.id)),
@@ -99,9 +98,8 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       if (isTyped || (isTranslation(node.init) && node.id.type === 'Identifier')) allow(bindings, (name) => name === TRANSLATE_FUNCTION);
       if (isTranslation(node.init) && node.id.type === 'ObjectPattern') allow(translationKeys(node.id), (name) => name === TRANSLATE_FUNCTION);
     },
+    // R11.8: only a counting loop's variable is a counter; for…of and for…in name an item or a key, which deserves a word.
     ForStatement: (node) => forHead(node.init),
-    ForInStatement: (node) => forHead(node.left),
-    ForOfStatement: (node) => forHead(node.left),
     CallExpression(node) {
       const index = iterationIndex(node);
       if (index) allow(patternBindings(index), (name) => COUNTERS.has(name));
