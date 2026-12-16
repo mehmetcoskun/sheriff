@@ -1,51 +1,120 @@
-import { Visitor, type CallExpression, type Expression, type Statement } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
+import { isLocalName, isShadowed } from '#src/source/scopes';
 import { TEST_CODE_FILE } from '#src/source/test-files';
+import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const TEST_FUNCTIONS = new Set(['it', 'test']);
+// Modifiers that still declare a test: `it.only(...)`, and those called first with a table or condition: `it.each([...])(...)`.
+const MODIFIERS = new Set(['only', 'skip', 'concurrent', 'sequential', 'fails', 'failing', 'todo']);
+const CALLED_MODIFIERS = new Set(['each', 'for', 'runIf', 'skipIf']);
+const ASYNC_MATCHERS = new Set(['resolves', 'rejects']);
+const WRAPPED: Record<string, string> = {
+  ParenthesizedExpression: 'expression',
+  AwaitExpression: 'argument',
+  TSAsExpression: 'expression',
+  TSSatisfiesExpression: 'expression',
+  TSNonNullExpression: 'expression',
+};
+const FUNCTIONS = new Set(['ArrowFunctionExpression', 'FunctionExpression']);
 const EMPTY_MATCHER = 'toBeDefined';
-const BODY_ARGUMENT = 1;
 
-// `it(...)`, `test(...)` and their modifiers such as `it.only(...)` or `test.concurrent(...)`.
-function isTestCall(node: CallExpression): boolean {
-  const { callee } = node;
-  if (callee.type === 'Identifier') return TEST_FUNCTIONS.has(callee.name);
-  return callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && TEST_FUNCTIONS.has(callee.object.name);
+function unwrapped(node: AstNode): AstNode {
+  const key = WRAPPED[node.type];
+  const inner = key === undefined ? null : field(node, key);
+  return isNode(inner) ? unwrapped(inner) : node;
 }
 
-// `expect(x).toBeDefined()` with nothing in between: the assertion every generated "should be defined" test makes.
-function isDefinedCheck(expression: Expression): boolean {
-  const call = expression.type === 'AwaitExpression' ? expression.argument : expression;
-  if (call.type !== 'CallExpression' || call.callee.type !== 'MemberExpression') return false;
-  const { object, property } = call.callee;
-  if (property.type !== 'Identifier' || property.name !== EMPTY_MATCHER) return false;
-  return object.type === 'CallExpression' && object.callee.type === 'Identifier' && object.callee.name === 'expect';
+// Local names a test library's `it` / `test` arrive under, aliases included.
+function importedTestNames(source: ParsedSource): Set<string> {
+  const names = new Set<string>();
+  walk(source.program, (node) => {
+    if (node.type !== 'ImportSpecifier') return;
+    const imported = nameOf(field(node, 'imported'));
+    const local = nameOf(field(node, 'local'));
+    if (imported !== null && local !== null && TEST_FUNCTIONS.has(imported)) names.add(local);
+  });
+  return names;
 }
 
-function isOnlyDefinedCheck(statements: Statement[]): boolean {
-  const [only] = statements;
-  return statements.length === 1 && only?.type === 'ExpressionStatement' && isDefinedCheck(only.expression);
+// The `it` / `test` a callee chain starts from, or null when the chain holds anything but test modifiers.
+function testRoot(callee: AstNode): AstNode | null {
+  const node = unwrapped(callee);
+  if (node.type === 'Identifier') return node;
+  if (node.type === 'MemberExpression' && field(node, 'computed') !== true) {
+    const object = field(node, 'object');
+    return MODIFIERS.has(nameOf(field(node, 'property')) ?? '') && isNode(object) ? testRoot(object) : null;
+  }
+  if (node.type !== 'CallExpression') return null;
+  const inner = field(node, 'callee');
+  if (!isNode(inner)) return null;
+  const member = unwrapped(inner);
+  const object = field(member, 'object');
+  const isCalledModifier = member.type === 'MemberExpression' && CALLED_MODIFIERS.has(nameOf(field(member, 'property')) ?? '');
+  return isCalledModifier && isNode(object) ? testRoot(object) : null;
 }
 
-function isEmptyTest(node: CallExpression): boolean {
-  const body = node.arguments[BODY_ARGUMENT];
-  if (body?.type !== 'ArrowFunctionExpression' && body?.type !== 'FunctionExpression') return false;
-  const inner = body.body;
-  if (!inner) return false;
-  // An arrow may return the assertion itself instead of wrapping it in a block.
-  return inner.type === 'BlockStatement' ? isOnlyDefinedCheck(inner.body) : isDefinedCheck(inner);
+function isTestCall(call: AstNode, ancestors: AstNode[], imported: Set<string>): boolean {
+  const callee = field(call, 'callee');
+  const root = isNode(callee) ? testRoot(callee) : null;
+  const name = root ? nameOf(root) : null;
+  if (name === null) return false;
+  // An imported name counts unless a nearer scope hides it; a global one unless the file declares its own.
+  if (imported.has(name)) return !isShadowed(name, ancestors);
+  return TEST_FUNCTIONS.has(name) && !isLocalName(name, ancestors);
+}
+
+function isExpectCall(value: AstNode): boolean {
+  const node = unwrapped(value);
+  const object = field(node, 'object');
+  if (node.type === 'MemberExpression' && ASYNC_MATCHERS.has(nameOf(field(node, 'property')) ?? '')) return isNode(object) && isExpectCall(object);
+  return node.type === 'CallExpression' && nameOf(field(node, 'callee')) === 'expect';
+}
+
+// `expect(x).toBeDefined()`, also through `.resolves` / `.rejects`; `.not` asks something else.
+function isDefinedCheck(expression: AstNode): boolean {
+  const call = unwrapped(expression);
+  const callee = field(call, 'callee');
+  if (call.type !== 'CallExpression' || !isNode(callee)) return false;
+  const member = unwrapped(callee);
+  if (member.type !== 'MemberExpression' || nameOf(field(member, 'property')) !== EMPTY_MATCHER) return false;
+  const subject = field(member, 'object');
+  return isNode(subject) && isExpectCall(subject);
+}
+
+// The one statement of a block body, whether it states the assertion or returns it.
+function onlyExpression(body: AstNode): AstNode | null {
+  if (body.type !== 'BlockStatement') return body;
+  const statements = field(body, 'body');
+  const [only] = Array.isArray(statements) ? statements : [];
+  if (!Array.isArray(statements) || statements.length !== 1 || !isNode(only)) return null;
+  const inner = field(only, only.type === 'ReturnStatement' ? 'argument' : 'expression');
+  return isNode(inner) ? inner : null;
+}
+
+// The body is the first function after the name, so `test(name, { timeout }, fn)` and `test(name, fn, timeout)` both count.
+function isEmptyTest(call: AstNode): boolean {
+  const args = field(call, 'arguments');
+  const body = Array.isArray(args)
+    ? args
+        .slice(1)
+        .filter(isNode)
+        .map(unwrapped)
+        .find((arg) => FUNCTIONS.has(arg.type))
+    : undefined;
+  const inner = body ? field(body, 'body') : null;
+  const expression = isNode(inner) ? onlyExpression(inner) : null;
+  return expression !== null && isDefinedCheck(expression);
 }
 
 // A test that only asks whether something exists checks nothing the type checker does not already know.
 export function emptyTestFindings(source: ParsedSource): Finding[] {
   if (!TEST_CODE_FILE.test(source.path)) return [];
+  const imported = importedTestNames(source);
   const findings: Finding[] = [];
-  new Visitor({
-    CallExpression(node) {
-      if (!isTestCall(node) || !isEmptyTest(node)) return;
-      findings.push({ file: source.path, ...source.at(node.start), text: 'boş test: yalnız toBeDefined() bakıyor; bir davranışı sına ya da testi sil' });
-    },
-  }).visit(source.program);
+  walk(source.program, (node, ancestors) => {
+    if (node.type !== 'CallExpression' || !isTestCall(node, ancestors, imported) || !isEmptyTest(node)) return;
+    findings.push({ file: source.path, ...source.at(node.start), text: 'boş test: yalnız toBeDefined() bakıyor; bir davranışı sına ya da testi sil' });
+  });
   return findings;
 }

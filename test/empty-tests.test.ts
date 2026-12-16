@@ -36,3 +36,28 @@ describe('emptyTestFindings', () => {
     expect(linesOf('src/__tests__/a.tsx', line)).toEqual([1]);
   });
 });
+
+describe('emptyTestFindings: call and body forms', () => {
+  it('resolves the test call through modifiers, tables, option objects, returns, parentheses and async matchers', () => {
+    const lines = [
+      "it('return', () => { return expect(x).toBeDefined(); });",
+      "test('paren', () => (expect(x).toBeDefined()));",
+      "it.each([1])('table %i', () => expect(x).toBeDefined());",
+      "test('options', { timeout: 100 }, () => expect(x).toBeDefined());",
+      "it('resolves', async () => { await expect(load()).resolves.toBeDefined(); });",
+      "test.skipIf(isCi)('condition', () => expect(x).toBeDefined());",
+      "test('timeout after', () => expect(x).toBeDefined(), 500);",
+    ];
+    expect(linesOf('src/a.test.ts', lines)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it('follows an alias of the imported test function and skips calls that are not tests', () => {
+    const lines = [
+      "import { it as spec } from 'vitest';",
+      "spec('alias', () => expect(x).toBeDefined());",
+      "test.helper('not a test', () => expect(x).toBeDefined());",
+      "function load(it: (name: string, body: () => void) => void) { it('own', () => expect(x).toBeDefined()); }",
+    ];
+    expect(linesOf('src/a.test.ts', lines)).toEqual([2]);
+  });
+});
