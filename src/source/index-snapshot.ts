@@ -56,15 +56,22 @@ async function buildSnapshot(root: string, snapshot: string, hookIndex: string |
 // Raised only while the snapshot is built, so a failing check is never mistaken for a missing snapshot.
 export class SnapshotError extends Error {}
 
+function snapshotError(error: unknown): SnapshotError {
+  return new SnapshotError(error instanceof Error ? error.message : String(error));
+}
+
 // The staged tree is what gets committed; unstaged edits and untracked files neither block the commit nor hide its problems.
 export async function withIndexSnapshot<Result>(root: string, hookIndex: string | null, run: (snapshot: string) => Promise<Result>): Promise<Result> {
-  const snapshot = await mkdtemp(join(tmpdir(), 'sheriff-index-'));
+  const snapshot = await mkdtemp(join(tmpdir(), 'sheriff-index-')).catch((error: unknown) => {
+    throw snapshotError(error);
+  });
   try {
     await buildSnapshot(root, snapshot, hookIndex).catch((error: unknown) => {
-      throw new SnapshotError(error instanceof Error ? error.message : String(error));
+      throw snapshotError(error);
     });
     return await run(snapshot);
   } finally {
-    await rm(snapshot, { recursive: true, force: true });
+    // A temporary folder left behind must not replace the check's own result or error.
+    await rm(snapshot, { recursive: true, force: true }).catch(() => undefined);
   }
 }

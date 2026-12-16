@@ -114,4 +114,11 @@ describe('hook mode setup and failures', () => {
     const result = JSON.parse(run.stdout).results.repo.snapshot;
     expect([run.code, result.status, result.items[0].text]).toEqual([1, 'fail', expect.stringContaining('commit görüntüsü kurulamadı')]);
   });
+
+  it('reports a temporary folder it cannot create as the same failing step', async () => {
+    const { dir } = await hookedRepo();
+    const run = await runCommand(['bun', CLI, '--json', '--hook'], dir, { env: { TMPDIR: join(dir, 'missing', 'tmp') } });
+    const result = JSON.parse(run.stdout).results.repo.snapshot;
+    expect([run.code, result.status, result.items[0].text]).toEqual([1, 'fail', expect.stringContaining('ENOENT')]);
+  });
 });
