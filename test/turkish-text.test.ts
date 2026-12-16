@@ -40,4 +40,28 @@ describe('turkishTextFindings (R3.9)', () => {
     ];
     expect(linesOf('src/a.ts', lines)).toEqual([3, 4]);
   });
+
+  it('keeps a language’s name only beside its code, and reads keys and module paths as names', () => {
+    const lines = [
+      "export const LANGUAGES = [{ value: 'tr', label: 'Türkçe' }];",
+      "export const TITLE = 'Türkçe';",
+      "export const city = LABELS['şehir'];",
+      "export const page = require('./ödeme');",
+      "export const sample = { name: 'Ayşe Demir', clinic: 'Örnek Klinik' };",
+      "export const other = (language: string) => (language === 'tr' ? 'English' : 'Türkçe');",
+      "export const wrong = (language: string) => (language === 'en' ? 'English' : 'Türkçe');",
+    ];
+    expect(linesOf('src/a.ts', lines)).toEqual([2, 5, 5, 7]);
+  });
+
+  it('reads JSX character references and decomposed letters as they are shown', () => {
+    const decomposed = 'S\u0327ifre';
+    const lines = [
+      'export const A = () => <span>&#350;ifre</span>;',
+      'export const B = () => <b title="&scedil;ifre">x</b>;',
+      `export const c = '${decomposed}';`,
+      "export const d = '&#350;ifre';",
+    ];
+    expect(linesOf('src/a.tsx', lines)).toEqual([1, 2, 3]);
+  });
 });
