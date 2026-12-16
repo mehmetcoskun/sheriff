@@ -57,3 +57,16 @@ describe('configStep oxlint', () => {
     expect((await run(app)).texts).toEqual(['.oxlintrc.json yok ya da okunamıyor']);
   });
 });
+
+describe('configStep prettier', () => {
+  it('accepts the tailwind setting with a stylesheet', async () => {
+    const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindStylesheet: './src/index.css' };\n";
+    expect((await run(await sheriffApp({ '.prettierrc.mjs': prettier }))).texts).toEqual([]);
+  });
+
+  it('fails other keys and other config files', async () => {
+    const prettier = "import sheriff from 'sheriff/prettier';\n\nexport default { ...sheriff, printWidth: 80 };\n";
+    const app = await sheriffApp({ '.prettierrc.mjs': prettier, 'prettier.config.js': 'export default {};\n' });
+    expect((await run(app)).texts).toEqual(['izin verilmeyen prettier ayarı: printWidth', 'başka prettier ayarı olmamalı: prettier.config.js']);
+  });
+});
