@@ -5,6 +5,7 @@ import { sourceFiles } from '#src/source/source-files';
 import type { App, Finding, Step } from '#src/types';
 import { commentFindings } from './comments';
 import { componentFindings } from './components';
+import { duplicateQueryFindings } from './duplicate-queries';
 import { emptyTestFindings } from './empty-tests';
 import { englishNameFindings } from './english-names';
 import { hookFindings } from './hooks';
@@ -39,7 +40,7 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
 
 export const structureStep: Step = {
   key: 'structure',
-  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test ve migration',
+  title: 'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration ve tekrar eden sorgu',
   run: async (app) => {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: 'sheriff.json', text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
@@ -49,6 +50,13 @@ export const structureStep: Step = {
     const sources = await Promise.all(files.map((path) => parseSource(app.dir, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = { translators: translatorTypes(sources), router: await detectRouter(app.dir, app.dependencies), resolve: moduleResolver(app.dir) };
-    return { findings: [...sources.flatMap((source) => sourceFindings(app, source, facts)), ...migrationAppFindings(app, inventory)], notes };
+    return {
+      findings: [
+        ...sources.flatMap((source) => sourceFindings(app, source, facts)),
+        ...migrationAppFindings(app, inventory),
+        ...duplicateQueryFindings(app, sources, facts.resolve),
+      ],
+      notes,
+    };
   },
 };
