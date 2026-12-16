@@ -69,15 +69,32 @@ describe('setupStep', () => {
 });
 
 describe('setupStep pre-push and root', () => {
-  it('accepts a pre-push hook running several apps under set -e and a hooks path written as ./.githooks', async () => {
+  it('accepts a pre-push hook running every end-to-end app under set -e, a move to the repo root and a hooks path written as ./.githooks', async () => {
     const root = await wiredRoot();
-    await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nset -e\nbun run --cwd api test:e2e\ncd web\nbun run test:e2e\n');
+    const apps = [makeApp(join(root, 'api'), { scripts: { 'test:e2e': 'jest' } }), makeApp(join(root, 'web'), { scripts: { 'test:e2e': 'playwright test' } })];
+    const hook = '#!/bin/sh\nset -e\ncd "$(git rev-parse --show-toplevel)"\nbun run --cwd api test:e2e\nbun run --cwd ./web/ test:e2e\n';
+    await writeFile(join(root, '.githooks', 'pre-push'), hook);
     await chmod(join(root, '.githooks', 'pre-push'), EXECUTABLE);
     await runCommand(['git', 'config', 'core.hooksPath', './.githooks/'], root);
-    expect(await run(root, [makeApp(join(root, 'api'), { scripts: { 'test:e2e': 'jest' } })])).toEqual([]);
+    expect(await run(root, apps)).toEqual([]);
     await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nbun run --cwd api test:e2e\nbun run --cwd web test:e2e\n');
-    expect(await run(root, [makeApp(join(root, 'api'), { scripts: { 'test:e2e': 'jest' } })])).toEqual([
-      '.githooks/pre-push: birden çok komutlu kanca set -e ile başlamalı, yoksa ilk komutun hatası yutulur',
+    expect(await run(root, apps)).toEqual(['.githooks/pre-push: birden çok komutlu kancanın ilk satırı set -e olmalı, yoksa ilk komutun hatası yutulur']);
+    await writeFile(join(root, '.githooks', 'pre-push'), '#!/bin/sh\nset -e\nexec bun run --cwd api test:e2e\n');
+    expect(await run(root, apps)).toEqual(['.githooks/pre-push: pre-push web uygulamasının uçtan uca testlerini çalıştırmıyor: bun run --cwd web test:e2e']);
+  });
+
+  it('fails a command followed by another line, an exec before the end and a move into an app folder', async () => {
+    const root = await wiredRoot();
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\nbun run check\ncd "$(git rev-parse --show-toplevel)"\n');
+    await writeFile(join(root, '.githooks', 'commit-msg'), '#!/bin/sh\nset -e\nexec bunx sheriff commit-msg "$1"\nbunx sheriff commit-msg "$1"\n');
+    expect(await run(root, [])).toEqual([
+      '.githooks/pre-commit: komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı ya da set -e ile başlanmalı)',
+      '.githooks/commit-msg: exec kancayı bitirir, ardındaki satırlar hiç çalışmaz: exec bunx sheriff commit-msg "$1"',
+    ]);
+    await writeFile(join(root, '.githooks', 'pre-commit'), '#!/bin/sh\ncd web\nexec bun run check\n');
+    await writeFile(join(root, '.githooks', 'commit-msg'), COMMIT_MSG);
+    expect(await run(root, [])).toEqual([
+      '.githooks/pre-commit: kancada izin verilmeyen satır: cd web (kanca yalnız check çalıştırmalı: exec bun run --silent check --quiet)',
     ]);
   });
 

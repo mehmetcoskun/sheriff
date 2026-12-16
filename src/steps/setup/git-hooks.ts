@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { join, relative, resolve } from 'node:path';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding } from '#src/types';
 
@@ -10,7 +10,11 @@ const E2E_SCRIPT = 'test:e2e';
 // Git does not put node_modules/.bin on a hook's PATH, so a local sheriff is reached through bun.
 const SHERIFF = String.raw`(?:bun\s+run(?:\s+--?[\w-]+)*\s+check|bunx\s+sheriff)`;
 const OPTIONS = String.raw`(?:\s+--?[\w-]+(?:[=\s][^\s;&|]+)?)*`;
-const SETUP_LINE = /^(set\s+-[a-z]*e[a-z]*|cd\s+[^\s;&|]+)$/;
+// A hook may only move to the repository root: any other folder runs that folder's own check script instead.
+const SETUP_LINE = /^(set\s+-[a-z]*e[a-z]*|cd\s+"\$\(git\s+rev-parse\s+--show-toplevel\)")$/;
+const CWD_OPTION = /--cwd(?:=|\s+)(\S+)/;
+const QUOTES = /^["']|["']$/g;
+const DIR_EDGES = /^\.\/|\/$/g;
 const STOPS_ON_ERROR = /^set\s+-[a-z]*e/;
 const EXEC_PREFIX = /^exec\s+/;
 const SHEBANG = /^#!/;
@@ -39,24 +43,55 @@ function effectiveLines(body: string): string[] {
   return lines.filter((line) => line !== '' && !SHEBANG.test(line) && !COMMENT.test(line));
 }
 
-// Only the command itself and harmless setup may run, so nothing can swallow its exit code or end the hook first.
-function bodyFindings(file: string, hook: Hook, body: string): Finding[] {
-  const lines = effectiveLines(body);
-  const commands = lines.filter((line) => hook.command.test(line.replace(EXEC_PREFIX, '')));
-  const others = lines.filter((line) => !commands.includes(line) && !SETUP_LINE.test(line));
-  const findings = others.map((line) => ({ file, text: `kancada izin verilmeyen satır: ${line} (kanca yalnız ${hook.purpose})` }));
-  if (commands.length === 0) findings.push({ file, text: `kanca ${hook.purpose}` });
-  if (commands.length > 1 && !lines.some((line) => STOPS_ON_ERROR.test(line)))
-    findings.push({ file, text: 'birden çok komutlu kanca set -e ile başlamalı, yoksa ilk komutun hatası yutulur' });
+// Without set -e a hook exits with its last line's code, so the command must come last; exec ends the hook, so nothing may follow it.
+function exitCodeFindings(file: string, lines: string[], commands: string[]): Finding[] {
+  const isStoppingOnError = STOPS_ON_ERROR.test(lines[0] ?? '');
+  const findings: Finding[] = [];
+  if (commands.length > 1 && !isStoppingOnError)
+    findings.push({ file, text: 'birden çok komutlu kancanın ilk satırı set -e olmalı, yoksa ilk komutun hatası yutulur' });
+  if (commands.length === 1 && !isStoppingOnError && lines.at(-1) !== commands[0])
+    findings.push({
+      file,
+      text: 'komuttan sonra satır var; kanca son satırın çıkış koduyla biter, komutun hatası yutulur (komut son satır olmalı ya da set -e ile başlanmalı)',
+    });
+  const earlyExec = lines.slice(0, -1).filter((line) => EXEC_PREFIX.test(line));
+  findings.push(...earlyExec.map((line) => ({ file, text: `exec kancayı bitirir, ardındaki satırlar hiç çalışmaz: ${line}` })));
   return findings;
 }
 
-async function hookFindings(root: string, hook: Hook): Promise<Finding[]> {
+// Only the command itself and harmless setup may run, so nothing can swallow its exit code or end the hook first.
+function bodyFindings(file: string, hook: Hook, lines: string[]): Finding[] {
+  const commands = lines.filter((line) => hook.command.test(line.replace(EXEC_PREFIX, '')));
+  const others = lines.filter((line) => !commands.includes(line) && !SETUP_LINE.test(line));
+  const findings = others.map((line) => ({ file, text: `kancada izin verilmeyen satır: ${line} (kanca yalnız ${hook.purpose})` }));
+  if (commands.length === 0) return [...findings, { file, text: `kanca ${hook.purpose}` }];
+  return [...findings, ...exitCodeFindings(file, lines, commands)];
+}
+
+function cwdOf(line: string): string {
+  const value = line.match(CWD_OPTION)?.[1] ?? '';
+  return value.replace(QUOTES, '').replace(DIR_EDGES, '');
+}
+
+// Every app with end-to-end tests must run them before a push, not just the first one written into the hook.
+function e2eCoverageFindings(file: string, lines: string[], e2eDirs: string[]): Finding[] {
+  const covered = new Set(lines.filter((line) => PRE_PUSH.command.test(line.replace(EXEC_PREFIX, ''))).map(cwdOf));
+  return e2eDirs
+    .filter((dir) => !covered.has(dir))
+    .map((dir) => ({
+      file,
+      text: `pre-push ${dir === '' ? 'kökteki' : dir} uygulamasının uçtan uca testlerini çalıştırmıyor: bun run${dir === '' ? '' : ` --cwd ${dir}`} test:e2e`,
+    }));
+}
+
+async function hookFindings(root: string, hook: Hook, e2eDirs: string[]): Promise<Finding[]> {
   const path = join(root, HOOKS_DIR, hook.name);
   const file = `${HOOKS_DIR}/${hook.name}`;
   if (!existsSync(path)) return [{ file, text: `kanca yok; ${hook.purpose}` }];
   const findings = (statSync(path).mode & EXECUTE_BITS) === 0 ? [{ file, text: 'kanca çalıştırılabilir değil (chmod +x)' }] : [];
-  return [...findings, ...bodyFindings(file, hook, await readFile(path, 'utf8'))];
+  const lines = effectiveLines(await readFile(path, 'utf8'));
+  const coverage = hook === PRE_PUSH ? e2eCoverageFindings(file, lines, e2eDirs) : [];
+  return [...findings, ...bodyFindings(file, hook, lines), ...coverage];
 }
 
 async function hooksPathFindings(root: string): Promise<Finding[]> {
@@ -68,8 +103,8 @@ async function hooksPathFindings(root: string): Promise<Finding[]> {
 
 // Rules only hold if they run before every commit; commit messages only through commit-msg, end-to-end tests before push.
 export async function gitHookFindings(root: string, apps: App[]): Promise<Finding[]> {
-  const hasE2e = apps.some((app) => app.scripts[E2E_SCRIPT] !== undefined);
-  const hooks = hasE2e ? [PRE_COMMIT, COMMIT_MSG, PRE_PUSH] : [PRE_COMMIT, COMMIT_MSG];
-  const perHook = await Promise.all(hooks.map((hook) => hookFindings(root, hook)));
+  const e2eDirs = apps.filter((app) => app.scripts[E2E_SCRIPT] !== undefined).map((app) => relative(root, app.dir));
+  const hooks = e2eDirs.length > 0 ? [PRE_COMMIT, COMMIT_MSG, PRE_PUSH] : [PRE_COMMIT, COMMIT_MSG];
+  const perHook = await Promise.all(hooks.map((hook) => hookFindings(root, hook, e2eDirs)));
   return [...(await hooksPathFindings(root)), ...perHook.flat()];
 }
