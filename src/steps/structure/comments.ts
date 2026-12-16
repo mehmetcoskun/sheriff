@@ -4,7 +4,8 @@ import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
 
 // Suppressions hide what the check exists to see; tools read them only at a comment's start, so a mention is not one.
-const SUPPRESSION = /^[\s*]*(oxlint-disable|eslint-disable|prettier-ignore|jscpd:ignore|@ts-(ignore|nocheck|expect-error)\b)/;
+const SUPPRESSION =
+  /^[\s*]*((?:oxlint|eslint)-disable(?:-next-line|-line)?|prettier-ignore(?:-start|-end)?|jscpd:ignore(?:-start|-end)?|@ts-(?:ignore|nocheck|expect-error))(?![\w-])/;
 const ONLY_SPACE = /^\s*$/;
 
 // Line comments with only whitespace between them read as one comment, so a paragraph of // lines is still multi-line.

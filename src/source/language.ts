@@ -20,13 +20,15 @@ const TOKEN = /[\p{L}\p{N}_.$]+/gu;
 // camelCase, dotted paths, snake_case, numbers and ALLCAPS are code, not language.
 const CODE_LIKE = /\p{Ll}\p{Lu}|[._$\p{N}]|^\p{Lu}{2,}$/u;
 const MIN_TURKISH_SCORE = 2;
-const SHORT_NOTE_WORDS = 3;
 
-type LanguageScore = { turkish: number; english: number; words: number; hasTurkishWord: boolean };
+type LanguageScore = { turkish: number; english: number; words: number };
+
+// A full stop or ellipsis ending a sentence belongs to the sentence, not to the word ("Sepet boş.").
+const SENTENCE_END = /\.+$/;
 
 function proseWords(text: string): string[] {
-  const tokens = text.replace(QUOTED, ' ').match(TOKEN) ?? [];
-  return tokens.filter((token) => !CODE_LIKE.test(token));
+  const tokens = (text.replace(QUOTED, ' ').match(TOKEN) ?? []).map((token) => token.replace(SENTENCE_END, ''));
+  return tokens.filter((token) => token !== '' && !CODE_LIKE.test(token));
 }
 
 function languageScore(text: string): LanguageScore {
@@ -35,15 +37,14 @@ function languageScore(text: string): LanguageScore {
   const turkishWords = lower.filter((word) => TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word));
   const turkishLetters = words.filter((word) => TURKISH_LETTER.test(word) && !TURKISH_WORDS.has(word.toLocaleLowerCase('tr')));
   const english = lower.filter((word) => ENGLISH_WORDS.has(word)).length;
-  return { turkish: turkishWords.length + turkishLetters.length, english, words: words.length, hasTurkishWord: turkishWords.length > 0 };
+  return { turkish: turkishWords.length + turkishLetters.length, english, words: words.length };
 }
 
-// Turkish when it outweighs English, or a single word that is a Turkish function word or suffixed form.
+// Turkish when it outweighs English, or when it has a Turkish sign and no English function word at all.
 export function isTurkishProse(text: string): boolean {
   const score = languageScore(text);
-  if (score.words === 1) return score.hasTurkishWord;
-  // A note of a few words ("Sepet boş") rarely carries two Turkish signs; with no English word beside it, one is enough.
-  if (score.words <= SHORT_NOTE_WORDS && score.english === 0) return score.turkish > 0;
+  // English prose of any length leans on function words; with none of them, a single Turkish sign ("Sepet boş", "Firmadan çıkmış olanlar yoktur") decides.
+  if (score.english === 0) return score.turkish > 0;
   return score.turkish >= MIN_TURKISH_SCORE && score.turkish > score.english;
 }
 

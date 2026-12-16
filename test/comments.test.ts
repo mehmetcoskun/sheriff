@@ -54,9 +54,13 @@ describe('commentFindings', () => {
   it('fails a short Turkish note on one Turkish sign, but not short English or code notes', () => {
     const findingsOf = (lines: string[]) => lines.map((line) => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length);
     expect(findingsOf(['// Sepet boş', '// Admin paneli için', '// Ödeme ekranı'])).toEqual([1, 1, 1]);
+    expect(findingsOf(['// Sepet boş.', '// Boş', '// Güncelle...', '// Empty.', '// Done'])).toEqual([1, 1, 1, 0, 0]);
+    expect(findingsOf(['// Firmadan çıkmış olanlar yoktur.', '// Returns cached tenant settings quickly'])).toEqual([1, 0]);
     expect(findingsOf(['// Cart is empty', '// Admin panel', '// See getSepetToplamı', '// Turkish İstanbul for the café'])).toEqual([0, 0, 0, 0]);
   });
+});
 
+describe('commentFindings directives', () => {
   it('fails directives at the start of a comment, but not a sentence that mentions one', () => {
     const countOf = (line: string) => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length;
     const directives = [
@@ -69,6 +73,9 @@ describe('commentFindings', () => {
     ];
     expect(directives.map(countOf)).toEqual([1, 1, 1, 1, 1, 1]);
     expect(countOf('// We reject prettier-ignore to keep formatting consistent.')).toBe(0);
+    expect(
+      ['// prettier-ignored files remain as they are', '// eslint-disabled rules are listed in the README', '// @ts-ignores are banned'].map(countOf),
+    ).toEqual([0, 0, 0]);
   });
 
   it('ignores code-like words when weighing the language', () => {
