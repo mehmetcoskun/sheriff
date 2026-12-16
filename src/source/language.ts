@@ -20,6 +20,7 @@ const TOKEN = /[\p{L}\p{N}_.$]+/gu;
 // camelCase, dotted paths, snake_case, numbers and ALLCAPS are code, not language.
 const CODE_LIKE = /\p{Ll}\p{Lu}|[._$\p{N}]|^\p{Lu}{2,}$/u;
 const MIN_TURKISH_SCORE = 2;
+const SHORT_NOTE_WORDS = 3;
 
 type LanguageScore = { turkish: number; english: number; words: number; hasTurkishWord: boolean };
 
@@ -41,6 +42,8 @@ function languageScore(text: string): LanguageScore {
 export function isTurkishProse(text: string): boolean {
   const score = languageScore(text);
   if (score.words === 1) return score.hasTurkishWord;
+  // A note of a few words ("Sepet boş") rarely carries two Turkish signs; with no English word beside it, one is enough.
+  if (score.words <= SHORT_NOTE_WORDS && score.english === 0) return score.turkish > 0;
   return score.turkish >= MIN_TURKISH_SCORE && score.turkish > score.english;
 }
 

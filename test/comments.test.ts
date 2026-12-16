@@ -51,6 +51,12 @@ describe('commentFindings', () => {
     expect(findingsOf(english)).toEqual([0, 0]);
   });
 
+  it('fails a short Turkish note on one Turkish sign, but not short English or code notes', () => {
+    const findingsOf = (lines: string[]) => lines.map((line) => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length);
+    expect(findingsOf(['// Sepet boş', '// Admin paneli için', '// Ödeme ekranı'])).toEqual([1, 1, 1]);
+    expect(findingsOf(['// Cart is empty', '// Admin panel', '// See getSepetToplamı', '// Turkish İstanbul for the café'])).toEqual([0, 0, 0, 0]);
+  });
+
   it('ignores code-like words when weighing the language', () => {
     const source = parse('src/a.ts', ['// Calls user.yoksa and sepet_toplam via getSepetToplamı', 'export const a = 1;']);
     expect(commentFindings(source)).toEqual([]);
