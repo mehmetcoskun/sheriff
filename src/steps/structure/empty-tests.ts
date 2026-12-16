@@ -8,7 +8,7 @@ const TEST_FUNCTIONS = new Set(['it', 'test']);
 // Modifiers that still declare a test: `it.only(...)`, and those called first with a table or condition: `it.each([...])(...)`.
 const MODIFIERS = new Set(['only', 'skip', 'concurrent', 'sequential', 'fails', 'failing', 'todo']);
 const CALLED_MODIFIERS = new Set(['each', 'for', 'runIf', 'skipIf']);
-const ASYNC_MATCHERS = new Set(['resolves', 'rejects']);
+const EXPECT = 'expect';
 const WRAPPED: Record<string, string> = {
   ParenthesizedExpression: 'expression',
   AwaitExpression: 'argument',
@@ -25,14 +25,14 @@ function unwrapped(node: AstNode): AstNode {
   return isNode(inner) ? unwrapped(inner) : node;
 }
 
-// Local names a test library's `it` / `test` arrive under, aliases included.
-function importedTestNames(source: ParsedSource): Set<string> {
+// Local names the given exports of a test library arrive under, aliases included.
+function importedNames(source: ParsedSource, wanted: Set<string>): Set<string> {
   const names = new Set<string>();
   walk(source.program, (node) => {
     if (node.type !== 'ImportSpecifier') return;
     const imported = nameOf(field(node, 'imported'));
     const local = nameOf(field(node, 'local'));
-    if (imported !== null && local !== null && TEST_FUNCTIONS.has(imported)) names.add(local);
+    if (imported !== null && local !== null && wanted.has(imported)) names.add(local);
   });
   return names;
 }
@@ -64,22 +64,21 @@ function isTestCall(call: AstNode, ancestors: AstNode[], imported: Set<string>):
   return TEST_FUNCTIONS.has(name) && !isLocalName(name, ancestors);
 }
 
-function isExpectCall(value: AstNode): boolean {
+// `expect(x)` or an imported alias of it; `.resolves` / `.rejects` in between make it a check that a promise settles, which is behaviour (R5.2).
+function isExpectCall(value: AstNode, expects: Set<string>): boolean {
   const node = unwrapped(value);
-  const object = field(node, 'object');
-  if (node.type === 'MemberExpression' && ASYNC_MATCHERS.has(nameOf(field(node, 'property')) ?? '')) return isNode(object) && isExpectCall(object);
-  return node.type === 'CallExpression' && nameOf(field(node, 'callee')) === 'expect';
+  return node.type === 'CallExpression' && expects.has(nameOf(field(node, 'callee')) ?? '');
 }
 
-// `expect(x).toBeDefined()`, also through `.resolves` / `.rejects`; `.not` asks something else.
-function isDefinedCheck(expression: AstNode): boolean {
+// `expect(x).toBeDefined()` straight on its subject; `.not` asks something else.
+function isDefinedCheck(expression: AstNode, expects: Set<string>): boolean {
   const call = unwrapped(expression);
   const callee = field(call, 'callee');
   if (call.type !== 'CallExpression' || !isNode(callee)) return false;
   const member = unwrapped(callee);
   if (member.type !== 'MemberExpression' || nameOf(field(member, 'property')) !== EMPTY_MATCHER) return false;
   const subject = field(member, 'object');
-  return isNode(subject) && isExpectCall(subject);
+  return isNode(subject) && isExpectCall(subject, expects);
 }
 
 // The one statement of a block body, whether it states the assertion or returns it.
@@ -93,7 +92,7 @@ function onlyExpression(body: AstNode): AstNode | null {
 }
 
 // The body is the first function after the name, so `test(name, { timeout }, fn)` and `test(name, fn, timeout)` both count.
-function isEmptyTest(call: AstNode): boolean {
+function isEmptyTest(call: AstNode, expects: Set<string>): boolean {
   const args = field(call, 'arguments');
   const body = Array.isArray(args)
     ? args
@@ -104,16 +103,17 @@ function isEmptyTest(call: AstNode): boolean {
     : undefined;
   const inner = body ? field(body, 'body') : null;
   const expression = isNode(inner) ? onlyExpression(inner) : null;
-  return expression !== null && isDefinedCheck(expression);
+  return expression !== null && isDefinedCheck(expression, expects);
 }
 
 // A test that only asks whether something exists checks nothing the type checker does not already know.
 export function emptyTestFindings(source: ParsedSource): Finding[] {
   if (!TEST_CODE_FILE.test(source.path)) return [];
-  const imported = importedTestNames(source);
+  const imported = importedNames(source, TEST_FUNCTIONS);
+  const expects = new Set([EXPECT, ...importedNames(source, new Set([EXPECT]))]);
   const findings: Finding[] = [];
   walk(source.program, (node, ancestors) => {
-    if (node.type !== 'CallExpression' || !isTestCall(node, ancestors, imported) || !isEmptyTest(node)) return;
+    if (node.type !== 'CallExpression' || !isTestCall(node, ancestors, imported) || !isEmptyTest(node, expects)) return;
     findings.push({ file: source.path, ...source.at(node.start), text: 'boş test: yalnız toBeDefined() bakıyor; bir davranışı sına ya da testi sil' });
   });
   return findings;

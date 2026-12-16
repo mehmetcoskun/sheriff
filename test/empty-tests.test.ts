@@ -38,7 +38,7 @@ describe('emptyTestFindings', () => {
 });
 
 describe('emptyTestFindings: call and body forms', () => {
-  it('resolves the test call through modifiers, tables, option objects, returns, parentheses and async matchers', () => {
+  it('resolves the test call through modifiers, tables, option objects, returns and parentheses', () => {
     const lines = [
       "it('return', () => { return expect(x).toBeDefined(); });",
       "test('paren', () => (expect(x).toBeDefined()));",
@@ -47,8 +47,19 @@ describe('emptyTestFindings: call and body forms', () => {
       "it('resolves', async () => { await expect(load()).resolves.toBeDefined(); });",
       "test.skipIf(isCi)('condition', () => expect(x).toBeDefined());",
       "test('timeout after', () => expect(x).toBeDefined(), 500);",
+      "it('rejects', async () => { await expect(fail()).rejects.toBeDefined(); });",
     ];
-    expect(linesOf('src/a.test.ts', lines)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+    // A promise that must resolve or reject is behaviour, not an existence check (R5.2).
+    expect(linesOf('src/a.test.ts', lines)).toEqual([1, 2, 3, 4, 6, 7]);
+  });
+
+  it('reads an imported alias of expect as expect (review 7)', () => {
+    const lines = [
+      "import { expect as check, it } from 'vitest';",
+      "it('alias', () => check(x).toBeDefined());",
+      "it('other', () => verify(x).toBeDefined());",
+    ];
+    expect(linesOf('src/a.test.ts', lines)).toEqual([2]);
   });
 
   it('follows an alias of the imported test function and skips calls that are not tests', () => {
