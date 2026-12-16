@@ -1,5 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join, matchesGlob } from 'node:path';
 import { withoutFiles } from '#src/source/filtered-copy';
 import { BUN, MANIFEST_FILE } from '#src/source/known-names';
@@ -8,6 +7,7 @@ import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { userIgnoredFiles } from '#src/source/project-files';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
+import { scratchDir } from '#src/source/scratch-dir';
 import type { App, Finding, Step } from '#src/types';
 import { exposedEnums, isExposedMember } from './exposed-enums';
 import { knipSetup } from './knip-config';
@@ -121,7 +121,7 @@ export const unusedStep: Step = {
   isInstallNeeded: true,
   title: 'Kullanılmayan dosya, export ve paket yok',
   run: async (app) => {
-    const scratch = await mkdtemp(join(tmpdir(), 'sheriff-knip-'));
+    const scratch = await scratchDir('sheriff-knip-');
     try {
       return await runKnip(app, scratch);
     } finally {

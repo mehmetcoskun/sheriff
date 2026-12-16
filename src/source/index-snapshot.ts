@@ -1,9 +1,9 @@
-import { appendFile, copyFile, mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { appendFile, copyFile, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { DIRECTORY, EXCLUDE_STANDARD, LS_FILES, OTHERS, REV_PARSE } from './git-args';
 import { GIT, NUL } from './known-names';
 import { runCommand } from './run-command';
+import { scratchDir } from './scratch-dir';
 
 // Where a repository keeps its own data, and the parts of it the snapshot writes.
 const DOT_GIT = '.git';
@@ -74,7 +74,7 @@ function snapshotError(error: unknown): SnapshotError {
 
 // The staged tree is what gets committed; unstaged edits and untracked files neither block the commit nor hide its problems.
 export async function withIndexSnapshot<Result>(root: string, hookIndex: string | null, run: (snapshot: string) => Promise<Result>): Promise<Result> {
-  const snapshot = await mkdtemp(join(tmpdir(), 'sheriff-index-')).catch((error: unknown) => {
+  const snapshot = await scratchDir('sheriff-index-').catch((error: unknown) => {
     throw snapshotError(error);
   });
   try {

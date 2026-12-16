@@ -1,10 +1,10 @@
 import { constants, existsSync } from 'node:fs';
-import { copyFile, mkdir, mkdtemp, realpath, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { copyFile, mkdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
 import { CACHED, EXCLUDE_STANDARD, LS_FILES, OTHERS, REV_PARSE } from './git-args';
 import { git, linkIgnored } from './index-snapshot';
 import { NUL } from './known-names';
+import { scratchDir } from './scratch-dir';
 
 async function copyAll(top: string, copy: string, left: Set<string>): Promise<void> {
   const listed = await git([LS_FILES, '-z', CACHED, OTHERS, EXCLUDE_STANDARD], top);
@@ -21,7 +21,7 @@ export async function withoutFiles<Result>(appDir: string, left: string[], run: 
   if (left.length === 0) return run(appDir);
   const top = await git([REV_PARSE, '--show-toplevel'], appDir);
   const appPath = relative(await realpath(top), await realpath(appDir));
-  const copy = await mkdtemp(join(tmpdir(), 'sheriff-copy-'));
+  const copy = await scratchDir('sheriff-copy-');
   try {
     await copyAll(top, copy, new Set(left.map((path) => join(appPath, path))));
     await linkIgnored(top, copy);

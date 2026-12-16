@@ -1,11 +1,11 @@
 import { realpathSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { rm } from 'node:fs/promises';
 import { join } from 'node:path';
 import { appBin } from '#src/source/app-bin';
 import { MANIFEST_FILE } from '#src/source/known-names';
 import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
+import { scratchDir } from '#src/source/scratch-dir';
 import type { App, Finding, Step, StepOutcome } from '#src/types';
 import { readTestReport, type TestReport } from './test-report';
 import { tail, toolError } from './tool-output';
@@ -70,7 +70,7 @@ function countNote({ passed, failed, skipped }: TestReport['counts'], files: num
 // A test file the runner's own include pattern leaves out would otherwise pass without ever running.
 async function runTests(app: App, bin: string, runner: Runner, tests: string[]): Promise<StepOutcome> {
   const ignored = (await userIgnoredFiles(app)).filter(isUnitTestFile);
-  const scratch = await mkdtemp(join(tmpdir(), 'sheriff-tests-'));
+  const scratch = await scratchDir('sheriff-tests-');
   try {
     const command = await runner.command(bin, scratch, { tests, ignored });
     const { code, output } = await runCommand(command.argv, app.dir);
