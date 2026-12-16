@@ -47,6 +47,16 @@ describe('magicNumberFindings', () => {
     expect(linesOf('src/box.ts', lines)).toEqual([1, 2, 3, 3, 4, 5, 6]);
   });
 
+  it('reads the sign through parentheses and casts, and exempts only the global parseInt radix', () => {
+    const lines = ['send(-(2));', 'send(-(3 as number));', 'send(-(-(-1)));', "other.parseInt('7', 700);", "Number.parseInt('7', 16);"];
+    const findings = magicNumberFindings(parse('src/send.ts', lines));
+    expect(findings.map((finding) => [finding.line, finding.column, finding.text.split(';')[0]])).toEqual([
+      [1, 6, 'sihirli sayı -2'],
+      [2, 6, 'sihirli sayı -3'],
+      [4, 21, 'sihirli sayı 700'],
+    ]);
+  });
+
   it('sees through parentheses, casts and satisfies', () => {
     const lines = ['export const delays = { first: (100), second: 200 as const, third: 300 satisfies number };'];
     expect(linesOf('src/delays.ts', lines)).toEqual([1, 1, 1]);

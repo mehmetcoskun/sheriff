@@ -1,13 +1,14 @@
 import type { Statement } from 'oxc-parser';
 import type { ParsedSource } from '#src/source/parse-source';
 import { TEST_CODE_FILE } from '#src/source/test-files';
-import { field, walk, type AstNode } from '#src/source/walk';
+import { field, isNode, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 
 const ALLOWED = new Set([-1, 0, 1, 2]);
 const UPPER_SNAKE = /^[A-Z][A-Z0-9_]*$/;
 const WRAPPERS = new Set(['ParenthesizedExpression', 'TSAsExpression', 'TSSatisfiesExpression', 'TSNonNullExpression', 'UnaryExpression']);
-const RADIX_FUNCTIONS = new Set(['parseInt']);
+const RADIX_FUNCTION = 'parseInt';
+const NUMBER_GLOBAL = 'Number';
 const RADIX_ARGUMENT = 1;
 
 type Range = { start: number; end: number };
@@ -25,21 +26,30 @@ function namedConstantRanges(body: Statement[]): Range[] {
   });
 }
 
-function signedValue(node: AstNode, parent: AstNode | undefined): number | null {
-  const value = field(node, 'value');
-  if (node.type !== 'Literal' || typeof value !== 'number') return null;
-  return parent?.type === 'UnaryExpression' && field(parent, 'operator') === '-' ? -value : value;
+type Signed = { value: number; start: number };
+
+// `-2`, `-(2)` and `-(2 as number)` are all minus two; the sign is read through parentheses and casts, and the finding starts at the minus.
+function signedValue(node: AstNode, ancestors: AstNode[]): Signed | null {
+  const raw = field(node, 'value');
+  if (node.type !== 'Literal' || typeof raw !== 'number') return null;
+  let signed = { value: raw, start: node.start };
+  for (let index = ancestors.length - 1; index >= 0; index--) {
+    const ancestor = ancestors[index];
+    if (!ancestor || !WRAPPERS.has(ancestor.type)) break;
+    if (ancestor.type === 'UnaryExpression' && field(ancestor, 'operator') === '-') signed = { value: -signed.value, start: ancestor.start };
+  }
+  return signed;
 }
 
-function nameOf(node: unknown): string {
-  return typeof node === 'object' && node !== null && 'name' in node && typeof node.name === 'string' ? node.name : '';
-}
-
-// `parseInt` and `Number.parseInt` alike: a plain call names the function, a member call names its property.
-function calleeName(call: AstNode): string {
+// Only the global `parseInt` and `Number.parseInt` take a radix; a method of the same name on another object is just a call.
+function isRadixCall(call: AstNode): boolean {
   const callee = field(call, 'callee');
-  if (typeof callee !== 'object' || callee === null) return '';
-  return 'property' in callee ? nameOf(callee.property) : nameOf(callee);
+  if (!isNode(callee)) return false;
+  if (callee.type === 'Identifier') return field(callee, 'name') === RADIX_FUNCTION;
+  if (callee.type !== 'MemberExpression' || field(callee, 'computed') === true) return false;
+  const object = field(callee, 'object');
+  const property = field(callee, 'property');
+  return isNode(object) && field(object, 'name') === NUMBER_GLOBAL && isNode(property) && field(property, 'name') === RADIX_FUNCTION;
 }
 
 // The place a number is used, once parentheses, casts and its sign are looked through.
@@ -57,7 +67,7 @@ function isExempt(node: AstNode, ancestors: AstNode[]): boolean {
   if (holder.type === 'VariableDeclarator') return field(holder, 'init') === value;
   if (holder.type === 'PropertyDefinition') return field(holder, 'readonly') === true && field(holder, 'value') === value;
   const args = field(holder, 'arguments');
-  return holder.type === 'CallExpression' && RADIX_FUNCTIONS.has(calleeName(holder)) && Array.isArray(args) && args[RADIX_ARGUMENT] === value;
+  return holder.type === 'CallExpression' && isRadixCall(holder) && Array.isArray(args) && args[RADIX_ARGUMENT] === value;
 }
 
 // The number as written (0x1f1e6, 10_000), so the finding can be found by searching the file.
@@ -72,13 +82,13 @@ export function magicNumberFindings(source: ParsedSource): Finding[] {
   const named = namedConstantRanges(source.program.body);
   const findings: Finding[] = [];
   walk(source.program, (node, ancestors) => {
-    const number = signedValue(node, ancestors.at(-1));
-    if (number === null || ALLOWED.has(number) || named.some((range) => node.start >= range.start && node.end <= range.end) || isExempt(node, ancestors))
+    const signed = signedValue(node, ancestors);
+    if (signed === null || ALLOWED.has(signed.value) || named.some((range) => node.start >= range.start && node.end <= range.end) || isExempt(node, ancestors))
       return;
     findings.push({
       file: source.path,
-      ...source.at(number < 0 ? (ancestors.at(-1)?.start ?? node.start) : node.start),
-      text: `sihirli sayı ${sourceText(source, node, number)}; adı olan bir sabite (UPPER_SNAKE) taşınmalı`,
+      ...source.at(signed.start),
+      text: `sihirli sayı ${sourceText(source, node, signed.value)}; adı olan bir sabite (UPPER_SNAKE) taşınmalı`,
     });
   });
   return findings;
