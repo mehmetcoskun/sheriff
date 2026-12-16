@@ -1,4 +1,4 @@
-import { GRANDPARENT, MAX_ALIASES } from '#src/source/known-names';
+import { MAX_ALIASES } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
@@ -6,7 +6,7 @@ import { codeIndex, declarationOf, type CodeFile, type CodeIndex, type Located }
 import { children } from '#src/steps/i18n/key-sources';
 import type { App, Finding } from '#src/types';
 import type { ModuleResolver } from './module-resolver';
-import { hashKey, NOT_STATIC, objectLiteralOf, propertyName, staticValue } from './static-values';
+import { hashKey, NOT_STATIC, objectLiteralOf, propertyName, resolvedExpression, staticValue } from './static-values';
 
 // KK 6: one query is written once; the same static key, or the same GraphQL document sent with the same variables, in two query calls is a copy of it.
 const QUERY_CALLS = new Set(['useQuery', 'useSuspenseQuery', 'useInfiniteQuery', 'useSuspenseInfiniteQuery', 'useLazyQuery', 'useBackgroundQuery']);
@@ -17,6 +17,9 @@ const RELATIVE = /^[./]/;
 type Seen = Map<string, string>;
 
 const VARIABLES = 'variables';
+const QUERY_FN = 'queryFn';
+// urql and Apollo's client take the document as `query` (or `document` in graphql-request's object form).
+const DOCUMENT_KEYS = ['query', 'document'];
 const NO_VARIABLES = 'none';
 
 function packageImport(name: string, ancestors: AstNode[]): AstNode | null {
@@ -93,47 +96,64 @@ function documentOf(reference: Located, index: CodeIndex): string | null {
   return null;
 }
 
-// A name read as a value: not a property after a dot, not an object key.
-function isValueReference(node: AstNode, parent: AstNode | undefined): boolean {
-  if (node.type !== 'Identifier' || !parent) return node.type === 'Identifier';
-  if (parent.type === 'MemberExpression') return field(parent, 'property') !== node || field(parent, 'computed') === true;
-  if (parent.type === 'Property' && field(parent, 'key') === node) return field(parent, 'shorthand') === true;
-  return true;
+// A place a document is sent from, with the variables sent beside it: `undefined` when none are, null when they cannot be known.
+type Sent = { document: Located; variables: Located | 'open' | undefined };
+
+function sentWith(holder: Located, index: CodeIndex): Sent[] {
+  const document = DOCUMENT_KEYS.map((key) => optionEntry(holder, key, index)).find((entry) => entry !== null);
+  if (!document || document === 'open') return [];
+  const variables = optionEntry(holder, VARIABLES, index);
+  return [{ document, variables: variables ?? undefined }];
 }
 
-// One name inside a query call, with what it takes to read the code around it.
-type Reference = { node: AstNode; ancestors: AstNode[]; call: AstNode; file: CodeFile; index: CodeIndex };
+// Inside `queryFn`, a call that takes the document: `request(DOC, vars)`, `client.query({ query: DOC, variables })`.
+function sentFrom(fn: Located, index: CodeIndex): Sent[] {
+  const sent: Sent[] = [];
+  walk(fn.node, (node) => {
+    if (node.type !== 'CallExpression') return;
+    const args = children(node, 'arguments');
+    args.forEach((argument, position) => {
+      const next = args[position + 1];
+      const holder = argument.type === 'ObjectExpression' ? { node: argument, file: fn.file } : null;
+      if (holder) sent.push(...sentWith(holder, index));
+      else sent.push({ document: { node: argument, file: fn.file }, variables: next ? { node: next, file: fn.file } : undefined });
+    });
+  });
+  return sent;
+}
 
-// The variables a document is sent with: the argument after it (`request(DOC, vars)`) or Apollo's `variables` option; null when nothing is sent.
-function variablesNode({ node, ancestors, call, file, index }: Reference): Located | 'open' | null {
-  const parent = ancestors.at(-1);
-  if (parent?.type !== 'CallExpression') return 'open';
-  const args = children(parent, 'arguments');
-  const next = args[args.indexOf(node) + 1];
-  if (parent !== call || !next) return next ? { node: next, file } : null;
-  const options = objectAt(next, file, index);
-  return options ? optionEntry(options, VARIABLES, index) : 'open';
+// Apollo's `useQuery(DOC, { variables })`: the variables option, none without options, unknown when the options cannot be read.
+function apolloVariables(second: AstNode | undefined, file: CodeFile, index: CodeIndex): Sent['variables'] {
+  if (!second) return undefined;
+  const settings = objectAt(second, file, index);
+  return settings ? (optionEntry(settings, VARIABLES, index) ?? undefined) : 'open';
+}
+
+// The real points a hook sends a document from (Codex 12/4): its own first argument (Apollo `useQuery(DOC, { variables })`), a `query`/`document` option (urql), or a call inside `queryFn`; `meta`, `select` and other options send nothing.
+function sentBy(call: AstNode, file: CodeFile, index: CodeIndex): Sent[] {
+  const [first, second] = children(call, 'arguments');
+  const options = objectAt(first, file, index);
+  if (!options) return first ? [{ document: { node: first, file }, variables: apolloVariables(second, file, index) }] : [];
+  const queryFn = optionEntry(options, QUERY_FN, index);
+  const fn = queryFn && queryFn !== 'open' ? resolvedExpression(queryFn.node, queryFn.file, index) : null;
+  return [...sentWith(options, index), ...(fn ? sentFrom(fn, index) : [])];
 }
 
 // The variables hashed as a key is, or `none`; null when they depend on run time, so each call may send different ones.
-function variablesOf(reference: Reference): string | null {
-  const { ancestors, file, index } = reference;
-  const holder = ancestors.at(-1)?.type === 'Property' ? ancestors.at(GRANDPARENT) : undefined;
-  const found = holder?.type === 'ObjectExpression' ? optionEntry({ node: holder, file }, VARIABLES, index) : variablesNode(reference);
-  if (found === null) return NO_VARIABLES;
-  const value = found === 'open' ? NOT_STATIC : staticValue(found.node, found.file, index);
+function variablesKey(variables: Sent['variables'], index: CodeIndex): string | null {
+  if (variables === undefined) return NO_VARIABLES;
+  const value = variables === 'open' ? NOT_STATIC : staticValue(variables.node, variables.file, index);
   return value === NOT_STATIC ? null : hashKey(value);
 }
 
-// The GraphQL documents a query call sends, wherever they stand in it (`useQuery(DOC)`, `queryFn: () => api(DOC, vars)`), each with its variables; one whose variables depend on run time is a different query each time.
+// The GraphQL documents a query call sends, each with its variables; one whose variables depend on run time is a different query each time.
 function documentsIn(call: AstNode, file: CodeFile, index: CodeIndex): { name: string; key: string }[] {
   const documents = new Map<string, string>();
-  walk(call, (node, ancestors) => {
-    if (!isValueReference(node, ancestors.at(-1))) return;
-    const document = documentOf({ node, file }, index);
-    const variables = document === null ? null : variablesOf({ node, ancestors, call, file, index });
-    if (document !== null && variables !== null) documents.set(`${document}|${variables}`, document.split(':').at(-1) ?? '');
-  });
+  for (const { document, variables } of sentBy(call, file, index)) {
+    const name = documentOf(document, index);
+    const key = name === null ? null : variablesKey(variables, index);
+    if (name !== null && key !== null) documents.set(`${name}|${key}`, name.split(':').at(-1) ?? '');
+  }
   return [...documents].map(([key, name]) => ({ key, name }));
 }
 

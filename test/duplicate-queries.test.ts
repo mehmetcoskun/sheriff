@@ -144,3 +144,42 @@ describe('duplicate queries: what cannot be proven is unknown (R10.0, review 12)
     expect(await run({ 'src/use-a.ts': named, 'src/use-b.ts': keyed("['x']") })).toEqual([]);
   });
 });
+
+describe('duplicate queries: documents only where a query sends them (review 12)', () => {
+  const MESSAGE = 'aynı GraphQL belgesi iki sorguda: CUSTOMERS';
+
+  it('does not count a document that only stands in meta, select or another option', async () => {
+    const first = hook('useA', "{ queryKey: ['a'], queryFn: () => fetch('/a'), meta: { doc: CUSTOMERS } }");
+    const second = hook('useB', "{ queryKey: ['b'], queryFn: () => fetch('/b'), meta: { doc: CUSTOMERS } }");
+    expect(await run({ 'src/use-a.ts': first, 'src/use-b.ts': second })).toEqual([]);
+  });
+
+  it('reads the queryFn of an options object written as a constant, here or in another file', async () => {
+    const constant = (name: string, key: string): string[] => [
+      ...hook(name, 'options').slice(0, -1),
+      "import { request } from './request';",
+      `const options = { queryKey: ['${key}'], queryFn: () => request(CUSTOMERS) };`,
+      `export const ${name} = () => useQuery(options);`,
+    ];
+    const found = await run({
+      'src/request.ts': ['export const request = (doc: unknown) => doc;'],
+      'src/use-a.ts': constant('useA', 'a'),
+      'src/use-b.ts': constant('useB', 'b'),
+    });
+    expect(found).toEqual([`src/use-b.ts:6 ${MESSAGE} (önce: src/use-a.ts:6)`]);
+  });
+
+  it('reads a query option and an object passed to the client, with their variables', async () => {
+    const urql = (name: string, page: number): string[] => [
+      IMPORT,
+      "import { CUSTOMERS } from './documents';",
+      `export const ${name} = () => useQuery({ query: CUSTOMERS, variables: { page: ${String(page)} } });`,
+    ];
+    expect(await run({ 'src/use-a.ts': urql('useA', 1), 'src/use-b.ts': urql('useB', 1) })).toEqual([`src/use-b.ts:3 ${MESSAGE} (önce: src/use-a.ts:3)`]);
+    expect(await run({ 'src/use-a.ts': urql('useA', 1), 'src/use-b.ts': urql('useB', 2) })).toEqual([]);
+    const client = (name: string, key: string): string[] => hook(name, `{ queryKey: ['${key}'], queryFn: () => client.query({ query: CUSTOMERS }) }`);
+    expect(await run({ 'src/use-a.ts': client('useA', 'a'), 'src/use-b.ts': client('useB', 'b') })).toEqual([
+      `src/use-b.ts:4 ${MESSAGE} (önce: src/use-a.ts:4)`,
+    ]);
+  });
+});
