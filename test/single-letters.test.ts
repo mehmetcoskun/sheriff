@@ -341,3 +341,34 @@ describe('translatorTypes object members and scope (S1)', () => {
     expect(redLines(user)).toEqual([5, 9]);
   });
 });
+
+describe('translatorTypes through a local re-export of a package TFunction (S2)', () => {
+  const user = parse('src/features/label.ts', ["import type { TFunction } from '../i18n';", 'export const label = (t: TFunction) => t;']);
+  const letters = (barrel: string[]) =>
+    singleLetterFindings(user, translatorTypes([parse('src/i18n.ts', barrel), user])).map((finding) => letterOf(finding.text));
+
+  it.each([
+    ['export … from', ["export type { TFunction } from 'i18next';"]],
+    ['import then export', ["import type { TFunction } from 'react-i18next';", 'export type { TFunction };']],
+    ['export * from', ["export * from 'i18next';"]],
+  ])('frees t typed with i18next’s TFunction re-exported by %s', (_form, barrel) => {
+    expect(letters(barrel)).toEqual([]);
+  });
+
+  it.each([
+    ['another package', ["export type { TFunction } from 'some-other-pkg';"]],
+    ['a star export of another package', ["export * from 'some-other-pkg';"]],
+    ['a renamed other export', ["export type { TOptions as TFunction } from 'i18next';"]],
+  ])('keeps t red when the re-export is %s', (_form, barrel) => {
+    expect(letters(barrel)).toEqual(['t']);
+  });
+
+  it('keeps t red when two star exports give different TFunction types, which TypeScript exports neither of', () => {
+    const one = parse('src/one.ts', ['export type TFunction = (key: string) => string;']);
+    const two = parse('src/two.ts', ['export type TFunction = (key: string) => string;']);
+    const barrel = parse('src/i18n.ts', ["export * from './one';", "export * from './two';"]);
+    expect(singleLetterFindings(user, translatorTypes([one, two, barrel, user])).map((finding) => letterOf(finding.text))).toEqual(['t']);
+    const single = parse('src/i18n.ts', ["export * from './one';"]);
+    expect(singleLetterFindings(user, translatorTypes([one, single, user]))).toEqual([]);
+  });
+});

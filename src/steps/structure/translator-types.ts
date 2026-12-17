@@ -55,40 +55,45 @@ function declarationNode(body: Statement[], name: string): Statement | null {
   return null;
 }
 
-// `export { a as b }` and `export { a } from`, which TypeScript prefers to any `export *` whatever their order.
-function explicitExport(source: ParsedSource, name: string, lookup: Lookup): Declared | null | undefined {
+// `export { a as b }` and `export { a } from`, which TypeScript prefers to any `export *` whatever their order; a package's export is carried through as it is.
+function explicitExport(source: ParsedSource, name: string, lookup: Lookup): Resolved | undefined {
   for (const statement of source.program.body) {
     const specifier = statement.type === 'ExportNamedDeclaration' ? statement.specifiers.find((candidate) => nameOf(candidate.exported) === name) : undefined;
     if (statement.type !== 'ExportNamedDeclaration' || !specifier) continue;
     const local = nameOf(specifier.local);
-    if (statement.source === null) {
-      const resolved = resolveName(source, local, lookup);
-      return resolved && 'declared' in resolved ? resolved.declared : null;
-    }
-    const target = moduleOf(source.path, statement.source.value, lookup);
-    return target ? exported(target, local, lookup) : null;
+    return statement.source === null ? resolveName(source, local, lookup) : importedName(source, statement.source.value, local, lookup);
   }
   return undefined;
 }
 
+// What `export * from` a package gives is not read; only an i18n package's TFunction is known to be there.
+function packageStar(request: string, name: string): Resolved {
+  return name === TRANSLATION_TYPE && TRANSLATION_PACKAGES.has(request) ? { packageName: name, module: request } : null;
+}
+
+function resolvedKey(resolved: NonNullable<Resolved>): string {
+  return 'declared' in resolved ? `${resolved.declared.source.path}#${resolved.declared.name}` : `${resolved.module}#${resolved.packageName}`;
+}
+
 // `export * from`: a name only one of them gives; two different ones make it ambiguous, and TypeScript exports neither.
-function starExport(source: ParsedSource, name: string, lookup: Lookup): Declared | null {
-  const found = new Map<string, Declared>();
+function starExport(source: ParsedSource, name: string, lookup: Lookup): Resolved {
+  const found = new Map<string, NonNullable<Resolved>>();
   for (const statement of source.program.body) {
     if (statement.type !== 'ExportAllDeclaration' || statement.exported !== null) continue;
-    const target = moduleOf(source.path, statement.source.value, lookup);
-    const declared = target ? exported(target, name, lookup) : null;
-    if (declared) found.set(`${declared.source.path}#${declared.name}`, declared);
+    const request = statement.source.value;
+    const target = isAppRequest(request, lookup.aliases) ? moduleOf(source.path, request, lookup) : null;
+    const resolved = target ? exported(target, name, lookup) : packageStar(request, name);
+    if (resolved) found.set(resolvedKey(resolved), resolved);
   }
   return found.size === 1 ? ([...found.values()][0] ?? null) : null;
 }
 
 // What a module exports under a name: its own declaration, then an explicit re-export, then a single star export.
-function exported(source: ParsedSource, name: string, lookup: Lookup): Declared | null {
+function exported(source: ParsedSource, name: string, lookup: Lookup): Resolved {
   const key = `${source.path}#${name}`;
   if (lookup.visited.has(key)) return null;
   lookup.visited.add(key);
-  if (declarationNode(source.program.body, name)) return { source, name };
+  if (declarationNode(source.program.body, name)) return { declared: { source, name } };
   const explicit = explicitExport(source, name, lookup);
   return explicit === undefined ? starExport(source, name, lookup) : explicit;
 }
@@ -97,8 +102,7 @@ function exported(source: ParsedSource, name: string, lookup: Lookup): Declared 
 function importedName(source: ParsedSource, request: string, imported: string, lookup: Lookup): Resolved {
   if (!isAppRequest(request, lookup.aliases)) return { packageName: imported, module: request };
   const target = moduleOf(source.path, request, lookup);
-  const declared = target ? exported(target, imported, lookup) : null;
-  return declared ? { declared } : null;
+  return target ? exported(target, imported, lookup) : null;
 }
 
 // A name written in a file: an import is followed to the app file it comes from, or names the package export it is.
