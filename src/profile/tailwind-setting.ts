@@ -7,15 +7,15 @@ import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
 import { readText } from '#src/source/read-text';
 import type { App } from '#src/types';
+import { topLevelImports } from './css-imports';
 import { TAILWIND_CONFIG, TAILWIND_STYLESHEET, type TailwindSetting } from './prettier-profile';
 
 export const TAILWIND_PACKAGE = 'tailwindcss';
 // Tailwind 4 moved its setting from a config file into the stylesheet that imports it.
 const STYLESHEET_SINCE_MAJOR = 4;
 const STYLESHEET = /\.css$/;
-// An @import at-rule starts a statement: after the start of the sheet, `;`, `{` or `}`; one inside a string value is text.
-const TAILWIND_IMPORT = /(?:^|[;{}])\s*@import\s+(?:url\()?\s*['"]tailwindcss(?:\/[^'"]*)?['"]/;
-const CSS_COMMENT = /\/\*[\s\S]*?\*\//g;
+// Tailwind itself or one of its own stylesheets (`tailwindcss/theme.css`).
+const TAILWIND_TARGET = /^tailwindcss(\/.*)?$/;
 const CONFIG_FILE = /^tailwind\.config\.[cm]?[jt]s$/;
 const CURRENT_DIR = './';
 
@@ -64,7 +64,7 @@ function written(path: string): string {
 async function stylesheets(app: App): Promise<string[]> {
   const files = (await projectFiles(app)).filter((path) => STYLESHEET.test(path));
   const texts = await Promise.all(files.map(async (path) => ({ path, text: await readText(join(app.dir, path)) })));
-  return texts.filter(({ text }) => TAILWIND_IMPORT.test(text.replace(CSS_COMMENT, ' '))).map(({ path }) => path);
+  return texts.filter(({ text }) => topLevelImports(text).some((target) => TAILWIND_TARGET.test(target))).map(({ path }) => path);
 }
 
 function chosen(key: TailwindSetting['key'], candidates: string[], preferred: string | undefined, what: string): TailwindResult {

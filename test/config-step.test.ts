@@ -133,6 +133,26 @@ describe('configStep Tailwind path', () => {
     expect((await run(app)).texts).toEqual(["Tailwind stil dosyası (@import 'tailwindcss') bulunamadı"]);
   });
 
+  it.each([
+    ['a semicolon inside a string', 'a::after { content: "; @import \'tailwindcss\';"; }\n'],
+    ['an escaped quote inside a string', 'a::after { content: "\\"; @import \'tailwindcss\';"; }\n'],
+    ['a nested block', "@media print { @import 'tailwindcss'; }\n"],
+    ['a comment that closes later', "/* ; */ a { b: c } /* @import 'tailwindcss'; */\n"],
+  ])('finds no Tailwind import in %s (S2)', async (_form, css) => {
+    const app = await sheriffApp({ ...files, 'src/styles/theme.css': css }, tailwind);
+    expect((await run(app)).texts).toEqual(["Tailwind stil dosyası (@import 'tailwindcss') bulunamadı"]);
+  });
+
+  it.each([
+    ['after a rule', 'a { color: red; }\n@import "tailwindcss/theme.css" layer(theme);\n'],
+    ['through url()', "@import url('tailwindcss');\n"],
+    ['after a comment', "/* base */ @import 'tailwindcss';\n"],
+  ])('finds a real top-level Tailwind import %s (S2)', async (_form, css) => {
+    const app = await sheriffApp({ ...files, 'src/styles/theme.css': css }, tailwind);
+    expect((await readObject(app, '.prettierrc.json'))['tailwindStylesheet']).toBe('./src/styles/theme.css');
+    expect((await run(app)).texts).toEqual([]);
+  });
+
   it('says so when the declared Tailwind version is no range, such as latest or a catalog, and none is installed', async () => {
     for (const range of ['latest', 'catalog:']) {
       const manifestText = JSON.stringify({ name: 'web', devDependencies: { ...TAILWIND_TOOLS, typescript: '6', tailwindcss: range } });
