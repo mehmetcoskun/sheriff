@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { detectRouter, type Router } from '#src/apps/router';
-import { GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
+import { ASTRO_PACKAGE, GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { hasTypeScript } from '#src/source/typescript-files';
@@ -16,7 +16,6 @@ import { OXLINT_PACKAGE, toolRequirements, type ToolRequirement } from './tool-v
 
 export const PRETTIER_CONFIG = '.prettierrc.json';
 export const PRETTIER_IGNORE = '.prettierignore';
-const ASTRO_PACKAGE = 'astro';
 // TanStack's own default routesDirectory, when neither tsr.config.json nor the Vite plugin names another.
 const DEFAULT_ROUTES = 'src/routes';
 // The ORMs whose entity files import each other by design.

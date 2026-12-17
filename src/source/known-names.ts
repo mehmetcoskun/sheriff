@@ -51,3 +51,4 @@ export const GRAPHQL_PACKAGE = '@nestjs/graphql';
 export const CONST_KIND = 'const';
 // Why a step that needs source folders does not apply.
 export const NO_SOURCE_DIRS = 'kaynak klasörü yok';
+export const ASTRO_PACKAGE = 'astro';

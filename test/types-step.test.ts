@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { tsconfigProjects } from '#src/apps/tsconfig-projects';
+import { lintStep } from '#src/steps/tools/lint-step';
 import { typesStep } from '#src/steps/tools/types-step';
 import { linkTools, makeApp, makeProject } from './fixture';
 
@@ -102,5 +103,29 @@ describe('typesStep references and missing setup', () => {
     expect(await typesStep.run(makeApp(plain), plain)).toEqual({ reason: 'TypeScript dosyası yok' });
     const dir = await makeProject({ 'tsconfig.json': JSON.stringify({ ...STRICT, include: ['src'] }), 'src/a.ts': 'export const total = 1;\n' });
     expect(await typesStep.run(makeApp(dir), dir)).toEqual([{ file: 'package.json', text: 'typescript kurulu değil; tip kontrolü yapılamıyor' }]);
+  });
+});
+
+describe('typesStep and lintStep before astro sync', () => {
+  const files = {
+    'tsconfig.json': JSON.stringify({ extends: 'astro/tsconfigs/strict', include: ['.astro/types.d.ts', 'src'] }),
+    'src/content.config.ts': "import { defineCollection } from 'astro:content';\nexport const collections = { blog: defineCollection({}) };\n",
+  };
+
+  it('gives one finding that names astro sync when the generated .astro types are missing, in both steps', async () => {
+    const dir = await makeProject(files);
+    const app = makeApp(dir, { hasReact: false, dependencies: ['astro'] });
+    const expected = [
+      { file: '.astro/types.d.ts', text: 'Astro tipleri üretilmemiş; uygulamada `bunx astro sync` çalıştır, tip ve lint denetimi bundan sonra anlamlı' },
+    ];
+    expect(await typesStep.run(app, dir)).toEqual(expected);
+    expect(await lintStep.run(app, dir)).toEqual(expected);
+  });
+
+  it('runs both steps as usual once the types exist, and never asks a non-Astro app', async () => {
+    const dir = await makeProject({ ...files, '.astro/types.d.ts': '/// <reference types="astro/client" />\n' });
+    const astro = await lintStep.run(makeApp(dir, { hasReact: false, dependencies: ['astro'] }), dir);
+    const plain = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
+    for (const outcome of [astro, plain]) expect(JSON.stringify(outcome)).not.toContain('astro sync');
   });
 });

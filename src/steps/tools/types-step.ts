@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { relative, resolve } from 'node:path';
+import { missingAstroTypes } from '#src/apps/astro-types';
 import { checkedConfig } from '#src/apps/checked-config';
 import { tsconfigProjects, type TsconfigProject } from '#src/apps/tsconfig-projects';
 import { appBin } from '#src/source/app-bin';
@@ -41,6 +42,8 @@ export const typesStep: Step = {
   isInstallNeeded: true,
   title: 'TypeScript tip kontrolü',
   run: async (app, root) => {
+    const unsynced = missingAstroTypes(app);
+    if (unsynced.length > 0) return unsynced;
     const graph = await tsconfigProjects(app.dir);
     const appFiles = await projectFiles(app);
     // Only a TypeScript app needs a tsconfig; a plain JavaScript tool has nothing to type-check.

@@ -1,4 +1,5 @@
 import { rm } from 'node:fs/promises';
+import { missingAstroTypes } from '#src/apps/astro-types';
 import { appProfile, type AppProfile } from '#src/profile/app-profile';
 import { diagnosticRule } from '#src/profile/lint-exceptions';
 import { refereeOxlint, writeSetting } from '#src/profile/referee-settings';
@@ -87,6 +88,8 @@ export const lintStep: Step = {
   isInstallNeeded: true,
   title: 'oxlint (tip bilgili, sheriff profili), 0 hata 0 uyarı',
   run: async (app) => {
+    const unsynced = missingAstroTypes(app);
+    if (unsynced.length > 0) return unsynced;
     const files = (await projectFiles(app)).filter((path) => LINTED_FILE.test(path));
     if (files.length === 0) return [{ file: '', text: 'lint edilecek dosya yok' }];
     const scratch = await scratchDir('sheriff-lint-');
