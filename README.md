@@ -182,7 +182,7 @@ bunx sheriff sync --write    # uygular; bunx sheriff sync frontend --write tek u
 - üreticinin bilmediği yerel ayar: eski `rules`, yabancı `extends`, eski Prettier ayarında fazladan anahtar,
 - üretilmemiş `ignorePatterns` deseni ya da `.prettierignore` satırı (`sheriff.json#ignore`'a taşınır),
 - config adımının saydığı ikinci ayar kaynağı (her derinlikte),
-- sheriff'in yazmadığı `lint` / `format` betiği (eski ve yeni değer gösterilir, elle değiştirilir; sheriff'in önceki `oxlint --type-aware --deny-warnings src` biçimi değiştirilir).
+- sheriff'in yazmadığı `lint` / `format` betiği (eski ve yeni değer gösterilir, elle değiştirilir; sheriff'in önceki `oxlint --type-aware --deny-warnings` + `.` ya da uygulama içindeki düz klasör adları (`src`, `src test`, `src/app`) biçimi değiştirilir; bayrak, glob ya da `..` içeren betik uygulamanındır).
 
 Sync kendi yazdığı istisna override'ını (`sheriff.json#lintExceptions`) liste değiştikçe yeniden yazar; eski sheriff'in yazdığı Astro ayrıştırıcı override'ını (`{"files":"*.astro","options":{"parser":"astro"}}`) da kendi malı sayar, Astro ve Tailwind birlikteyse `astro-sorted`'a çevirir.
 

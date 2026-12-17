@@ -194,6 +194,33 @@ describe('sheriff sync write safety (S2)', () => {
   });
 });
 
+describe('sheriff sync plan fidelity (S2)', () => {
+  const manifest = (fields: Record<string, unknown>) => JSON.stringify({ name: 'api', ...fields });
+
+  it.each([
+    ['oxlint --type-aware --deny-warnings src --fix', 'a flag after the folders'],
+    ['oxlint --type-aware --deny-warnings -c other.json src', 'a config flag'],
+    ['oxlint --type-aware --deny-warnings ../shared', 'a folder outside the app'],
+    ['oxlint --type-aware --deny-warnings src/**', 'a glob'],
+  ])('keeps the app’s own lint script %j (%s) and blocks the write', async (script) => {
+    const root = await project({ 'api/package.json': manifest({ devDependencies: { ...PINNED, typescript: '6' }, scripts: { lint: script } }) });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain(`betik lint sheriff'in değil: ${JSON.stringify(script)}`);
+    expect(JSON.parse(await readFile(join(root, 'api', 'package.json'), 'utf8')).scripts.lint).toBe(script);
+  });
+
+  it.each(['oxlint --type-aware --deny-warnings src', 'oxlint --type-aware --deny-warnings src test', 'oxlint --type-aware --deny-warnings src/app'])(
+    'replaces the lint script old sheriff wrote: %j',
+    async (script) => {
+      const root = await project({ 'api/package.json': manifest({ devDependencies: { ...PINNED, typescript: '6' }, scripts: { lint: script } }) });
+      const { stdout } = await sync(root);
+      expect(stdout).toContain("  $ bun pm pkg set 'scripts.lint=oxlint --type-aware --deny-warnings .'");
+      expect(stdout).not.toContain("sheriff'in değil");
+    },
+  );
+});
+
 describe('sheriff sync Astro upgrade (S2)', () => {
   it('replaces the Astro parser override an earlier sheriff wrote, and still blocks an Astro override of the app’s own', async () => {
     const devDependencies = { ...PINNED, typescript: '6', tailwindcss: '^4.1.0', astro: '^5.0.0' };
