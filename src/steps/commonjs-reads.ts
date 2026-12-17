@@ -6,9 +6,10 @@ import { isValueRead } from '#src/source/value-reads';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import { moduleResolver, requestPath } from '#src/steps/structure/module-resolver';
 import type { App, Finding } from '#src/types';
+import { KNIP_TEXTS } from './knip-texts';
 
-const UNUSED_EXPORT = 'kullanılmayan export: ';
-const UNUSED_FILE = 'hiçbir yerden kullanılmayan dosya';
+const UNUSED_EXPORT = `${KNIP_TEXTS['exports'] ?? ''}: `;
+const UNUSED_FILE = KNIP_TEXTS['files'];
 const COMMONJS_FILE = /\.c?js$/;
 const MODULE = 'module';
 const EXPORTS = 'exports';

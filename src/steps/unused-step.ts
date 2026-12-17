@@ -13,6 +13,7 @@ import type { App, Finding, Step } from '#src/types';
 import { commonjsReads } from './commonjs-reads';
 import { exposedEnums, isExposedMember } from './exposed-enums';
 import { knipSetup } from './knip-config';
+import { KNIP_TEXTS } from './knip-texts';
 import { tail } from './tools/tool-output';
 
 const KNIP_REPORTER = 'json';
@@ -26,27 +27,6 @@ const KNIP_FAILED = 2;
 // Keys of an issue row that are not issue kinds.
 const ROW_KEYS = new Set(['file', 'owners']);
 
-const KNIP_KINDS: Record<string, string> = {
-  files: 'hiçbir yerden kullanılmayan dosya',
-  dependencies: 'kullanılmayan paket',
-  devDependencies: 'kullanılmayan geliştirme paketi',
-  optionalPeerDependencies: 'kullanılmayan isteğe bağlı eş paket',
-  unlisted: 'package.json’da olmayan paket',
-  binaries: 'package.json’da olmayan komut',
-  unresolved: 'çözülemeyen import',
-  exports: 'kullanılmayan export',
-  types: 'kullanılmayan tip exportu',
-  nsExports: 'namespace üzerinden açılıp kullanılmayan export',
-  nsTypes: 'namespace üzerinden açılıp kullanılmayan tip',
-  enumMembers: 'kullanılmayan enum üyesi',
-  namespaceMembers: 'kullanılmayan namespace üyesi',
-  duplicates: 'iki adla export edilmiş',
-  cycles: 'döngüsel import',
-  catalog: 'kullanılmayan katalog girdisi',
-  catalogReferences: 'katalogda olmayan paket',
-  subpaths: 'kullanılmayan paket alt yolu',
-};
-
 function isEntry(value: unknown): value is KnipEntry {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -59,7 +39,7 @@ function entryName(part: unknown): string {
 
 // `duplicates` and `cycles` list a group of names per issue; the rest one name each, a namespace export as `ns.name`; an unknown shape shows as it came.
 function entryFinding(file: string, kind: string, entry: unknown): Finding {
-  const label = KNIP_KINDS[kind] ?? kind;
+  const label = KNIP_TEXTS[kind] ?? kind;
   if (kind === 'files') return { file, text: label };
   const group: unknown[] = Array.isArray(entry) ? entry : [entry];
   const [first] = group.filter(isEntry);
@@ -77,7 +57,7 @@ function knipFindings(report: KnipReport): Finding[] {
   });
 }
 
-const EXPORT_KINDS = [KNIP_KINDS['exports'], KNIP_KINDS['types']];
+const EXPORT_KINDS = [KNIP_TEXTS['exports'], KNIP_TEXTS['types']];
 const LEADING_DOT = /^\.\//;
 
 function isExportFinding(finding: Finding): boolean {

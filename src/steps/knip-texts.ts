@@ -1,0 +1,21 @@
+// What each kind of knip issue is called in a finding.
+export const KNIP_TEXTS: Record<string, string> = {
+  files: 'hiçbir yerden kullanılmayan dosya',
+  dependencies: 'kullanılmayan paket',
+  devDependencies: 'kullanılmayan geliştirme paketi',
+  optionalPeerDependencies: 'kullanılmayan isteğe bağlı eş paket',
+  unlisted: 'package.json’da olmayan paket',
+  binaries: 'package.json’da olmayan komut',
+  unresolved: 'çözülemeyen import',
+  exports: 'kullanılmayan export',
+  types: 'kullanılmayan tip exportu',
+  nsExports: 'namespace üzerinden açılıp kullanılmayan export',
+  nsTypes: 'namespace üzerinden açılıp kullanılmayan tip',
+  enumMembers: 'kullanılmayan enum üyesi',
+  namespaceMembers: 'kullanılmayan namespace üyesi',
+  duplicates: 'iki adla export edilmiş',
+  cycles: 'döngüsel import',
+  catalog: 'kullanılmayan katalog girdisi',
+  catalogReferences: 'katalogda olmayan paket',
+  subpaths: 'kullanılmayan paket alt yolu',
+};

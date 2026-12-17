@@ -7,11 +7,11 @@ import type { JsonObject } from '#src/profile/oxlint-profile';
 import { ASTRO_SORTER_FILE, ASTRO_SORTER_HEADER, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
-import { lockedSpec, lockFile } from '#src/source/bun-lock';
-import { specIn } from '#src/source/dependency-spec';
+import { appLock, lockedSpec } from '#src/source/bun-lock';
+import { specIn, specInGroups } from '#src/source/dependency-spec';
 import { isIgnoredPath } from '#src/source/ignore-match';
 import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
-import { hasComments, parseJsonc } from '#src/source/parse-jsonc';
+import { hasComments } from '#src/source/parse-jsonc';
 import { readConfigObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
 import { secondSources } from '#src/steps/config/second-sources';
@@ -78,7 +78,7 @@ async function otherSourceBlocks(app: App): Promise<string[]> {
 }
 
 function installedSpec(manifest: JsonObject | null, name: string): string | null {
-  return INSTALLED_GROUPS.map((group) => specIn(manifest, group, name)).find((spec) => spec !== null) ?? null;
+  return specInGroups(manifest, INSTALLED_GROUPS, name);
 }
 
 // Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
@@ -145,13 +145,11 @@ function linkBlocks(app: App, written: string[]): string[] {
 // The version the app has today, where there is proof of one: the lock's resolved version, or without a lock an exact version in the manifest; a range or an alias proves nothing.
 async function currentVersion(app: App, root: string, manifest: JsonObject | null, name: string): Promise<string | null> {
   // Only a package the app declares is the app's; a lock entry of one it does not belongs to another package or workspace.
-  const spec = DEPENDENCY_GROUPS.map((group) => specIn(manifest, group, name)).find((found) => found !== null) ?? null;
+  const spec = specInGroups(manifest, DEPENDENCY_GROUPS, name);
   if (spec === null) return null;
-  const lock = lockFile(app, root);
-  if (lock === null) return valid(spec);
-  const ownName = typeof manifest?.['name'] === 'string' ? manifest['name'] : null;
-  const scopes = [lock.scope, ...(ownName ? [ownName] : [])].filter(Boolean);
-  const locked = lockedSpec(parseJsonc(await readText(lock.path)), scopes, name);
+  const appLocked = await appLock(app, root, manifest);
+  if (appLocked === null) return valid(spec);
+  const locked = lockedSpec(appLocked.lock, appLocked.scopes, name);
   return locked?.startsWith(`${name}@`) ? valid(locked.slice(name.length + 1)) : null;
 }
 

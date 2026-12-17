@@ -39,9 +39,8 @@ const TURKISH_ENDINGS = new Set(
 );
 const APOSTROPHE = /['’]/;
 const VOWEL = /[aeıioöuü]/iu;
-// A link or a locale code (`en-US`) is no prose, whatever its letters.
+// A link is no prose, whatever its letters; a locale code (`en-US`) splits at its hyphen into a weak word and an all-caps code.
 const LINK = /\b(?:https?:\/\/|www\.)\S+/giu;
-const LOCALE_CODE = /^\p{Ll}{2}-\p{Lu}{2}$/u;
 
 type LanguageScore = { turkish: number; english: number; words: number };
 
@@ -61,7 +60,7 @@ function isTurkishEnding(word: string): boolean {
 
 function proseWords(text: string): string[] {
   const tokens = (text.replace(LINK, ' ').replace(QUOTED, ' ').match(TOKEN) ?? []).map((token) => token.replace(SENTENCE_END, ''));
-  return tokens.filter((token) => token !== '' && !LOCALE_CODE.test(token) && (!CODE_LIKE.test(token.split(APOSTROPHE)[0] ?? '') || isTurkishEnding(token)));
+  return tokens.filter((token) => token !== '' && (!CODE_LIKE.test(token.split(APOSTROPHE)[0] ?? '') || isTurkishEnding(token)));
 }
 
 function languageScore(text: string): LanguageScore {

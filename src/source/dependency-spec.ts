@@ -6,3 +6,8 @@ export function specIn(manifest: { [key: string]: JsonValue } | null, group: str
   const spec = isRecord(entries) ? entries[name] : undefined;
   return typeof spec === 'string' ? spec : null;
 }
+
+// The spec of the first of these groups that names the package.
+export function specInGroups(manifest: { [key: string]: JsonValue } | null, groups: string[], name: string): string | null {
+  return groups.map((group) => specIn(manifest, group, name)).find((spec) => spec !== null) ?? null;
+}
