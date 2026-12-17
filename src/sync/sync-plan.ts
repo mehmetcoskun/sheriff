@@ -1,13 +1,16 @@
-import { existsSync, readdirSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE } from '#src/profile/app-profile';
+import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
-import { DEPENDENCY_GROUPS, MANIFEST_FILE, OXLINT_CONFIG } from '#src/source/known-names';
-import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
+import { sheriffVersion } from '#src/profile/tool-versions';
+import { DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG } from '#src/source/known-names';
+import { isRecord } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
+import { readConfigObject, readJsonObject } from '#src/steps/config/read-json';
+import { secondSources } from '#src/steps/config/second-sources';
 import type { App } from '#src/types';
 import { lostOxlintSettings, lostSettings } from './kept-settings';
 
@@ -19,22 +22,30 @@ export type SyncPlan = {
   app: App;
   files: FileChange[];
   removals: string[];
+  // Tools declared in another group than devDependencies; bun moves a package only when it is removed first.
+  moved: string[];
   packages: string[];
   scripts: [string, string][];
   blocked: string[];
 };
 
-// Every other place Prettier would read a setting from, which would win over or sit beside the generated file.
-const OTHER_PRETTIER = /^(\.prettierrc(\.(ya?ml|json5|toml|[cm]?[jt]s))?|prettier\.config\.[cm]?[jt]s)$/;
 const LEGACY_KEYS = new Set([TAILWIND_STYLESHEET, TAILWIND_CONFIG]);
+// Scripts sheriff itself wrote before, when lint read the source folders only; sync may replace these, never a script of the app's own.
+const SHERIFF_SCRIPTS: Record<string, RegExp> = { lint: /^oxlint --type-aware --deny-warnings( [\w./-]+)+$/, format: /^prettier --write \.$/ };
+const IGNORE_COMMENT = /^\s*(#|$)/;
 
 async function readIfPresent(path: string): Promise<string | null> {
   return existsSync(path) ? readText(path) : null;
 }
 
-function asObject(text: string | null): JsonObject | null {
-  const value = text === null ? null : parseJsonc(text);
-  return isRecord(value) ? value : null;
+// A settings file sync rewrites: absent, an object it can compare, or something else it must not write over.
+async function readSetting(app: App, file: string): Promise<{ text: string | null; value: JsonObject | null; blocked: string[] }> {
+  const path = join(app.dir, file);
+  const text = await readIfPresent(path);
+  if (text === null) return { text, value: null, blocked: [] };
+  const value = await readConfigObject(path);
+  if (typeof value !== 'string') return { text, value, blocked: [] };
+  return { text, value: null, blocked: [`${file} okunamıyor ya da nesne değil (${value}); içeriği elle taşınmalı`] };
 }
 
 async function legacyBlocks(app: App): Promise<{ blocked: string[]; removals: string[] }> {
@@ -46,61 +57,104 @@ async function legacyBlocks(app: App): Promise<{ blocked: string[]; removals: st
   return { blocked, removals: blocked.length === 0 ? [LEGACY_PRETTIER_CONFIG] : [] };
 }
 
-async function otherPrettierBlocks(app: App): Promise<string[]> {
-  const files = readdirSync(app.dir).filter((name) => OTHER_PRETTIER.test(name) && name !== PRETTIER_CONFIG && name !== LEGACY_PRETTIER_CONFIG);
-  const manifest = asObject(await readText(join(app.dir, MANIFEST_FILE)));
-  const inManifest = manifest?.['prettier'] === undefined ? [] : [`${MANIFEST_FILE}#prettier`];
-  return [...files, ...inManifest].map((name) => `ikinci prettier ayarı elle kaldırılmalı: ${name}`);
+// The same list the config step fails; the old `.prettierrc.mjs` is sync's own to remove.
+async function otherSourceBlocks(app: App): Promise<string[]> {
+  const sources = (await secondSources(app)).filter((file) => file !== LEGACY_PRETTIER_CONFIG);
+  return sources.map((file) => `ikinci ayar kaynağı elle kaldırılmalı: ${file}`);
 }
 
-function declaredSpec(manifest: JsonObject | null, name: string): string | null {
-  for (const group of DEPENDENCY_GROUPS) {
-    const entries = manifest?.[group];
-    const spec = isRecord(entries) ? entries[name] : undefined;
-    if (typeof spec === 'string') return spec;
-  }
-  return null;
+function specIn(manifest: JsonObject | null, group: string, name: string): string | null {
+  const entries = manifest?.[group];
+  const spec = isRecord(entries) ? entries[name] : undefined;
+  return typeof spec === 'string' ? spec : null;
 }
 
-// Tools are pinned to the version sheriff checks with; TypeScript is the app's own and only has to be there.
-function packageChanges(manifest: JsonObject | null, tools: { name: string; version: string }[], typescript: string | null): string[] {
-  const pinned = tools.filter((tool) => declaredSpec(manifest, tool.name) !== tool.version).map((tool) => `${tool.name}@${tool.version}`);
-  const isTypescriptMissing = typescript !== null && declaredSpec(manifest, typescript) === null;
-  return [...pinned, ...(isTypescriptMissing ? [typescript] : [])];
+function otherGroupOf(manifest: JsonObject | null, name: string): boolean {
+  return DEPENDENCY_GROUPS.some((group) => group !== DEV_GROUP && specIn(manifest, group, name) !== null);
+}
+
+// Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
+function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[] } {
+  const typescript = profile.typescript === null ? [] : [{ name: profile.typescript, version: sheriffVersion(profile.typescript) }];
+  const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
+  const missing = typescript.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) === null);
+  const added = [...pinned, ...missing];
+  return {
+    moved: added.filter((tool) => otherGroupOf(manifest, tool.name)).map((tool) => tool.name),
+    packages: added.map((tool) => `${tool.name}@${tool.version}`),
+  };
+}
+
+// An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently.
+function ignoreBlocks(current: string | null, generated: string): string[] {
+  const own = new Set(generated.split('\n'));
+  const lines = (current ?? '').split('\n').filter((line) => !IGNORE_COMMENT.test(line) && !own.has(line));
+  return lines.map((line) => `${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`);
+}
+
+// A script sheriff did not write is the app's own; sync shows it beside the generated one and leaves the change to the app.
+function scriptChanges(app: App, profile: AppProfile): { scripts: [string, string][]; blocked: string[] } {
+  const changed = Object.entries(profile.scripts).filter(([name, command]) => app.scripts[name] !== command);
+  const isOwn = ([name]: [string, string]): boolean => {
+    const current = app.scripts[name];
+    return current === undefined || (SHERIFF_SCRIPTS[name]?.test(current) ?? false);
+  };
+  const blocked = changed
+    .filter((script) => !isOwn(script))
+    .map(([name, command]) => `betik ${name} sheriff'in değil: ${JSON.stringify(app.scripts[name] ?? '')} → ${JSON.stringify(command)}; elle değiştirilmeli`);
+  return { scripts: changed.filter(isOwn), blocked };
 }
 
 export async function syncPlan(app: App): Promise<SyncPlan> {
   const profile = await appProfile(app);
   const read = (file: string): Promise<string | null> => readIfPresent(join(app.dir, file));
-  const [oxlintText, prettierText, ignoreText, manifestText] = await Promise.all([
-    read(OXLINT_CONFIG),
-    read(PRETTIER_CONFIG),
+  const [oxlintFile, prettierFile, ignoreText, manifest] = await Promise.all([
+    readSetting(app, OXLINT_CONFIG),
+    readSetting(app, PRETTIER_CONFIG),
     read(PRETTIER_IGNORE),
-    read(MANIFEST_FILE),
+    readJsonObject(join(app.dir, MANIFEST_FILE)),
   ]);
-  const oxlint = asObject(oxlintText);
-  const prettier = asObject(prettierText);
+  const oxlint = oxlintFile.value;
+  const prettier = prettierFile.value;
   const legacy = await legacyBlocks(app);
   const lost = [
     ...(oxlint ? (await lostOxlintSettings(oxlint, profile.oxlint, app.dir)).map((text) => `${OXLINT_CONFIG}: ${text}`) : []),
     ...(prettier ? lostSettings(prettier, profile.prettier).map((text) => `${PRETTIER_CONFIG}: ${text}`) : []),
   ];
   const wanted: FileChange[] = [
-    { file: OXLINT_CONFIG, current: oxlintText, next: await settingsText(profile.oxlint) },
-    { file: PRETTIER_CONFIG, current: prettierText, next: await settingsText(profile.prettier) },
+    { file: OXLINT_CONFIG, current: oxlintFile.text, next: await settingsText(profile.oxlint) },
+    { file: PRETTIER_CONFIG, current: prettierFile.text, next: await settingsText(profile.prettier) },
     { file: PRETTIER_IGNORE, current: ignoreText, next: profile.prettierIgnore },
   ];
-  const manifest = asObject(manifestText);
+  const packages = packageChanges(manifest, profile);
+  const scripts = scriptChanges(app, profile);
+  const unreadable = [...oxlintFile.blocked, ...prettierFile.blocked];
   return {
     app,
     files: wanted.filter((change) => change.current !== change.next),
     removals: legacy.removals,
-    packages: packageChanges(manifest, profile.tools, profile.typescript),
-    scripts: Object.entries(profile.scripts).filter(([name, command]) => app.scripts[name] !== command),
-    blocked: [...profile.problems, ...legacy.blocked, ...(await otherPrettierBlocks(app)), ...lost],
+    moved: packages.moved,
+    packages: packages.packages,
+    scripts: scripts.scripts,
+    blocked: [
+      ...profile.problems,
+      ...unreadable,
+      ...legacy.blocked,
+      ...(await otherSourceBlocks(app)),
+      ...lost,
+      ...ignoreBlocks(ignoreText, profile.prettierIgnore),
+      ...scripts.blocked,
+    ],
   };
 }
 
 export function isUpToDate(plan: SyncPlan): boolean {
-  return plan.files.length === 0 && plan.removals.length === 0 && plan.packages.length === 0 && plan.scripts.length === 0 && plan.blocked.length === 0;
+  return (
+    plan.files.length === 0 &&
+    plan.removals.length === 0 &&
+    plan.moved.length === 0 &&
+    plan.packages.length === 0 &&
+    plan.scripts.length === 0 &&
+    plan.blocked.length === 0
+  );
 }

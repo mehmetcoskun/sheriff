@@ -174,7 +174,15 @@ bunx sheriff sync            # her uygulamada üretilen ayarla farkı, kurulacak
 bunx sheriff sync --write    # uygular; bunx sheriff sync frontend --write tek uygulama
 ```
 
-**`sheriff sync`:** varsayılan kip yalnız gösterir (git farkı, `$ bun add -d -E …`, `$ bun pm pkg set 'scripts.…'`) ve bekleyen değişiklik varsa çıkış kodu 1'dir; `--write` dosyaları Prettier'in JSON biçimiyle yazar, eski `.prettierrc.mjs`'i siler, betikleri ve paketleri kurar. İki kez çalıştırmak aynı sonucu verir (ikinci çalıştırma "✓ güncel"). Sync bir ayarı sessizce silmez: üreticinin bilmediği yerel ayar (eski `rules`, yabancı `extends`, üretilmemiş ignore deseni, eski Prettier ayarında fazladan anahtar, ikinci Prettier ayarı) varsa o uygulamaya hiçbir şey yazılmaz ve ayar adıyla söylenir; önce elle kaldırılır ya da `sheriff.json#lintExceptions`'a taşınır. `.prettierignore` her zaman üretilen listeyle değiştirilir (sheriff bu dosyayı okumaz).
+**`sheriff sync`:** varsayılan kip yalnız gösterir (git farkı, `$ bun remove …`, `$ bun add -d -E …`, `$ bun pm pkg set 'scripts.…'`, değişen betiğin eski değeri) ve bekleyen değişiklik varsa çıkış kodu 1'dir. `--write` önce bun komutlarını çalıştırır (sheriff'i çalıştıran bun ile; PATH'te bun olmasa da): başka grupta duran aracı `bun remove` ile çıkarıp `bun add -d -E` ile `devDependencies`'e sabit sürümle kurar, eksik TypeScript'i sheriff'in denediği sürümle kurar, betikleri yazar. Bir bun komutu başarısızsa ayar dosyalarına dokunulmaz; hepsi geçince dosyalar Prettier'in JSON biçimiyle yazılır ve eski `.prettierrc.mjs` silinir. İki kez çalıştırmak aynı sonucu verir (ikinci çalıştırma "✓ güncel"). Sync bir ayarı sessizce silmez; aşağıdakilerden biri varsa o uygulamaya hiçbir şey yazılmaz (ayar, paket, kilit) ve neden söylenir:
+
+- okunamayan ya da nesne olmayan `.oxlintrc.json` / `.prettierrc.json` (ör. başka dosyayı gösteren `"./shared.json"`),
+- üreticinin bilmediği yerel ayar: eski `rules`, yabancı `extends`, eski Prettier ayarında fazladan anahtar,
+- üretilmemiş `ignorePatterns` deseni ya da `.prettierignore` satırı (`sheriff.json#ignore`'a taşınır),
+- config adımının saydığı ikinci ayar kaynağı (her derinlikte),
+- sheriff'in yazmadığı `lint` / `format` betiği (eski ve yeni değer gösterilir, elle değiştirilir; sheriff'in önceki `oxlint --type-aware --deny-warnings src` biçimi değiştirilir).
+
+Sync kendi yazdığı istisna override'ını (`sheriff.json#lintExceptions`) liste değiştikçe yeniden yazar.
 
 Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; kopya bulguları yalnız satır taşır (kopya bütün satırlardan oluşur); dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
 

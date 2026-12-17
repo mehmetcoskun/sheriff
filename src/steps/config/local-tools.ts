@@ -1,13 +1,12 @@
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
-import { BUN_LOCK, DEPENDENCY_GROUPS, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
 import { readJsonObject } from './read-json';
 
-const DEV_GROUP = 'devDependencies';
 const RUNTIME_GROUP = 'dependencies';
 const SYNC_HINT = 'sheriff sync --write';
 

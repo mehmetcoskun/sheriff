@@ -4,9 +4,9 @@ import { MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { readJsonObject } from '#src/steps/config/read-json';
 import { NODE_PROFILE, REACT_PROFILE } from './oxlint-profile';
 
-// Only generated code may be left out of linting: a generated file name, or everything below a generated folder.
-const GENERATED_FILE = /^[\w*.-]*\.(gen\.[cm]?[jt]sx?|d\.[cm]?ts)$/;
-const GENERATED_FOLDERS = new Set(['gql', 'generated', '__generated__']);
+// The old layout's patterns for what sheriff still leaves out itself (`**/gql/**`, `*.gen.ts`, `*.d.ts`); any other pattern would now be linted by sheriff, so it is the app's to move.
+const GENERATED_FILE = /^[\w*.-]*\.(gen\.ts|d\.ts)$/;
+const GENERATED_FOLDERS = new Set(['gql']);
 const WILDCARD_SEGMENT = /^\*[\w*.]*$/;
 const PROFILES = new Set([REACT_PROFILE, NODE_PROFILE]);
 

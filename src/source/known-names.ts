@@ -3,6 +3,8 @@ export const OXLINT_CONFIG = '.oxlintrc.json';
 export const SHERIFF_PACKAGE = 'sheriff';
 // git separates paths with NUL under -z, since a path may hold any other character.
 export const NUL = '\u0000';
+// KK 55: tools an app runs while developing are declared here.
+export const DEV_GROUP = 'devDependencies';
 // Every manifest group bun records per workspace in bun.lock.
 export const DEPENDENCY_GROUPS = ['dependencies', 'devDependencies', 'peerDependencies', 'optionalDependencies'];
 // The translation function's name in i18next and in code that follows it.

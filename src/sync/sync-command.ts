@@ -35,12 +35,23 @@ async function diffText(change: FileChange): Promise<string> {
 
 const shellWord = (word: string): string => (/^[\w@./:=-]+$/.test(word) ? word : `'${word.replaceAll("'", String.raw`'\''`)}'`);
 
+// The bun running sheriff, so sync works where bun is not on PATH; the command shown names it plainly.
+const bunPath = (): string => (process.versions.bun ? process.execPath : BUN);
+
+function removeCommand(plan: SyncPlan): string[] {
+  return [BUN, 'remove', ...plan.moved];
+}
+
 function addCommand(plan: SyncPlan): string[] {
   return [BUN, 'add', '-d', '-E', ...plan.packages];
 }
 
 function scriptCommand([name, command]: [string, string]): string[] {
   return [BUN, 'pm', 'pkg', 'set', `scripts.${name}=${command}`];
+}
+
+function bunCommands(plan: SyncPlan): string[][] {
+  return [...(plan.moved.length > 0 ? [removeCommand(plan)] : []), ...(plan.packages.length > 0 ? [addCommand(plan)] : []), ...plan.scripts.map(scriptCommand)];
 }
 
 async function describe(plan: SyncPlan): Promise<string> {
@@ -51,24 +62,22 @@ async function describe(plan: SyncPlan): Promise<string> {
   }
   for (const change of plan.files) lines.push(`  ${change.file}${change.current === null ? ' (yeni)' : ''}`, await diffText(change));
   lines.push(...plan.removals.map((file) => `  ${file} silinir (yerine .prettierrc.json)`));
-  if (plan.packages.length > 0) lines.push(`  $ ${addCommand(plan).map(shellWord).join(' ')}`);
-  lines.push(...plan.scripts.map((script) => `  $ ${scriptCommand(script).map(shellWord).join(' ')}`));
+  lines.push(...plan.scripts.map(([name]) => `  betik ${name}: ${JSON.stringify(plan.app.scripts[name] ?? 'yok')} yerine`));
+  lines.push(...bunCommands(plan).map((command) => `  $ ${command.map(shellWord).join(' ')}`));
   if (isUpToDate(plan)) lines.push('  ✓ güncel');
   return lines.join('\n');
 }
 
-// Files first, then the manifest through bun itself, so package.json and bun.lock never disagree.
+// The manifest through bun itself first, so package.json and bun.lock never disagree; the settings files only once every bun command went through, so a failed install leaves the app as it was.
 async function apply(plan: SyncPlan): Promise<string[]> {
   const dir = plan.app.dir;
+  for (const command of bunCommands(plan)) {
+    const { code, output } = await runCommand([bunPath(), ...command.slice(1)], dir);
+    if (code !== 0) return [`${command.join(' ')}: ${output.trim().split('\n').at(-1) ?? ''}`];
+  }
   await Promise.all(plan.files.map((change) => writeFile(join(dir, change.file), change.next)));
   await Promise.all(plan.removals.map((file) => rm(join(dir, file))));
-  const commands = [...plan.scripts.map(scriptCommand), ...(plan.packages.length > 0 ? [addCommand(plan)] : [])];
-  const failures: string[] = [];
-  for (const command of commands) {
-    const { code, output } = await runCommand(command, dir);
-    if (code !== 0) failures.push(`${command.join(' ')}: ${output.trim().split('\n').at(-1) ?? ''}`);
-  }
-  return failures;
+  return [];
 }
 
 // `sheriff sync` shows what each app needs to run its own lint and format as sheriff does; `--write` makes it so.

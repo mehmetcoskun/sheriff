@@ -28,7 +28,7 @@ async function settingCandidates(app: App): Promise<string[]> {
 }
 
 // Every place the app's own Prettier or oxlint would read a setting from beside the two generated files; sync refuses to write over the same list.
-async function secondSources(app: App): Promise<string[]> {
+export async function secondSources(app: App): Promise<string[]> {
   const files = await settingCandidates(app);
   const named = files.filter((path) => isSettingSource(path.split('/').at(-1) ?? '') && !OWN_FILES.has(path));
   const manifests = files.filter((path) => path.split('/').at(-1) === MANIFEST_FILE);

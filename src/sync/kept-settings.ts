@@ -57,6 +57,6 @@ export async function lostOxlintSettings(current: JsonObject, generated: JsonObj
   const generatedIgnores = new Set(listOf(generated[IGNORE_PATTERNS]));
   const ignores = listOf(current[IGNORE_PATTERNS])
     .filter((pattern) => !generatedIgnores.has(pattern) && !(typeof pattern === 'string' && isGeneratedPattern(pattern)))
-    .map((pattern) => `${IGNORE_PATTERNS}: ${JSON.stringify(pattern)}`);
+    .map((pattern) => `${IGNORE_PATTERNS}: ${JSON.stringify(pattern)}; sheriff.json ignore'a taşınmalı`);
   return [...foreign, ...ignores, ...lostSettings(current, generated)];
 }

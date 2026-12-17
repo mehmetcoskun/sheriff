@@ -60,7 +60,7 @@ describe('sheriff sync', () => {
     const { code, stdout } = await sync(root, '--write');
     expect(code).toBe(1);
     expect(stdout).toContain('    - .prettierrc.mjs: semi profilde yok');
-    expect(stdout).toContain('    - ikinci prettier ayarı elle kaldırılmalı: prettier.config.js');
+    expect(stdout).toContain('    - ikinci ayar kaynağı elle kaldırılmalı: prettier.config.js');
     expect(stdout).toContain('    - .oxlintrc.json: rules.react/incompatible-library = "off"');
     expect(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8')).toBe(JSON.stringify(oxlint));
     expect(existsSync(join(root, 'api', '.prettierrc.json'))).toBe(false);
@@ -101,5 +101,53 @@ describe('sheriff sync', () => {
     const unknown = await sync(root, 'web');
     expect(unknown.code).toBe(2);
     expect(unknown.output).toContain('uygulama bulunamadı: web (var olanlar: api)');
+  });
+});
+
+describe('sheriff sync safety', () => {
+  it('writes nothing, not a byte of settings, manifest or lock, while a setting it cannot read as its own stands', async () => {
+    const cases: Record<string, string>[] = [
+      { 'api/.prettierrc.json': '"./shared.json"', 'api/shared.json': '{"printWidth":66}' },
+      { 'api/.oxlintrc.json': '{ "rules": ' },
+      { 'api/.oxlintrc.json': JSON.stringify({ ignorePatterns: ['src/generated/**'] }) },
+      { 'api/.prettierignore': 'public/vendor/**\nCHANGELOG.md\n' },
+      { 'api/src/legacy/.prettierrc': '{}' },
+      { 'api/package.json': JSON.stringify({ name: 'api', scripts: { lint: 'oxlint src && tsc --noEmit' }, devDependencies: { ...PINNED, typescript: '6' } }) },
+    ];
+    const expected = [
+      '.prettierrc.json okunamıyor ya da nesne değil (JSON nesnesi değil); içeriği elle taşınmalı',
+      '.oxlintrc.json okunamıyor ya da nesne değil (bozuk',
+      '.oxlintrc.json: ignorePatterns: "src/generated/**"; sheriff.json ignore\'a taşınmalı',
+      ".prettierignore: public/vendor/** profilde yok; sheriff.json ignore'a taşınmalı",
+      'ikinci ayar kaynağı elle kaldırılmalı: src/legacy/.prettierrc',
+      'betik lint sheriff\'in değil: "oxlint src && tsc --noEmit" → "oxlint --type-aware --deny-warnings ."; elle değiştirilmeli',
+    ];
+    for (const [index, files] of cases.entries()) {
+      const root = await project({ 'api/bun.lock': '{"lockfileVersion":1}', ...files });
+      const names = ['.oxlintrc.json', '.prettierrc.json', '.prettierignore', 'package.json', 'bun.lock'];
+      const before = await Promise.all(names.map(async (name) => (existsSync(join(root, 'api', name)) ? readFile(join(root, 'api', name), 'utf8') : null)));
+      const { code, stdout } = await sync(root, '--write');
+      expect(code).toBe(1);
+      expect(stdout).toContain(expected[index]);
+      const after = await Promise.all(names.map(async (name) => (existsSync(join(root, 'api', name)) ? readFile(join(root, 'api', name), 'utf8') : null)));
+      expect(after).toEqual(before);
+    }
+  });
+
+  it('moves a tool from another group into devDependencies and pins a missing TypeScript to the version sheriff checks with', async () => {
+    const { oxlint = '', ...rest } = PINNED;
+    const root = await project({ 'api/package.json': JSON.stringify({ name: 'api', dependencies: { oxlint }, devDependencies: rest }) });
+    const { stdout } = await sync(root, 'api');
+    expect(stdout).toContain('  $ bun remove oxlint\n');
+    expect(stdout).toContain(`  $ bun add -d -E oxlint@${oxlint} typescript@${sheriffVersion('typescript')}\n`);
+  });
+
+  it('runs bun before it writes a file, so a failed install leaves the settings as they were', async () => {
+    const root = await project({ 'api/package.json': JSON.stringify({ name: 'api', devDependencies: { typescript: '6' } }) });
+    const env = { BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9/', BUN_INSTALL_CACHE_DIR: join(root, '.bun-cache') };
+    const { code, stdout } = await runCommand(['bun', CLI, 'sync', '--write'], root, { env });
+    expect(code).toBe(1);
+    expect(stdout).toContain('  ✗ bun add');
+    expect(existsSync(join(root, 'api', '.oxlintrc.json'))).toBe(false);
   });
 });
