@@ -42,6 +42,7 @@ export const TSC = 'tsc';
 export const TYPESCRIPT_PACKAGE = 'typescript';
 export const EXPO_PACKAGE = 'expo';
 export const PRETTIER_PACKAGE = 'prettier';
+export const GRAPHQL_PACKAGE = '@nestjs/graphql';
 // A `const` declaration's kind, as oxc writes it.
 export const CONST_KIND = 'const';
 // Why a step that needs source folders does not apply.

@@ -65,3 +65,47 @@ describe('paramFindings', () => {
     expect(paramFindings(source).map((finding) => finding.line)).toEqual([3, 4]);
   });
 });
+
+describe('paramFindings GraphQL query arguments (KK 10)', () => {
+  const resolver = (imports: string, method: string): string[] => [
+    imports,
+    '@Resolver()',
+    'export class CustomersResolver {',
+    '  @Query(() => String)',
+    `  ${method} { return a1; }`,
+    '}',
+  ];
+  const named = "customers(@Args('a1') a1: string, @Args('a2') a2: string, @Args('a3') a3: string, @Args('a4') a4: string, @Args('a5') a5: string)";
+
+  it('exempts a @Query method of a @Resolver class from @nestjs/graphql whose every parameter is a named @Args, under any alias', () => {
+    expect(paramFindings(parse('src/a.resolver.ts', resolver("import { Args, Query, Resolver } from '@nestjs/graphql';", named)))).toEqual([]);
+    const aliased = resolver("import { Args as Arg, Query as Read, Resolver as Gql } from '@nestjs/graphql';", named.replaceAll('@Args', '@Arg'))
+      .join('\n')
+      .replace('@Resolver', '@Gql')
+      .replace('@Query', '@Read');
+    expect(paramFindings(parse('src/b.resolver.ts', [aliased]))).toEqual([]);
+    const spaced = resolver("import * as gql from '@nestjs/graphql';", named.replaceAll('@Args', '@gql.Args'))
+      .join('\n')
+      .replace('@Resolver', '@gql.Resolver')
+      .replace('@Query', '@gql.Query');
+    expect(paramFindings(parse('src/c.resolver.ts', [spaced]))).toEqual([]);
+  });
+
+  it('fails a mixed signature, an unnamed @Args, local decorators, a mutation and a controller', () => {
+    const graphql = "import { Args, Query, Resolver, Mutation } from '@nestjs/graphql';";
+    const lines = (source: string[]): number => paramFindings(parse('src/a.resolver.ts', source)).length;
+    expect(lines(resolver(graphql, named.replace("@Args('a5') a5: string", 'a5: string')))).toBe(1);
+    expect(lines(resolver(graphql, named.replace("@Args('a5')", '@Args()')))).toBe(1);
+    expect(lines(resolver("import { Args, Query, Resolver } from './decorators';", named))).toBe(1);
+    expect(lines(resolver(graphql, named).map((line) => line.replace('@Query', '@Mutation')))).toBe(1);
+    const controller = [
+      "import { Controller, Get, Query } from '@nestjs/common';",
+      '@Controller()',
+      'export class Api {',
+      '  @Get()',
+      `  ${named.replaceAll('@Args', '@Query')} { return a1; }`,
+      '}',
+    ];
+    expect(lines(controller)).toBe(1);
+  });
+});

@@ -1,4 +1,4 @@
-import { CONST_KIND, MAX_ALIASES, REQUIRE } from '#src/source/known-names';
+import { CONST_KIND, GRAPHQL_PACKAGE, MAX_ALIASES, REQUIRE } from '#src/source/known-names';
 import { parseSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { sourceFiles } from '#src/source/source-files';
@@ -9,7 +9,6 @@ import { moduleResolver } from '#src/steps/structure/module-resolver';
 import type { App, Finding } from '#src/types';
 
 const REGISTER = 'registerEnumType';
-const GRAPHQL_PACKAGE = '@nestjs/graphql';
 const ENUM_MEMBER = 'kullanılmayan enum üyesi: ';
 
 // What an expression refers to through `const` aliases: `reg` in `const reg = registerEnumType`, `g` in `const g = graphql`; the import specifier it ends at, or null.
