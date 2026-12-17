@@ -9,7 +9,7 @@ export function astroFindings(source: AstroSource, aliases: Alias[], resolve: Mo
   const { template } = source;
   return [
     ...source.errors.map((error) => ({ file: template.path, ...template.at(error.offset), text: `Astro okuyamıyor: ${error.message}` })),
-    ...source.blocks.flatMap((block) => [...importFindings(block, aliases, resolve), ...commentFindings(block)]),
+    ...source.blocks.flatMap((block) => importFindings(block, aliases, resolve)),
     ...commentFindings(template),
   ];
 }

@@ -95,6 +95,18 @@ describe('formatStep Astro', () => {
     expect(await formatStep.run(makeApp(dir, { dependencies: ['astro'] }), dir)).toEqual([{ file: 'src/pages/about.astro', text: 'prettier biçiminde değil' }]);
   });
 
+  it('sorts Tailwind classes in an Astro file: an unsorted list fails, a sorted one passes', async () => {
+    const dir = await makeProject({
+      'package.json': `${JSON.stringify({ devDependencies: { tailwindcss: '^4.1.0' } }, null, 2)}\n`,
+      'src/styles/global.css': "@import 'tailwindcss';\n",
+      'src/pages/sorted.astro': '<div class="flex p-4">x</div>\n',
+      'src/pages/unsorted.astro': '<div class="p-4 flex">x</div>\n',
+    });
+    expect(await formatStep.run(makeApp(dir, { dependencies: ['astro', 'tailwindcss'] }), dir)).toEqual([
+      { file: 'src/pages/unsorted.astro', text: 'prettier biçiminde değil' },
+    ]);
+  });
+
   it('gives a tool error, not a pass, when the app does not bring the Astro parser', async () => {
     const dir = await makeProject({ 'src/pages/index.astro': page });
     const findings = await formatStep.run(makeApp(dir), dir);

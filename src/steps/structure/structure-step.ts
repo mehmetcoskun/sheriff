@@ -55,7 +55,7 @@ export const structureStep: Step = {
   run: async (app, root) => {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: PROJECT_CONFIG_FILE, text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
-    const astroFiles = inventory.filter((path) => ASTRO_FILE.test(path) && app.sourceDirs.some((dir) => path.startsWith(`${dir}/`)));
+    const astroFiles = inventory.filter((path) => ASTRO_FILE.test(path));
     // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
     if (files.length === 0 && astroFiles.length === 0)
       return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }], notes };

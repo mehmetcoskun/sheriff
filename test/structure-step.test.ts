@@ -69,8 +69,8 @@ describe('structureStep Astro', () => {
     const climb = 'üst klasöre çıkan import yerine kök takma adı (tsconfig paths ya da package.json imports, ör. @/*) tanımlanıp kullanılmalı';
     expect(await run({ 'src/pages/blog/index.astro': `${page}\n` })).toEqual([
       `src/pages/blog/index.astro:3:1 ${climb}: ../../components/card.astro`,
-      'src/pages/blog/index.astro:2:1 yorum İngilizce olmalı',
       `src/pages/blog/index.astro:8:3 ${climb}: ../../lib/start`,
+      'src/pages/blog/index.astro:2:1 yorum İngilizce olmalı',
       'src/pages/blog/index.astro:7:3 bastırma yorumu yasak; kodu kurala uydur',
     ]);
   });
@@ -84,6 +84,37 @@ describe('structureStep Astro', () => {
     ]);
     const clean = "---\n// Page title, shared with the layout\nimport { title } from './title';\n---\n<!-- hero -->\n<h1>{title}</h1>\n";
     expect(await run({ 'src/pages/index.astro': clean, 'src/pages/title.ts': "export const title = 'x';\n" })).toEqual([]);
+  });
+
+  it('reads a file without frontmatter as template: visible text is no code, and a script comment counts once', async () => {
+    const page =
+      "<p>Adres: https://example.com/ burada</p>\n<p>import x from '../secret'</p>\n<script>\n  // Türkçe açıklama burada duruyor\n  const a = 1;\n</script>\n";
+    expect(await run({ 'src/pages/plain.astro': page })).toEqual(['src/pages/plain.astro:4:3 yorum İngilizce olmalı']);
+    expect(await run({ 'src/pages/plain.astro': '<p>Adres: https://example.com/ x</p>\n' })).toEqual([]);
+  });
+
+  it('finds the frontmatter after a blank line or a byte order mark', async () => {
+    const climb = 'üst klasöre çıkan import yerine kök takma adı (tsconfig paths ya da package.json imports, ör. @/*) tanımlanıp kullanılmalı';
+    for (const lead of ['\n', '\uFEFF']) {
+      const findings = await run({ 'src/pages/a.astro': `${lead}---\nimport x from '../secret';\n---\n<p>{x}</p>\n` });
+      expect(findings.map((finding) => finding.replace(/^\S+ /, ''))).toEqual([`${climb}: ../secret`]);
+    }
+  });
+
+  it('checks comments inside template expressions and attribute values', async () => {
+    const page = '---\nconst a = 1;\n---\n{/* Türkçe açıklama burada duruyor */}\n<div title={a /* başlık değeri burada */}>{a}</div>\n{/* Hero section */}\n';
+    expect(await run({ 'src/pages/index.astro': page })).toEqual([
+      'src/pages/index.astro:4:2 yorum İngilizce olmalı',
+      'src/pages/index.astro:5:15 yorum İngilizce olmalı',
+    ]);
+  });
+
+  it('checks an .astro file outside the source folders too', async () => {
+    const findings = await run({
+      'src/total.ts': 'export const total = 1;\n',
+      'docs/other.astro': "---\n// Türkçe açıklama burada duruyor\nimport x from '../src/total';\n---\n<p>{x}</p>\n",
+    });
+    expect(findings.map((finding) => finding.split(' ')[0])).toEqual(['docs/other.astro:3:1', 'docs/other.astro:2:1']);
   });
 
   it('reports what the Astro compiler cannot read, where it points', async () => {
