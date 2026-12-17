@@ -9,8 +9,10 @@ import {
   type TSType,
 } from 'oxc-parser';
 import { patternBindings, type Binding } from '#src/source/bindings';
-import { TRANSLATE_FUNCTION } from '#src/source/known-names';
+import { FUNCTIONS, TRANSLATE_FUNCTION } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
+import { bindingOf } from '#src/source/scopes';
+import { field, isNode, nameOf, walk } from '#src/source/walk';
 import type { Finding } from '#src/types';
 import type { TranslatorTypes } from './translator-types';
 import { readUnderscoreBindings } from './underscore-reads';
@@ -62,29 +64,33 @@ function iterationIndex(call: CallExpression): ParamPattern | undefined {
 }
 
 type Scan = { bindings: Binding[]; allowed: Set<number> };
-// A parameter written with its type, and the function it belongs to, so `const { t } = context` can read `context`'s type.
-type TypedParam = { name: string; type: TSType; start: number; end: number };
 
-function typedParams(list: ParamPattern[], range: { start: number; end: number }): TypedParam[] {
-  return list.flatMap((param) => {
-    const type = param.type === 'Identifier' ? param.typeAnnotation?.typeAnnotation : undefined;
-    return param.type === 'Identifier' && type ? [{ name: param.name, type, start: range.start, end: range.end }] : [];
+// `const { t } = context`: the function whose parameter `context` is in that very scope, as the language finds it; a binding in between hides it.
+function destructuredFrom(source: ParsedSource): Map<number, { name: string; owner: number }> {
+  const found = new Map<number, { name: string; owner: number }>();
+  walk(source.program, (node, ancestors) => {
+    const init = node.type === 'VariableDeclarator' ? field(node, 'init') : null;
+    const name = isNode(init) && init.type === 'Identifier' ? nameOf(init) : null;
+    const binding = name === null ? null : bindingOf(name, ancestors);
+    if (name !== null && binding && FUNCTIONS.has(binding.declaration.type)) found.set(node.start, { name, owner: binding.declaration.start });
   });
+  return found;
 }
 
-// The innermost function parameter of that name around the declaration; visitors enter a function before its body.
-function paramType(typed: TypedParam[], name: string, at: number): TSType | undefined {
-  const around = typed.filter((param) => param.name === name && param.start <= at && at < param.end);
-  return around.reduce<TypedParam | undefined>((inner, param) => (inner && inner.start > param.start ? inner : param), undefined)?.type;
+function paramType(list: ParamPattern[] | undefined, name: string): TSType | undefined {
+  const param = list?.find((candidate) => candidate.type === 'Identifier' && candidate.name === name);
+  return param?.type === 'Identifier' ? param.typeAnnotation?.typeAnnotation : undefined;
 }
 
 function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
   const scan: Scan = { bindings: [], allowed: new Set() };
-  const typed: TypedParam[] = [];
+  // Visitors enter a function before its body, so its parameters are known by the time a declarator in it reads one.
+  const paramsOf = new Map<number, ParamPattern[]>();
+  const sources = destructuredFrom(source);
   const allow = (bindings: Binding[], names: (name: string) => boolean): void =>
     bindings.filter((binding) => names(binding.name)).forEach((binding) => scan.allowed.add(binding.start));
   const params = (list: ParamPattern[], range: { start: number; end: number }): void => {
-    typed.push(...typedParams(list, range));
+    paramsOf.set(range.start, list);
     scan.bindings.push(...list.flatMap(patternBindings));
     allow(list.filter((param) => isTranslationParam(param, source, translators)).flatMap(patternBindings), (name) => name === TRANSLATE_FUNCTION);
     allow(
@@ -111,7 +117,8 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       if (isTyped || (isTranslation(node.init) && node.id.type === 'Identifier')) allow(bindings, (name) => name === TRANSLATE_FUNCTION);
       if (isTranslation(node.init) && node.id.type === 'ObjectPattern') allow(translationKeys(node.id), (name) => name === TRANSLATE_FUNCTION);
       // `const { t }: Context = value` and `const { t } = context` read the t key's type from the written type.
-      const written = node.id.typeAnnotation?.typeAnnotation ?? (node.init?.type === 'Identifier' ? paramType(typed, node.init.name, node.start) : undefined);
+      const from = sources.get(node.start);
+      const written = node.id.typeAnnotation?.typeAnnotation ?? (from ? paramType(paramsOf.get(from.owner), from.name) : undefined);
       if (node.id.type === 'ObjectPattern' && translators(source, written, TRANSLATE_FUNCTION))
         allow(translationKeys(node.id), (name) => name === TRANSLATE_FUNCTION);
     },

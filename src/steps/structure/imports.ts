@@ -2,7 +2,7 @@ import { dirname, join, normalize, relative } from 'node:path';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Alias, Finding } from '#src/types';
 import { importSites, type ImportSite } from './import-requests';
-import { unresolved, type ModuleResolver } from './module-resolver';
+import { aliasTarget, unresolved, type ModuleResolver } from './module-resolver';
 
 const PARENT = '..';
 const SEPARATOR = '/';
@@ -52,13 +52,6 @@ function parentText(path: string, site: ImportSite, aliases: Alias[]): string {
   // No alias reaches the target, so suggesting one would send the reader nowhere.
   if (isPlainTarget) return `üst klasöre çıkan import; ${target} hiçbir takma adın klasöründe değil, ona bir takma ad tanımlanmalı: ${site.request}`;
   return `üst klasöre çıkan import yerine ${aliases.map((alias) => alias.prefix).join(' ya da ')} ile başlayan yol kullanılmalı: ${site.request}`;
-}
-
-// The folder a root alias request lands in; the longest matching prefix decides, as the resolver would.
-function aliasTarget(request: string, aliases: Alias[]): string | null {
-  const matching = aliases.filter((alias) => request.startsWith(alias.prefix));
-  const [longest] = [...matching].sort((left, right) => right.prefix.length - left.prefix.length);
-  return longest ? normalize(join(longest.target, request.slice(longest.prefix.length))) : null;
 }
 
 // The folder the module really lives in: an alias to a subfolder's index file reaches that subfolder, not this one.

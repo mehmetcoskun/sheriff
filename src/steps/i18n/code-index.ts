@@ -1,9 +1,8 @@
-import { dirname, join, normalize } from 'node:path';
-import { DEFAULT_EXPORT, FUNCTIONS, RELATIVE } from '#src/source/known-names';
+import { DEFAULT_EXPORT, FUNCTIONS } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf } from '#src/source/scopes';
 import { field, isNode, nameOf, walk, type AstNode, type FieldName } from '#src/source/walk';
-import type { ModuleResolver } from '#src/steps/structure/module-resolver';
+import { requestPath, type ModuleResolver } from '#src/steps/structure/module-resolver';
 import type { Alias } from '#src/types';
 
 // One parsed file with the parent of every node, so a name anywhere can be looked up through its enclosing scopes.
@@ -35,14 +34,8 @@ function ancestorsOf(at: Located): AstNode[] {
   return chain;
 }
 
-function requestPath(index: CodeIndex, from: string, request: string): string | null {
-  if (RELATIVE.test(request)) return normalize(join(dirname(from), request));
-  const alias = index.aliases.find((candidate) => request.startsWith(candidate.prefix));
-  return alias ? join(alias.target, request.slice(alias.prefix.length)) : null;
-}
-
 function moduleFile(index: CodeIndex, from: string, request: string): CodeFile | null {
-  const target = requestPath(index, from, request);
+  const target = requestPath(from, request, index.aliases);
   const path = target === null ? null : index.resolve(target);
   return path === null ? null : (index.files.get(path) ?? null);
 }

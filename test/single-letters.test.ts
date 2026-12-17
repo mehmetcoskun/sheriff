@@ -229,3 +229,115 @@ describe('translatorTypes through object types (B2)', () => {
     expect(singleLetterFindings(user, translatorTypes([shared, context, user], aliases)).map((finding) => finding.line)).toEqual([2, 4, 8]);
   });
 });
+
+describe('translatorTypes fidelity (S1)', () => {
+  const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
+  const other = parse('src/i18n/other.ts', ['export type Translate = number;']);
+  const aliases = [{ prefix: '@/', target: 'src/' }];
+  const redLines = (user: ReturnType<typeof parse>, sources = [shared, other, user], paths = aliases): number[] =>
+    singleLetterFindings(user, translatorTypes(sources, paths))
+      .filter((finding) => letterOf(finding.text) === 't')
+      .map((finding) => finding.line ?? 0);
+
+  it('frees only the TFunction of an i18n package, never one of another package, a global or an unresolved alias', () => {
+    const user = parse('src/features/a.ts', [
+      "import type { TFunction } from 'i18next';",
+      "import type { TFunction as Hook } from 'react-i18next';",
+      "import type * as I18n from 'next-i18next';",
+      "import type { TFunction as Foreign } from 'some-other-pkg';",
+      "import type { TFunction as Renamed } from 'react';",
+      "import type * as Lodash from 'lodash';",
+      "import type { Translate as Missing } from '@/does/not/exist';",
+      'export const one = (t: TFunction) => t;',
+      'export const two = (t: Hook) => t;',
+      'export const three = (t: I18n.TFunction) => t;',
+      'export const four = (t: Foreign) => t;',
+      'export const five = (t: Renamed) => t;',
+      'export const six = (t: Lodash.TFunction) => t;',
+      'export const seven = (t: Missing) => t;',
+    ]);
+    expect(redLines(user)).toEqual([11, 12, 13, 14]);
+    const global = parse('src/features/b.ts', ['export const one = (t: TFunction) => t;']);
+    expect(redLines(global)).toEqual([1]);
+  });
+
+  it('resolves the left side of a qualified name: an app module namespace by its export, a local namespace never', () => {
+    const user = parse('src/features/c.ts', [
+      "import type * as Shared from '@/i18n/translate';",
+      "import type * as Other from '@/i18n/other';",
+      'declare namespace Local { export type Translate = number; }',
+      'export const one = (t: Shared.Translate) => t;',
+      'export const two = (t: Other.Translate) => t;',
+      'export const three = (t: Local.Translate) => t;',
+    ]);
+    expect(redLines(user)).toEqual([5, 6]);
+  });
+
+  it('lets an explicit re-export win over a star export, in either order', () => {
+    for (const lines of [
+      ["export * from './translate';", "export type { Translate } from './other';"],
+      ["export type { Translate } from './other';", "export * from './translate';"],
+    ]) {
+      const barrel = parse('src/i18n/index.ts', lines);
+      const user = parse('src/features/d.ts', ["import type { Translate } from '@/i18n';", 'export const one = (t: Translate) => t;']);
+      expect(redLines(user, [shared, other, barrel, user])).toEqual([2]);
+    }
+  });
+
+  it('picks the longest matching alias, as TypeScript does', () => {
+    const vendor = parse('src/vendor/translate.ts', ['export type Translate = (key: string) => string;']);
+    const local = parse('src/lib/translate.ts', ['export type Translate = number;']);
+    const user = parse('src/features/e.ts', ["import type { Translate } from '@/lib/translate';", 'export const one = (t: Translate) => t;']);
+    const paths = [
+      { prefix: '@/', target: 'src/' },
+      { prefix: '@/lib/', target: 'src/vendor/' },
+    ];
+    expect(redLines(user, [vendor, local, user], paths)).toEqual([]);
+  });
+});
+
+describe('translatorTypes object members and scope (S1)', () => {
+  const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
+  const aliases = [{ prefix: '@/', target: 'src/' }];
+  const redLines = (user: ReturnType<typeof parse>): number[] =>
+    singleLetterFindings(user, translatorTypes([shared, user], aliases))
+      .filter((finding) => letterOf(finding.text) === 't')
+      .map((finding) => finding.line ?? 0);
+
+  it('frees t through an optional union, an extended interface, an intersection and a method signature', () => {
+    const user = parse('src/features/f.ts', [
+      "import type { Translate } from '@/i18n/translate';",
+      'interface Base { t: Translate }',
+      'interface Context extends Base { size: number }',
+      'type Joined = Base & { size: number };',
+      'type Method = { t(key: string): string };',
+      'export const one = (t: Translate | undefined) => t;',
+      'export const two = ({ t }: Context) => t;',
+      'export const three = ({ t }: Joined) => t;',
+      'export const four = ({ t }: Method) => t;',
+      'export const five = (t: Translate | number) => t;',
+    ]);
+    expect(redLines(user)).toEqual([10]);
+  });
+
+  it('reads the type of the value t is destructured from in its own scope, not an outer parameter of the same name', () => {
+    const user = parse('src/features/g.ts', [
+      "import type { Translate } from '@/i18n/translate';",
+      'type Context = { t: Translate };',
+      'export const one = (context: Context) => (other: unknown) => {',
+      '  const context = other as { t: number };',
+      '  const { t } = context;',
+      '  return t;',
+      '};',
+      'export const two = (context: Context) => (context: { t: number }) => {',
+      '  const { t } = context;',
+      '  return t;',
+      '};',
+      'export const three = (context: Context) => {',
+      '  const { t } = context;',
+      '  return t;',
+      '};',
+    ]);
+    expect(redLines(user)).toEqual([5, 9]);
+  });
+});
