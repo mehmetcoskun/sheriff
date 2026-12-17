@@ -7,6 +7,8 @@ const TURKISH_WORDS = new Set(
     'ise hem hiç en çok az artık henüz zaten sadece yalnız bile diye iken üzere rağmen dolayı beri yoksa olursa olan olmayan ne nasıl neden niye tekrar'
   ).split(' '),
 );
+// Turkish words that are also English, code or a locale code (`var`, `en`, `de`); alone they prove nothing, beside a real sign they count.
+const WEAK_WORDS = new Set(['var', 'en', 'de', 'da', 'ne']);
 const ENGLISH_WORDS = new Set(
   (
     'the a an and or but of to in on at by for with from into is are was were be been it its this that these those as so if not no ' +
@@ -26,29 +28,44 @@ const MIN_TURKISH_SCORE = 2;
 const TURKISH_ENDINGS = new Set(
   (
     'de da te ta den dan ten tan deki daki teki taki e a ye ya i ı u ü yi yı yu yü in ın un ün nin nın nun nün ' +
-    'le la yle yla ler lar dir dır dur dür tir tır tur tür'
+    'le la yle yla ler lar dir dır dur dür tir tır tur tür leri ları lere lara si sı su sü sin sın sun sün sine sına suna süne ' +
+    'sini sını sunu sünü sinde sında sunda sünde sinden sından sundan sünden nda nde ndan nden'
   ).split(' '),
 );
 const APOSTROPHE = /['’]/;
+const VOWEL = /[aeıioöuü]/iu;
+// A link or a locale code (`en-US`) is no prose, whatever its letters.
+const LINK = /\b(?:https?:\/\/|www\.)\S+/giu;
+const LOCALE_CODE = /^\p{Ll}{2}-\p{Lu}{2}$/u;
 
 type LanguageScore = { turkish: number; english: number; words: number };
 
 // A full stop or ellipsis ending a sentence belongs to the sentence, not to the word ("Sepet boş.").
 const SENTENCE_END = /\.+$/;
 
+// Turkish joins an ending to a name with an apostrophe, and never a vowel to a vowel there (`API'ye`, not `Hawai'i`); a camelCase name (`TypeScript'in`, `iOS'ta`) is still a name.
+function isTurkishEnding(word: string): boolean {
+  if (!APOSTROPHE.test(word)) return false;
+  const stem = word.split(APOSTROPHE)[0] ?? '';
+  const ending = word.split(APOSTROPHE).at(-1) ?? '';
+  const isVowelJoin = VOWEL.test(stem.at(-1) ?? '') && VOWEL.test(ending.at(0) ?? '');
+  return TURKISH_ENDINGS.has(ending.toLocaleLowerCase('tr')) && !isVowelJoin;
+}
+
 function proseWords(text: string): string[] {
-  const tokens = (text.replace(QUOTED, ' ').match(TOKEN) ?? []).map((token) => token.replace(SENTENCE_END, ''));
-  return tokens.filter((token) => token !== '' && !CODE_LIKE.test(token));
+  const tokens = (text.replace(LINK, ' ').replace(QUOTED, ' ').match(TOKEN) ?? []).map((token) => token.replace(SENTENCE_END, ''));
+  return tokens.filter((token) => token !== '' && !LOCALE_CODE.test(token) && (!CODE_LIKE.test(token.split(APOSTROPHE)[0] ?? '') || isTurkishEnding(token)));
 }
 
 function languageScore(text: string): LanguageScore {
   const words = proseWords(text);
   const lower = words.map((word) => word.toLocaleLowerCase('tr'));
-  const isTurkishEnding = (word: string): boolean => APOSTROPHE.test(word) && TURKISH_ENDINGS.has(word.split(APOSTROPHE).at(-1) ?? '');
-  const turkishWords = lower.filter((word) => TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word) || isTurkishEnding(word));
+  const strongWords = lower.filter((word) => !WEAK_WORDS.has(word) && (TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word) || isTurkishEnding(word)));
   const turkishLetters = words.filter((word) => TURKISH_LETTER.test(word) && !TURKISH_WORDS.has(word.toLocaleLowerCase('tr')));
+  const strong = strongWords.length + turkishLetters.length;
+  const weak = lower.filter((word) => WEAK_WORDS.has(word)).length;
   const english = lower.filter((word) => ENGLISH_WORDS.has(word)).length;
-  return { turkish: turkishWords.length + turkishLetters.length, english, words: words.length };
+  return { turkish: strong > 0 ? strong + weak : 0, english, words: words.length };
 }
 
 // Turkish when it outweighs English, or when it has a Turkish sign and no English function word at all.

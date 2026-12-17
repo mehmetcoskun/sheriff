@@ -118,3 +118,32 @@ describe('commentFindings apostrophes (B5)', () => {
     expect(textsOf("// Read the user's 'tr' locale from the header")).toEqual([]);
   });
 });
+
+describe('comment language edge cases (S2)', () => {
+  const isRed = (line: string): boolean => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length > 0;
+
+  it('reads no Turkish in links, locale codes or words Turkish shares with English and code', () => {
+    for (const line of [
+      '// see https://developer.mozilla.org/en-US/docs/Web/API/fetch',
+      '// Supported: en, de, fr',
+      '// Var-style binding',
+      '// Locales en-US and de-DE only',
+      '// var hoisting quirk',
+      "// Hawai'i and Shi'a are names",
+    ])
+      expect([line, isRed(line)]).toEqual([line, false]);
+  });
+
+  it('still reads Turkish when a weak word stands beside a real sign, and reads more apostrophe endings', () => {
+    for (const line of [
+      '// Burada bir değer var',
+      "// API'leri listeler",
+      "// DTO'su eksik",
+      "// API'sinden gelen yanıt",
+      "// TypeScript'in sürümü",
+      "// iOS'ta çalışır",
+      '// Bkz. https://example.com/en adresi, oradaki örneği kullan',
+    ])
+      expect([line, isRed(line)]).toEqual([line, true]);
+  });
+});
