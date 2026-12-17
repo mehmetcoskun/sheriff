@@ -132,6 +132,7 @@ describe('comment language edge cases', () => {
       '// Locales en-US and de-DE only',
       '// var hoisting quirk',
       "// Hawai'i and Shi'a are names",
+      '// see https://example.com/bu-ve-su-icin-yapilir for details',
     ])
       expect([line, isRed(line)]).toEqual([line, false]);
   });

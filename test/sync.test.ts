@@ -441,6 +441,16 @@ describe('sheriff sync version downgrade line', () => {
     expect((await sync(root)).stdout).toContain(line);
   });
 
+  it('reads the app’s own copy in a workspace lock before the hoisted one of another workspace', async () => {
+    const hoisted = JSON.stringify({
+      lockfileVersion: 1,
+      workspaces: {},
+      packages: { prettier: ['prettier@1.0.0', '', {}, 'sha'], 'api/prettier': [`prettier@${newer}`, '', {}, 'sha'] },
+    });
+    const root = await project({ 'api/package.json': app(`^${newer}`), 'bun.lock': hoisted });
+    expect((await sync(root)).stdout).toContain(line);
+  });
+
   it('takes an exact manifest version as proof only without a lock', async () => {
     const root = await project({ 'api/package.json': app(newer) });
     expect((await sync(root)).stdout).toContain(line);
