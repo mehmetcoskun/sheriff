@@ -23,12 +23,13 @@ import { isRouteFile, namingFindings } from './naming';
 import { nativeEntries, nativeFolderFindings } from './native-folders';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
+import { contractExemptions } from './sdk-contracts';
 import { sharedConstantFindings } from './shared-constants';
 import { singleLetterFindings } from './single-letters';
 import { syntaxErrorFindings } from './syntax-errors';
 import { translatorTypes, type TranslatorTypes } from './translator-types';
 
-type AppFacts = { translators: TranslatorTypes; router: Router | null; resolve: ModuleResolver };
+type AppFacts = { translators: TranslatorTypes; router: Router | null; resolve: ModuleResolver; contracts: Map<string, Set<number>> };
 
 function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Finding[] {
   return [
@@ -39,7 +40,7 @@ function sourceFindings(app: App, source: ParsedSource, facts: AppFacts): Findin
     ...queryHookFindings(source),
     ...importFindings(source, app.aliases, facts.resolve),
     ...commentFindings(source),
-    ...paramFindings(source),
+    ...paramFindings(source, facts.contracts.get(source.path)),
     ...magicNumberFindings(source),
     ...singleLetterFindings(source, facts.translators),
     ...emptyTestFindings(source),
@@ -51,7 +52,7 @@ export const structureStep: Step = {
   key: 'structure',
   title:
     'Dosya/klasör adları, dosya başına bileşen, hook, import, yorum, parametre, sayı, ad düzeni, boş test, migration, tekrar eden sorgu ve sabit, yerel derleme klasörü',
-  run: async (app) => {
+  run: async (app, root) => {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: PROJECT_CONFIG_FILE, text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
     const astroFiles = inventory.filter((path) => ASTRO_FILE.test(path) && app.sourceDirs.some((dir) => path.startsWith(`${dir}/`)));
@@ -59,11 +60,14 @@ export const structureStep: Step = {
     if (files.length === 0 && astroFiles.length === 0)
       return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }], notes };
     const sources = await Promise.all(files.map((path) => parseSource(app, path)));
+    // A package interface may fix a method's parameters; only the app's own type checker can prove it.
+    const contracts = await contractExemptions(app, root, sources);
     // A translator type may be declared in one file and used in another, so the whole app is read first.
     const facts = {
       translators: translatorTypes(sources, app.aliases),
       router: await detectRouter(app.dir, app.dependencies),
       resolve: moduleResolver(app.dir),
+      contracts: contracts.starts,
     };
     const index = codeIndex(sources, app.aliases, facts.resolve);
     const astro = await Promise.all(astroFiles.map((path) => readAstro(app.dir, path)));
@@ -78,7 +82,7 @@ export const structureStep: Step = {
         ...sharedConstantFindings(index),
         ...migrationCodeFindings(index),
       ],
-      notes,
+      notes: [...notes, ...contracts.notes],
     };
   },
 };

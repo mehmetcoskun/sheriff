@@ -13,6 +13,9 @@ const LITERAL = 'literal';
 const COMPARE = 'compare';
 const CASE = 'case';
 const CALL_SIGNATURE = 0;
+const CONTRACT = 'contract';
+const IMPLEMENTS = /^\s*implements\b/;
+const NODE_MODULES = '/node_modules/';
 
 // The node a query names: same text, ending where the name ends (TypeScript counts leading trivia into pos).
 function findIdentifier(root, query) {
@@ -123,7 +126,46 @@ function isNamedLiteral(checker, node, query) {
   return type ? partsOf(type).some((part) => isStringLiteral(part) && part.value === query.name) : false;
 }
 
-function answer(checker, node, query, declarationTarget) {
+const signaturesOf = (checker, type) => (type ? Array.from(checker.getSignaturesOfType(type, CALL_SIGNATURE)) : []);
+const parameterCount = (signature) => Array.from(signature.getParameters?.() ?? signature.parameters ?? []).length;
+
+// The same-named members of what the method's class implements; `extends` is no contract.
+function implementedMembers(checker, node, source) {
+  const member = node.parent;
+  const owner = member?.name?.end === node.end ? member.parent : undefined;
+  const clauses = Array.from(owner?.heritageClauses ?? []).filter((clause) => IMPLEMENTS.test(source.text.slice(clause.pos, clause.end)));
+  return clauses.flatMap((clause) =>
+    Array.from(clause.types ?? []).flatMap((typeNode) => {
+      const type = checker.getTypeAtLocation(typeNode);
+      const property = type ? checker.getPropertyOfType(type, node.text) : undefined;
+      return property ? [property] : [];
+    }),
+  );
+}
+
+// A member declared only in a package fixes the method's positional signature; a contract taking any number of arguments fixes no count.
+function contractFrom(checker, node, property, declarationTarget) {
+  const declarations = Array.from(property.declarations ?? []).map(declarationTarget);
+  if (declarations.length === 0 || !declarations.every((target) => target.file.includes(NODE_MODULES))) return null;
+  const contract = checker.getTypeOfSymbolAtLocation(property, node);
+  const signatures = signaturesOf(checker, contract);
+  if (signatures.length === 0 || signatures.some((signature) => signature.hasRestParameter === true)) return null;
+  const own = checker.getTypeAtLocation(node);
+  const isAssignable = own !== undefined && checker.isTypeAssignableTo(own, contract);
+  return { count: Math.max(...signatures.map(parameterCount)), isAssignable, file: declarations[0].file };
+}
+
+// The member of an implemented interface declared in a package, which fixes this method's positional signature; a local interface fixes nothing.
+function contractOf(checker, node, source, declarationTarget) {
+  for (const property of implementedMembers(checker, node, source)) {
+    const contract = contractFrom(checker, node, property, declarationTarget);
+    if (contract) return contract;
+  }
+  return null;
+}
+
+function answer({ checker, declarationTarget, source }, node, query) {
+  if (query.kind === CONTRACT) return { contract: contractOf(checker, node, source, declarationTarget) };
   if (query.kind === LITERAL) return { isNamed: isNamedLiteral(checker, node, query) };
   if (query.kind === PROPS) return { targets: propsTargets(checker, node, declarationTarget) };
   if (query.kind === TYPE) {
@@ -182,7 +224,7 @@ try {
   const answers = input.queries.map((query) => {
     const source = program.sourceOf(query.file);
     const node = source ? findIdentifier(source, query) : null;
-    if (node) return { ...query, isFound: true, ...answer(program.checker, node, query, program.declarationTarget) };
+    if (node) return { ...query, isFound: true, ...answer({ checker: program.checker, declarationTarget: program.declarationTarget, source }, node, query) };
     return { ...query, isFound: false, isInProgram: source !== undefined };
   });
   process.stdout.write(JSON.stringify({ answers }));

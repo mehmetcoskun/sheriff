@@ -9,12 +9,22 @@ export const TARGET_QUERY = 'target';
 export const ORIGIN_QUERY = 'origin';
 export const PROPS_QUERY = 'props';
 export const LITERAL_QUERY = 'literal';
-export type QueryKind = typeof TYPE_QUERY | typeof TARGET_QUERY | typeof ORIGIN_QUERY | typeof PROPS_QUERY | typeof LITERAL_QUERY;
+export const CONTRACT_QUERY = 'contract';
+export type QueryKind = typeof TYPE_QUERY | typeof TARGET_QUERY | typeof ORIGIN_QUERY | typeof PROPS_QUERY | typeof LITERAL_QUERY | typeof CONTRACT_QUERY;
 // `context` (literal queries): what the string is judged against: the expected type of its place, the other side of `===`, or the switch's subject.
 export type TypeQuery = { kind: QueryKind; file: string; name: string; start: number; end: number; isPlatformMember?: boolean; context?: string };
 export type Target = { file: string; end: number };
-// targets: where a forwarded or destructured name lands, or a component's props are declared; sources: what a forwarded value was declared as; inherited: the member a declaration restates; isNamed: the type a string meets lists that very string, so the type is its name.
-export type Answer = TypeQuery & { type?: string | null; targets?: Target[]; sources?: Target[]; inherited?: Target[]; isNamed?: boolean };
+// The package interface member a method implements: how many positional parameters it fixes, and whether the method's type fits it.
+type Contract = { count: number; isAssignable: boolean; file: string };
+// contract: the package member a method implements (null when none fixes its signature); targets: where a forwarded or destructured name lands, or a component's props are declared; sources: what a forwarded value was declared as; inherited: the member a declaration restates; isNamed: the type a string meets lists that very string, so the type is its name.
+export type Answer = TypeQuery & {
+  type?: string | null;
+  targets?: Target[];
+  sources?: Target[];
+  inherited?: Target[];
+  isNamed?: boolean;
+  contract?: Contract | null;
+};
 // Files no tsconfig project holds cannot be judged; they are named instead of silently dropped.
 export type Lookup = { answers: Answer[]; problem: string | null; unchecked: string[]; unmatched: TypeQuery[] };
 
