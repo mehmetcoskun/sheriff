@@ -3,16 +3,24 @@ import { join } from 'node:path';
 import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { isRecord, parseFileChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
-import type { Finding } from '#src/types';
+import type { Finding, LintException } from '#src/types';
 
-const KNOWN_KEYS = new Set(['$schema', 'apps', 'ignore', 'externalNames']);
+const LINT_EXCEPTIONS = 'lintExceptions';
+const KNOWN_KEYS = new Set(['$schema', 'apps', 'ignore', 'externalNames', LINT_EXCEPTIONS]);
 const LIST_KEYS = ['apps', 'ignore', 'externalNames'];
+const EXCEPTION_KEYS = new Set(['app', 'rule', 'files', 'reason']);
+const EXCEPTION_SHAPE = `${LINT_EXCEPTIONS} her öğesi { "app": "…", "rule": "…", "files": ["…"], "reason": "…" } olmalı`;
 
 // Generated code follows its generator's conventions, not ours.
 export const GENERATED_IGNORE = ['**/gql/**', '**/*.gen.ts', '**/*.d.ts'];
 
+// An exception as sheriff.json writes it: which app it belongs to, and what it lets off.
+type ListedException = LintException & { app: string };
+
 // `ignore` holds sheriff.json's own patterns; each app adds the generated-code ones.
-export type ProjectConfig = { apps: string[] | null; ignore: string[]; externalNames: string[]; problems: Finding[] };
+export type ProjectConfig = { apps: string[] | null; ignore: string[]; externalNames: string[]; lintExceptions: ListedException[]; problems: Finding[] };
+
+const EMPTY: Omit<ProjectConfig, 'problems'> = { apps: null, ignore: [], externalNames: [], lintExceptions: [] };
 
 function isStringList(value: JsonValue | undefined): value is string[] {
   return Array.isArray(value) && value.every((item) => typeof item === 'string');
@@ -28,14 +36,35 @@ function shapeProblems(config: Record<string, JsonValue>): Finding[] {
   return [...unknown.map((key) => problem(`bilinmeyen anahtar: ${key}`)), ...malformed.map((key) => problem(`${key} metin listesi olmalı`))];
 }
 
+function isText(value: JsonValue | undefined): value is string {
+  return typeof value === 'string' && value.trim() !== '';
+}
+
+// A reason is required: an exception nobody can explain is a rule turned off.
+function listedException(entry: JsonValue): ListedException | null {
+  if (!isRecord(entry) || !isText(entry['app']) || !isText(entry['rule']) || !isText(entry['reason'])) return null;
+  const files = entry['files'];
+  if (!isStringList(files) || files.length === 0 || Object.keys(entry).some((key) => !EXCEPTION_KEYS.has(key))) return null;
+  return { app: entry['app'], rule: entry['rule'], files, reason: entry['reason'] };
+}
+
+function lintExceptionsOf(value: JsonValue | undefined): { exceptions: ListedException[]; problems: Finding[] } {
+  if (value === undefined) return { exceptions: [], problems: [] };
+  const entries = Array.isArray(value) ? value : [value];
+  const exceptions = entries.map(listedException);
+  const isMalformed = !Array.isArray(value) || exceptions.includes(null);
+  return { exceptions: exceptions.filter((exception) => exception !== null), problems: isMalformed ? [problem(EXCEPTION_SHAPE)] : [] };
+}
+
 // A typo in sheriff.json would otherwise quietly fall back to defaults and check less than intended.
 export async function readProjectConfig(root: string): Promise<ProjectConfig> {
   const path = join(root, PROJECT_CONFIG_FILE);
-  if (!existsSync(path)) return { apps: null, ignore: [], externalNames: [], problems: [] };
+  if (!existsSync(path)) return { ...EMPTY, problems: [] };
   const { value, error } = parseFileChecked(path, await readText(path));
-  if (error !== null || !isRecord(value)) return { apps: null, ignore: [], externalNames: [], problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
+  if (error !== null || !isRecord(value)) return { ...EMPTY, problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
   const apps = isStringList(value['apps']) ? value['apps'] : null;
   const ignore = isStringList(value['ignore']) ? value['ignore'] : [];
   const externalNames = isStringList(value['externalNames']) ? value['externalNames'] : [];
-  return { apps, ignore, externalNames, problems: shapeProblems(value) };
+  const lint = lintExceptionsOf(value[LINT_EXCEPTIONS]);
+  return { apps, ignore, externalNames, lintExceptions: lint.exceptions, problems: [...shapeProblems(value), ...lint.problems] };
 }

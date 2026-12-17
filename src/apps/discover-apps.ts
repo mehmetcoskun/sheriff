@@ -75,6 +75,7 @@ async function loadApp(root: string, folder: string, config: ProjectConfig): Pro
     aliases: await detectAliases(dir, manifest),
     ignore: appIgnore(folder, config.ignore),
     externalNames: config.externalNames,
+    lintExceptions: config.lintExceptions.filter((exception) => exception.app === folder).map(({ rule, files, reason }) => ({ rule, files, reason })),
     scripts: isRecord(manifest) ? stringsOf(manifest['scripts']) : {},
   };
 }
@@ -86,6 +87,9 @@ export async function discoverApps(root: string): Promise<Discovery> {
   const apps = folders.map(({ app }) => app);
   const unmatched = await unmatchedIgnores(folders, config.ignore);
   const missing = listed.missing.map((folder) => ({ file: PROJECT_CONFIG_FILE, text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
+  const orphans = config.lintExceptions
+    .filter((exception) => !listed.present.includes(exception.app))
+    .map((exception) => ({ file: PROJECT_CONFIG_FILE, text: `lintExceptions uygulaması bulunamadı: ${exception.app}` }));
   const none = apps.length === 0 ? [{ file: MANIFEST_FILE, text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
-  return { apps, problems: [...config.problems, ...missing, ...none], notes: unmatched };
+  return { apps, problems: [...config.problems, ...missing, ...orphans, ...none], notes: unmatched };
 }

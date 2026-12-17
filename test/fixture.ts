@@ -37,6 +37,7 @@ export function makeApp(dir: string, overrides: Partial<App> = {}): App {
     aliases: [],
     ignore: GENERATED_IGNORE,
     externalNames: [],
+    lintExceptions: [],
     scripts: {},
     ...overrides,
   };

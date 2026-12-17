@@ -110,6 +110,7 @@ function repoApp(root: string): App {
     aliases: [],
     ignore: [],
     externalNames: [],
+    lintExceptions: [],
     scripts: {},
   };
 }

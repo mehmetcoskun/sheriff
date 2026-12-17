@@ -1,0 +1,83 @@
+import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { describe, expect, it } from 'vitest';
+import { sheriffVersion } from '#src/profile/tool-versions';
+import { runCommand } from '#src/source/run-command';
+import { CLI, linkSheriff, linkTools, makeProject } from './fixture';
+
+const TOOLS = ['oxlint', 'oxlint-tsgolint', 'prettier', '@ianvs/prettier-plugin-sort-imports'];
+const PINNED = Object.fromEntries(TOOLS.map((name) => [name, sheriffVersion(name)]));
+
+async function project(files: Record<string, string>): Promise<string> {
+  const root = await makeProject({
+    'package.json': JSON.stringify({ name: 'root', scripts: { check: 'sheriff' } }),
+    'api/package.json': JSON.stringify({ name: 'api', devDependencies: { ...PINNED, typescript: '6' } }),
+    'api/src/main.ts': 'export const port = 1;\n',
+    ...files,
+  });
+  await linkTools(root);
+  await linkSheriff(root);
+  return root;
+}
+
+const sync = (root: string, ...args: string[]) => runCommand(['bun', CLI, 'sync', ...args], root);
+
+describe('sheriff sync', () => {
+  it('shows the changes and writes nothing by default, then writes them once and has nothing left the second time', async () => {
+    const root = await project({
+      'api/.oxlintrc.json': JSON.stringify({ extends: ['../node_modules/sheriff/oxlint.node.json'], ignorePatterns: ['src/gql/**'] }),
+      'api/.prettierrc.mjs': "export { default } from 'sheriff/prettier';\n",
+    });
+    const shown = await sync(root);
+    expect(shown.code).toBe(1);
+    expect(shown.stdout).toContain('  .prettierrc.json (yeni)');
+    expect(shown.stdout).toContain('  .prettierrc.mjs silinir (yerine .prettierrc.json)');
+    expect(shown.stdout).toContain("  $ bun pm pkg set 'scripts.lint=oxlint --type-aware --deny-warnings src'");
+    expect(existsSync(join(root, 'api', '.prettierrc.json'))).toBe(false);
+
+    const written = await sync(root, '--write');
+    expect(written).toMatchObject({ code: 0 });
+    expect(written.stdout).toContain('  ✓ yazıldı');
+    expect(existsSync(join(root, 'api', '.prettierrc.mjs'))).toBe(false);
+    const oxlint = JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8'));
+    expect(oxlint).toMatchObject({ env: { node: true }, ignorePatterns: ['**/gql/**', '**/*.gen.ts', '**/*.d.ts'] });
+    expect(oxlint['extends']).toBeUndefined();
+    const manifest = JSON.parse(await readFile(join(root, 'api', 'package.json'), 'utf8'));
+    expect(manifest.scripts).toEqual({ lint: 'oxlint --type-aware --deny-warnings src', format: 'prettier --write .' });
+
+    const again = await sync(root);
+    expect(again).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });
+  });
+
+  it('writes nothing for an app whose own settings the profile would drop, and names each one', async () => {
+    const oxlint = { extends: ['../node_modules/sheriff/oxlint.react.json'], rules: { 'react/incompatible-library': 'off' } };
+    const root = await project({
+      'api/.oxlintrc.json': JSON.stringify(oxlint),
+      'api/.prettierrc.mjs': "import base from 'sheriff/prettier';\nexport default { ...base, semi: false };\n",
+      'api/prettier.config.js': 'export default {};\n',
+    });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain('    - .prettierrc.mjs: semi profilde yok');
+    expect(stdout).toContain('    - ikinci prettier ayarı elle kaldırılmalı: prettier.config.js');
+    expect(stdout).toContain('    - .oxlintrc.json: rules.react/incompatible-library = "off"');
+    expect(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8')).toBe(JSON.stringify(oxlint));
+    expect(existsSync(join(root, 'api', '.prettierrc.json'))).toBe(false);
+  });
+
+  it('pins a tool the app lacks or holds in another version, and keeps the TypeScript the app chose', async () => {
+    const root = await project({ 'api/package.json': JSON.stringify({ name: 'api', devDependencies: { oxlint: '^1.0.0', typescript: '~5.9.0' } }) });
+    const { stdout } = await sync(root, 'api');
+    const tools = TOOLS.map((name) => `${name}@${PINNED[name] ?? ''}`).join(' ');
+    expect(stdout).toContain(`  $ bun add -d -E ${tools}\n`);
+  });
+
+  it('refuses an unknown flag or app', async () => {
+    const root = await project({});
+    expect(await sync(root, '--force')).toMatchObject({ code: 2 });
+    const unknown = await sync(root, 'web');
+    expect(unknown.code).toBe(2);
+    expect(unknown.output).toContain('uygulama bulunamadı: web (var olanlar: api)');
+  });
+});

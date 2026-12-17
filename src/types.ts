@@ -17,6 +17,9 @@ export type StepOutcome = Finding[] | NotApplicable | WithNotes;
 // An import prefix such as `@/` that points at a folder inside the app.
 export type Alias = { prefix: string; target: string };
 
+// sheriff.json's narrow lint exception: one non-core rule off in the named files only, with the reason the app needs it.
+export type LintException = { rule: string; files: string[]; reason: string };
+
 export type App = {
   name: string;
   dir: string;
@@ -29,6 +32,7 @@ export type App = {
   ignore: string[];
   // Names sheriff.json says mirror an outside protocol, such as a JSON field another system defines.
   externalNames: string[];
+  lintExceptions: LintException[];
   scripts: Record<string, string>;
 };
 

@@ -4,7 +4,7 @@ import { MANIFEST_FILE, NODE_MODULES } from './known-names';
 import { isRecord, parseJsonc } from './parse-jsonc';
 
 // Walking up from sheriff itself finds its tools whether bun hoisted them to the project root or kept them nested.
-function packageDir(name: string): string {
+export function packageDir(name: string): string {
   for (let dir = import.meta.dirname; dir !== dirname(dir); dir = dirname(dir)) {
     const candidate = join(dir, NODE_MODULES, name);
     if (existsSync(join(candidate, MANIFEST_FILE))) return candidate;

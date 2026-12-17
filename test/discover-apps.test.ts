@@ -168,3 +168,23 @@ describe('sheriff.json ignore patterns', () => {
     });
   });
 });
+
+describe('discoverApps lintExceptions', () => {
+  it('gives each app its own lintExceptions and reports a malformed entry or an unknown app', async () => {
+    const exception = { app: 'web', rule: 'react/incompatible-library', files: ['src/table.tsx'], reason: 'React Compiler kullanılmıyor' };
+    const root = await makeProject({
+      'web/package.json': '{}',
+      'api/package.json': '{}',
+      'sheriff.json': JSON.stringify({ lintExceptions: [exception, { ...exception, app: 'admin' }, { app: 'web', rule: 'x', files: [] }] }),
+    });
+    const { apps, problems } = await discoverApps(root);
+    expect(apps.find((app) => app.name === 'web')?.lintExceptions).toEqual([
+      { rule: 'react/incompatible-library', files: ['src/table.tsx'], reason: 'React Compiler kullanılmıyor' },
+    ]);
+    expect(apps.find((app) => app.name === 'api')?.lintExceptions).toEqual([]);
+    expect(problems.map((problem) => problem.text)).toEqual([
+      'lintExceptions her öğesi { "app": "…", "rule": "…", "files": ["…"], "reason": "…" } olmalı',
+      'lintExceptions uygulaması bulunamadı: admin',
+    ]);
+  });
+});

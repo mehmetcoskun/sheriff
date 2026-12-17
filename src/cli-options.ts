@@ -20,3 +20,14 @@ export function parseOptions(args: string[]): CliOptions {
 export function checkAppName(only: string | null, names: string[]): void {
   if (only !== null && !names.includes(only)) throw new UsageError(`uygulama bulunamadı: ${only} (var olanlar: ${names.join(', ')})`);
 }
+
+const WRITE_FLAG = '--write';
+
+// `sheriff sync [app] [--write]`: shows the changes by default and applies them only when asked.
+export function parseSyncOptions(args: string[]): { isWrite: boolean; only: string | null } {
+  const unknown = args.filter((arg) => arg.startsWith('-') && arg !== WRITE_FLAG);
+  if (unknown.length > 0) throw new UsageError(`bilinmeyen seçenek: ${unknown.join(', ')}`);
+  const names = args.filter((arg) => !arg.startsWith('-'));
+  if (names.length > 1) throw new UsageError(`tek uygulama adı verilebilir: ${names.join(', ')}`);
+  return { isWrite: args.includes(WRITE_FLAG), only: names[0] ?? null };
+}

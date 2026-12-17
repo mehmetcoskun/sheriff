@@ -1,15 +1,17 @@
 #!/usr/bin/env bun
 import { discoverApps, type Discovery } from './apps/discover-apps';
-import { checkAppName, parseOptions, UsageError, type CliOptions } from './cli-options';
+import { checkAppName, parseOptions, parseSyncOptions, UsageError, type CliOptions } from './cli-options';
 import { checkCommitMessage } from './commit-msg';
 import { formatReport } from './report/print-report';
 import { DISCOVERY_STAGE, SNAPSHOT_STAGE, stageFailure } from './report/stage-failure';
 import { hasFailure, runChecks, type Roots } from './run-checks';
 import { SnapshotError, takeHookIndex, withIndexSnapshot } from './source/index-snapshot';
+import { runSync } from './sync/sync-command';
 import type { Report } from './types';
 
-const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] [--hook] | sheriff commit-msg <dosya>';
+const USAGE = 'kullanım: sheriff [uygulama] [--json] [--quiet] [--hook] | sheriff sync [uygulama] [--write] | sheriff commit-msg <dosya>';
 const COMMIT_MSG = 'commit-msg';
+const SYNC = 'sync';
 const USAGE_EXIT_CODE = 2;
 
 async function commitMsg(args: string[]): Promise<number> {
@@ -20,9 +22,21 @@ async function commitMsg(args: string[]): Promise<number> {
   return findings.length > 0 ? 1 : 0;
 }
 
+async function sync(args: string[]): Promise<number> {
+  const options = parseSyncOptions(args);
+  const root = process.cwd();
+  if (options.only !== null)
+    checkAppName(
+      options.only,
+      (await discoverApps(root)).apps.map((app) => app.name),
+    );
+  return runSync(root, options, (text) => process.stdout.write(`${text}\n`));
+}
+
 async function main(): Promise<number> {
   const [command, ...rest] = process.argv.slice(2);
   if (command === COMMIT_MSG) return commitMsg(rest);
+  if (command === SYNC) return sync(rest);
   const options = parseOptions(process.argv.slice(2));
   const root = process.cwd();
   const hookIndex = takeHookIndex(root);
