@@ -3,8 +3,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { ObjectExpression, Statement } from 'oxc-parser';
 import { DEFAULT_EXPORT, MANIFEST_FILE, PRETTIER_PACKAGE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { parseText } from '#src/source/parse-source';
+import { readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
-import { readJsonObject } from '#src/steps/config/read-json';
 
 export const LEGACY_PRETTIER_CONFIG = '.prettierrc.mjs';
 const PACKAGE_SETTINGS: Record<string, SettingKind> = { 'sheriff/prettier': 'base', 'sheriff/prettier-tailwind': 'tailwind' };

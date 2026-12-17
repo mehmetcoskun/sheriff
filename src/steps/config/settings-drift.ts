@@ -1,7 +1,7 @@
 import { canonical } from '#src/profile/canonical-json';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { EXTENDS, OVERRIDES } from '#src/profile/setting-keys';
-import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
+import { arrayItems, isRecord, type JsonValue } from '#src/source/parse-jsonc';
 import { looseness, severityOf } from './rule-policy';
 
 const RULES = 'rules';
@@ -11,10 +11,6 @@ const OWN_KEYS = new Set([RULES, OVERRIDES, EXTENDS]);
 // Rules are compared as written: another spelling of a rule is another key, so the file is not the profile.
 function rulesOf(value: JsonValue | undefined): Map<string, JsonValue> {
   return new Map(isRecord(value) ? Object.entries(value) : []);
-}
-
-function listOf(value: JsonValue | undefined): JsonValue[] {
-  return Array.isArray(value) ? value : [];
 }
 
 function filesOf(override: JsonValue): string {
@@ -43,8 +39,8 @@ function isLoosened(value: JsonValue, profile: JsonValue | undefined): boolean {
 
 // An override of the app's own that turns a rule down is a loosened rule for those files; the profile's overrides must all be there, in order.
 function overrideDrift(app: JsonValue | undefined, profile: JsonValue | undefined, profileRules: Map<string, JsonValue>): string[] {
-  const own = listOf(app);
-  const expected = listOf(profile);
+  const own = arrayItems(app);
+  const expected = arrayItems(profile);
   if (canonical(own) === canonical(expected)) return [];
   const expectedSet = new Set(expected.map(canonical));
   const ownSet = new Set(own.map(canonical));

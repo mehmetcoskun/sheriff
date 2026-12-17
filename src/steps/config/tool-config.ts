@@ -2,11 +2,11 @@ import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { EXPO_PACKAGE, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
+import { readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
 import { parseShell, ShellSyntaxError } from '#src/source/shell-script';
 import type { App, Finding } from '#src/types';
 import { JEST_EXPO, setsJestExpoPreset } from './jest-preset';
-import { readJsonObject } from './read-json';
 
 // Sheriff brings knip itself and searches for copies on its own; a copy of either tool inside the app drifts from the shared settings.
 const SHERIFF_TOOLS = new Map([

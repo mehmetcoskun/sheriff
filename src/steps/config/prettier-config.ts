@@ -2,8 +2,8 @@ import { join } from 'node:path';
 import { PRETTIER_CONFIG, type AppProfile } from '#src/profile/app-profile';
 import { TAILWIND_CONFIG } from '#src/profile/prettier-profile';
 import { EXPO_PACKAGE } from '#src/source/known-names';
+import { readConfigObject } from '#src/source/read-json';
 import type { App, Finding } from '#src/types';
-import { readConfigObject } from './read-json';
 import { prettierDrift } from './settings-drift';
 
 const EXPO_TAILWIND_CONFIG = './tailwind.config.js';

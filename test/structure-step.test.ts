@@ -117,6 +117,13 @@ describe('structureStep Astro', () => {
     expect(findings.map((finding) => finding.split(' ')[0])).toEqual(['docs/other.astro:3:1', 'docs/other.astro:2:1']);
   });
 
+  it('reads a JSON script as data: what would be a climbing import or a Turkish comment in code is no finding there', async () => {
+    const data = '<script type="application/ld+json">\nimport x from \'../../secret\';\n// Türkçe açıklama burada duruyor\n</script>\n';
+    expect(await run({ 'src/pages/blog/data.astro': data })).toEqual([]);
+    const code = data.replace(' type="application/ld+json"', '');
+    expect((await run({ 'src/pages/blog/data.astro': code })).length).toBe(2);
+  });
+
   it('reports what the Astro compiler cannot read, where it points', async () => {
     expect(await run({ 'src/pages/index.astro': '---\nconst a = ;\n---\n<h1>{a}</h1>\n' })).toEqual([
       'src/pages/index.astro:2:11 Astro okuyamıyor: Unexpected token',

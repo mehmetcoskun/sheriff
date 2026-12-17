@@ -13,14 +13,16 @@ export type TailwindSetting = { key: typeof TAILWIND_STYLESHEET | typeof TAILWIN
 
 export type PrettierFacts = { hasAstro: boolean; tailwind: TailwindSetting | null; isTailwind: boolean };
 
-// KK 1 and 13; the editor-config options are written out so a local .editorconfig cannot make `prettier --write .` differ from sheriff.
+// KK 1 and 13: the layout every file Prettier writes shares, generated settings included; written out so a local .editorconfig cannot make `prettier --write .` differ.
+export const LAYOUT = { printWidth: 160, tabWidth: 2, useTabs: false, endOfLine: 'lf' } as const;
+// In the order the generated .prettierrc.json has always had, so regenerating it changes nothing.
 const SHARED = {
-  printWidth: 160,
+  printWidth: LAYOUT.printWidth,
   singleQuote: true,
   trailingComma: 'all',
-  tabWidth: 2,
-  useTabs: false,
-  endOfLine: 'lf',
+  tabWidth: LAYOUT.tabWidth,
+  useTabs: LAYOUT.useTabs,
+  endOfLine: LAYOUT.endOfLine,
 };
 const IMPORT_ORDER = {
   importOrder: ['<BUILTIN_MODULES>', '<THIRD_PARTY_MODULES>', String.raw`^(@|#[\w-]*)/`, '^[.]'],

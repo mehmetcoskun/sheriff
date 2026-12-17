@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
-import { formatName, isRecord, parseFileChecked, type JsonValue } from '#src/source/parse-jsonc';
-import { readText } from '#src/source/read-text';
+import { formatName, isRecord, parseFileChecked, type JsonValue } from './parse-jsonc';
+import { readText } from './read-text';
 
 export type JsonObject = { [key: string]: JsonValue };
 

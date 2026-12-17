@@ -3,8 +3,7 @@ import { join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { detectRouter, type Router } from '#src/apps/router';
 import { ASTRO_PACKAGE, GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
-import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
-import { readText } from '#src/source/read-text';
+import { readJsonObject } from '#src/source/read-json';
 import { hasTypeScript } from '#src/source/typescript-files';
 import type { App, LintException } from '#src/types';
 import { readLegacyPrettier } from './legacy-prettier';
@@ -57,15 +56,9 @@ function ownIgnores(app: App): string[] {
   return [...own, ...app.nestedApps.map((folder) => `${folder}/**`)];
 }
 
-async function readJson(path: string): Promise<JsonObject | null> {
-  if (!existsSync(path)) return null;
-  const value = parseJsonc(await readText(path));
-  return isRecord(value) ? value : null;
-}
-
 // The Tailwind path the app names today, in the new file or the old one, so regenerating never moves it.
 async function tailwindPreference(app: App): Promise<TailwindPreference> {
-  const current = await readJson(join(app.dir, PRETTIER_CONFIG));
+  const current = await readJsonObject(join(app.dir, PRETTIER_CONFIG));
   const legacy = await readLegacyPrettier(app.dir);
   const pick = (key: keyof TailwindPreference): string | undefined => {
     const own = current?.[key];

@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
-import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { arrayItems, isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { LintException } from '#src/types';
 import { canonical } from './canonical-json';
@@ -35,10 +35,6 @@ function readProfileFile(file: string): JsonObject {
   return isRecord(value) ? value : {};
 }
 
-function listOf(value: JsonValue | undefined): JsonValue[] {
-  return Array.isArray(value) ? value : [];
-}
-
 function mergedObject(parent: JsonValue | undefined, own: JsonValue | undefined): JsonObject | undefined {
   if (!isRecord(parent) && !isRecord(own)) return undefined;
   return { ...(isRecord(parent) ? parent : {}), ...(isRecord(own) ? own : {}) };
@@ -49,16 +45,16 @@ function flattened(file: string): JsonObject {
   const own = readProfileFile(file);
   const unknown = Object.keys(own).filter((key) => !KNOWN_KEYS.has(key));
   if (unknown.length > 0) throw new Error(`${file}: profil anahtarı tanınmıyor: ${unknown.join(', ')}`);
-  const parents = listOf(own['extends']).flatMap((parent) => (typeof parent === 'string' ? [flattened(resolve(dirname(file), parent))] : []));
+  const parents = arrayItems(own['extends']).flatMap((parent) => (typeof parent === 'string' ? [flattened(resolve(dirname(file), parent))] : []));
   const result: JsonObject = {};
   for (const layer of [...parents, own]) {
-    const plugins = [...new Set([...listOf(result['plugins']), ...listOf(layer['plugins'])])];
+    const plugins = [...new Set([...arrayItems(result['plugins']), ...arrayItems(layer['plugins'])])];
     if (plugins.length > 0) result['plugins'] = plugins;
     for (const key of MERGED_OBJECTS) {
       const merged = mergedObject(result[key], layer[key]);
       if (merged) result[key] = merged;
     }
-    const overrides = [...listOf(result['overrides']), ...listOf(layer['overrides'])];
+    const overrides = [...arrayItems(result['overrides']), ...arrayItems(layer['overrides'])];
     if (overrides.length > 0) result['overrides'] = overrides;
   }
   return result;
@@ -76,7 +72,7 @@ function exceptionOverrides(exceptions: LintException[]): JsonObject[] {
 // The app's whole oxlint setting, standing on its own: nothing is extended from node_modules.
 export function oxlintProfile(facts: OxlintFacts): JsonObject {
   const profile = flattened(join(SHERIFF_ROOT, facts.profile));
-  const own = listOf(profile['overrides']).filter((override) => facts.hasEntities || canonical(override) !== canonical(ENTITY_OVERRIDE));
+  const own = arrayItems(profile['overrides']).filter((override) => facts.hasEntities || canonical(override) !== canonical(ENTITY_OVERRIDE));
   const overrides = [...own, ...routeOverride(facts.routeGlob), ...exceptionOverrides(facts.exceptions)];
   return { $schema: SCHEMA, ...profile, ignorePatterns: facts.ignorePatterns, overrides };
 }

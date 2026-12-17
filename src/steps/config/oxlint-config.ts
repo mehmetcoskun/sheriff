@@ -1,8 +1,8 @@
 import { join } from 'node:path';
 import type { AppProfile } from '#src/profile/app-profile';
 import { OXLINT_CONFIG } from '#src/source/known-names';
+import { readConfigObject } from '#src/source/read-json';
 import type { App, Finding } from '#src/types';
-import { readConfigObject } from './read-json';
 import { oxlintDrift } from './settings-drift';
 
 const SYNC_HINT = 'sheriff sync --write ile üretilir';

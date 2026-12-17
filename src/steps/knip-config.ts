@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { CONFIG_OPTION } from '#src/profile/setting-keys';
 import { BUN, MANIFEST_FILE } from '#src/source/known-names';
-import { isRecord, parseFileChecked, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
+import { isRecord, oneOrMany, parseFileChecked, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import type { Finding } from '#src/types';
@@ -44,11 +44,6 @@ function shown(value: JsonValue): string {
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
-function listOf(value: JsonValue | undefined): JsonValue[] {
-  if (Array.isArray(value)) return value;
-  return value === undefined || value === null ? [] : [value];
-}
-
 // Every workspace gets includeEntryExports too, since a workspace's own value wins over the top-level one in knip.
 function withEntryExports(workspaces: JsonValue | undefined): JsonValue | undefined {
   if (!isRecord(workspaces)) return workspaces;
@@ -56,15 +51,15 @@ function withEntryExports(workspaces: JsonValue | undefined): JsonValue | undefi
 }
 
 function merged(own: Config, defaults: Config): Config {
-  const lists = MERGED_LISTS.map((key) => [key, [...listOf(own[key]), ...listOf(defaults[key])]]);
+  const lists = MERGED_LISTS.map((key) => [key, [...oneOrMany(own[key]), ...oneOrMany(defaults[key])]]);
   const workspaces = withEntryExports(own[WORKSPACES]);
   return { ...own, ...Object.fromEntries(lists), [ENTRY_EXPORTS]: true, ...(workspaces === undefined ? {} : { [WORKSPACES]: workspaces }) };
 }
 
 // R2.12: a setting may add ignores, but not switch a kind of finding or entry exports off.
 function disablingFindings(config: Config, file: string, isCode: boolean): Finding[] {
-  const excluded = listOf(config['exclude']).map((kind) => `knip ayarı ${shown(kind)} denetimini kapatıyor (exclude)`);
-  const included = listOf(config['include']);
+  const excluded = oneOrMany(config['exclude']).map((kind) => `knip ayarı ${shown(kind)} denetimini kapatıyor (exclude)`);
+  const included = oneOrMany(config['include']);
   const only = included.length > 0 ? [`knip ayarı yalnız ${included.map(shown).join(', ')} denetimlerini açıyor (include)`] : [];
   const rules = isRecord(config['rules']) ? Object.entries(config['rules']).filter(([, level]) => level === RULE_OFF) : [];
   const off = rules.map(([kind]) => `knip ayarı ${kind} denetimini kapatıyor (rules)`);
@@ -103,7 +98,7 @@ function exceptionNotes(own: Own): Finding[] {
   const parts: [string, JsonValue][] = [['', own.config], ...workspaces.map(([name, part]): [string, JsonValue] => [`, workspace ${name}`, part])];
   return parts.flatMap(([where, part]) =>
     isRecord(part)
-      ? listOf(part[IGNORED_DEPENDENCIES]).map((name) => ({ file: own.file, text: `knip istisnası (ignoreDependencies${where}): ${shown(name)}` }))
+      ? oneOrMany(part[IGNORED_DEPENDENCIES]).map((name) => ({ file: own.file, text: `knip istisnası (ignoreDependencies${where}): ${shown(name)}` }))
       : [],
   );
 }

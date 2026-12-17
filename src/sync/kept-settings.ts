@@ -2,7 +2,7 @@ import { canonical } from '#src/profile/canonical-json';
 import { isGeneratedPattern, sheriffProfileOf } from '#src/profile/legacy-oxlint';
 import { ENTITY_OVERRIDE, OFF, type JsonObject } from '#src/profile/oxlint-profile';
 import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, SCHEMA } from '#src/profile/setting-keys';
-import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
+import { isRecord, oneOrMany, type JsonValue } from '#src/source/parse-jsonc';
 
 // Keys the generator writes as objects of named entries; an entry it does not write is a setting of the app's own.
 const NAMED_ENTRIES = ['rules', 'categories', 'env', 'globals', 'settings'];
@@ -10,11 +10,6 @@ const NAMED_ENTRIES = ['rules', 'categories', 'env', 'globals', 'settings'];
 const LISTED_ENTRIES = ['plugins', 'jsPlugins', OVERRIDES];
 // A glob character not escaped with a backslash: such a file list is a pattern, which no exception writes.
 const UNESCAPED_GLOB = /(^|[^\\])[*?[\]{}!]/;
-
-function listOf(value: JsonValue | undefined): JsonValue[] {
-  if (Array.isArray(value)) return value;
-  return value === undefined ? [] : [value];
-}
 
 function namedLosses(key: string, current: JsonValue | undefined, generated: JsonValue | undefined): string[] {
   if (!isRecord(current)) return [];
@@ -38,8 +33,8 @@ function isGeneratorOverride(item: JsonValue): boolean {
 }
 
 function listedLosses(key: string, current: JsonValue | undefined, generated: JsonValue | undefined): string[] {
-  const own = new Set(listOf(generated).map(canonical));
-  return listOf(current)
+  const own = new Set(oneOrMany(generated).map(canonical));
+  return oneOrMany(current)
     .filter((item) => !own.has(canonical(item)) && !(key === OVERRIDES && isGeneratorOverride(item)))
     .map((item) => `${key}: ${JSON.stringify(item)}`);
 }
@@ -56,11 +51,11 @@ export function lostSettings(current: JsonObject, generated: JsonObject): string
 
 // The old layout extended a sheriff profile and listed generated code to skip; anything else in `extends` or the ignore list was the app's own choice.
 export async function lostOxlintSettings(current: JsonObject, generated: JsonObject, configDir: string): Promise<string[]> {
-  const extended = listOf(current[EXTENDS]);
+  const extended = oneOrMany(current[EXTENDS]);
   const profiles = await Promise.all(extended.map(async (entry) => (typeof entry === 'string' ? sheriffProfileOf(configDir, entry) : null)));
   const foreign = extended.filter((_entry, index) => profiles[index] === null).map((entry) => `${EXTENDS}: ${JSON.stringify(entry)}`);
-  const generatedIgnores = new Set(listOf(generated[IGNORE_PATTERNS]));
-  const ignores = listOf(current[IGNORE_PATTERNS])
+  const generatedIgnores = new Set(oneOrMany(generated[IGNORE_PATTERNS]));
+  const ignores = oneOrMany(current[IGNORE_PATTERNS])
     .filter((pattern) => !generatedIgnores.has(pattern) && !(typeof pattern === 'string' && isGeneratedPattern(pattern)))
     .map((pattern) => `${IGNORE_PATTERNS}: ${JSON.stringify(pattern)}; sheriff.json ignore'a taşınmalı`);
   return [...foreign, ...ignores, ...lostSettings(current, generated)];

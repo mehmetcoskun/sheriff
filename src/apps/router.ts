@@ -1,8 +1,8 @@
 import { existsSync } from 'node:fs';
 import { readdir } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
+import { readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
-import { readJsonObject } from '#src/steps/config/read-json';
 
 export type RouterKind = 'tanstack' | 'expo';
 // A null root means every folder named `routes`, as TanStack's plugin options may compute the folder in code.

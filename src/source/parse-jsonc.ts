@@ -64,3 +64,14 @@ export function isRecord(value: JsonValue | undefined): value is { [key: string]
 export function formatName(path: string): string {
   return isJsoncFile(path) ? 'JSONC' : 'JSON';
 }
+
+// The items of a JSON list; anything else holds none.
+export function arrayItems(value: JsonValue | undefined): JsonValue[] {
+  return Array.isArray(value) ? value : [];
+}
+
+// A setting that takes one value or a list of them (`extends`, knip's `ignore`); a missing or null one holds none.
+export function oneOrMany(value: JsonValue | undefined): JsonValue[] {
+  if (Array.isArray(value)) return value;
+  return value === undefined || value === null ? [] : [value];
+}

@@ -1,7 +1,7 @@
 import { join } from 'node:path';
 import { MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
-import { readConfigObject } from '#src/steps/config/read-json';
+import { readConfigObject } from '#src/source/read-json';
 import { lockFindings } from '#src/steps/tools/packages-step';
 import type { Finding } from '#src/types';
 

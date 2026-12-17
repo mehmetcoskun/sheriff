@@ -62,7 +62,7 @@ export async function linkTools(dir: string): Promise<void> {
   await Promise.all(LINKED_TOOLS.map((name) => symlink(join(SHERIFF_MODULES, name), join(dir, 'node_modules', name))));
 }
 
-// Apps extend sheriff's profiles through node_modules/sheriff, as an installed copy would be reached.
+// The root's devDependency on sheriff, installed where `bun install` would put it, so the install check finds it.
 export async function linkSheriff(dir: string): Promise<void> {
   await symlink(join(import.meta.dirname, '..'), join(dir, 'node_modules', 'sheriff'));
 }

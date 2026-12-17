@@ -3,9 +3,9 @@ import { PRETTIER_CONFIG } from '#src/profile/app-profile';
 import { DIRECTORY, EXCLUDE_STANDARD, IGNORED, LS_FILES, OTHERS } from '#src/source/git-args';
 import { GIT, MANIFEST_FILE, NODE_MODULES, NUL, OXLINT_CONFIG } from '#src/source/known-names';
 import { gitFiles } from '#src/source/project-files';
+import { readJsonObject } from '#src/source/read-json';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding } from '#src/types';
-import { readJsonObject } from './read-json';
 
 // The file names Prettier and oxlint read a setting from, as each tool lists them; a copy such as `.prettierrc.json.backup` is read by neither.
 const PRETTIER_SOURCE = /^(\.prettierrc(\.(json|json5|ya?ml|toml|[cm]?[jt]s))?|prettier\.config\.[cm]?[jt]s)$/;

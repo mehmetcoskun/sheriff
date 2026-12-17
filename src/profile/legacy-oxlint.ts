@@ -1,7 +1,7 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import { MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
-import { readJsonObject } from '#src/steps/config/read-json';
+import { readJsonObject } from '#src/source/read-json';
 import { NODE_PROFILE, REACT_PROFILE } from './oxlint-profile';
 
 // The old layout's patterns for what sheriff still leaves out itself (`**/gql/**`, `*.gen.ts`, `*.d.ts`); any other pattern would now be linted by sheriff, so it is the app's to move.
