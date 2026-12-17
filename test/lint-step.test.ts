@@ -87,3 +87,33 @@ describe('lintStep', () => {
     expect(await files([])).toEqual(['src/pages/$postId.ts', 'src/routes/$postId.ts']);
   });
 });
+
+describe('lintStep file list', () => {
+  it('lints a file the app ignores in .eslintignore or .oxlintignore, while a clean file beside it still counts', async () => {
+    for (const ignoreFile of ['.eslintignore', '.oxlintignore']) {
+      const dir = await makeProject({
+        ...PROJECT,
+        [ignoreFile]: 'src/app.ts\n',
+        'src/clean.ts': 'export const valid = true;\n',
+        'src/app.ts': 'export const bad: any = 1;\n',
+      });
+      const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
+      expect(findings).toEqual([expect.objectContaining({ file: 'src/app.ts', text: expect.stringContaining('no-explicit-any') })]);
+    }
+  });
+
+  it('lints the frontmatter and scripts of an .astro file in the source folders, and leaves a clean one green', async () => {
+    const page = '---\nconst probe: any = 1;\n---\n<div>{probe}</div>\n<script>\n  debugger;\n</script>\n';
+    const dir = await makeProject({
+      ...PROJECT,
+      'src/page.astro': page,
+      'src/clean.astro': '---\nconst title = "x";\n---\n<h1>{title}</h1>\n',
+      'docs/out.astro': page,
+    });
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
+    expect(Array.isArray(findings) ? findings.map((finding) => `${finding.file}:${String(finding.line)}`) : findings).toEqual([
+      'src/page.astro:2',
+      'src/page.astro:6',
+    ]);
+  });
+});

@@ -12,7 +12,8 @@ import { inChunks, tail, unique } from './tool-output';
 
 const OXLINT_FORMAT = 'json';
 
-const LINTED_FILE = /\.[cm]?[jt]sx?$/;
+// oxlint reads the frontmatter and script blocks of an .astro file itself.
+const LINTED_FILE = /\.([cm]?[jt]sx?|astro)$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
 // TypeScript 7 dropped `baseUrl`, and `paths` written against it are refused with it; both go away the same way.
 const BASE_URL_HELP = /baseUrl|Non-relative paths/;
@@ -47,7 +48,8 @@ function diagnosticFindings(stdout: string): Finding[] | null {
 }
 
 async function lintChunk(app: App, config: string, files: string[]): Promise<Finding[]> {
-  const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', config, '--type-aware', '--deny-warnings', '--format', OXLINT_FORMAT, ...files];
+  // `--no-ignore`: the file list is sheriff's, so an .eslintignore or .oxlintignore in the app cannot take a file out of it.
+  const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', config, '--no-ignore', '--type-aware', '--deny-warnings', '--format', OXLINT_FORMAT, ...files];
   const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
   const { code, stdout, output } = await runCommand(argv, app.dir, { env });
   const findings = diagnosticFindings(stdout);

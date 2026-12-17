@@ -141,6 +141,14 @@ describe('configStep second sources and local tools', () => {
     ]);
   });
 
+  it('fails an .eslintignore or .oxlintignore, which would narrow the local lint, at any depth', async () => {
+    const app = await sheriffApp({ '.eslintignore': 'src/a.ts\n', 'src/.oxlintignore': '*.ts\n' });
+    expect((await run(app)).texts).toEqual([
+      "ikinci ayar kaynağı: .eslintignore; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+      "ikinci ayar kaynağı: src/.oxlintignore; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+    ]);
+  });
+
   it('fails a tool the app does not install and one its lockfile holds in another version', async () => {
     const tools = pinnedTools();
     const { prettier: _prettier, ...rest } = tools;
