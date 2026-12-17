@@ -255,4 +255,13 @@ describe('structureStep suppression where Prettier honours it (S3)', () => {
       }),
     ).toEqual([`src/a.css:1 ${BANNED}`, `src/page.html:2 ${BANNED}`, `src/page.html:6 ${BANNED}`]);
   });
+
+  it('closes a Markdown fence only with the same character, at least as long', async () => {
+    expect(
+      await lines({
+        'docs/a.md': '~~~md\n```\n~~~\n\n<!-- prettier-ignore -->\n| a |  b |\n',
+        'docs/b.md': '````md\n```html\n<!-- prettier-ignore -->\n```\n````\n',
+      }),
+    ).toEqual([`docs/a.md:5 ${BANNED}`]);
+  });
 });

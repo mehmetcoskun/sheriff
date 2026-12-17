@@ -20,7 +20,8 @@ const CSS_FILE = /\.(css|scss|less|json|jsonc|json5)$/;
 const HASH_FILE = /\.(ya?ml|graphql|gql)$/;
 const MARKDOWN_FILE = /\.mdx?$/;
 const HTML_FILE = /\.html$/;
-const OLD_FENCE = /^\s*(```|~~~)/;
+// A CommonMark fence: up to three spaces, then three or more of one character; it closes only with the same character, at least as long, and nothing after it.
+const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const BLOCK_OPEN = /<(style|script)[\s>]/;
 
 type LineRule = RegExp | null;
@@ -43,10 +44,12 @@ export async function declarationCommentFindings(app: App, inventory: string[]):
 }
 
 function markdownRules(lines: string[]): LineRule[] {
-  let isFenced = false;
+  let fence: string | null = null;
   return lines.map((line) => {
-    if (OLD_FENCE.test(line)) isFenced = !isFenced;
-    else return isFenced ? null : MARKUP_SUPPRESSION;
+    const match = FENCE.exec(line);
+    if (fence === null && match) fence = match[1] ?? null;
+    else if (fence !== null && match?.[1]?.startsWith(fence) && match[1][0] === fence[0] && !match[2]?.trim()) fence = null;
+    else return fence === null ? MARKUP_SUPPRESSION : null;
     return null;
   });
 }
