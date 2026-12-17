@@ -115,3 +115,50 @@ describe('unusedStep CommonJS members read through a default import', () => {
     expect(texts).toContain('kullanılmayan export: dark');
   });
 });
+
+describe('unusedStep CommonJS member reads by context and scope (S2)', () => {
+  const base = {
+    'package.json': JSON.stringify({ name: 'x', main: 'src/index.ts', devDependencies: { tailwindcss: '*' } }),
+    'tailwind.config.js': "const { light } = require('./src/palette');\nmodule.exports = { theme: { colors: { ...light } } };\n",
+    'src/palette.js': 'const light = { bg: 1 };\nlet dark = 2;\nmodule.exports = { light, dark };\n',
+  };
+  const darkFindings = async (lines: string[], extra: Record<string, string> = {}): Promise<number> => {
+    const dir = await makeProject({ ...base, 'src/index.ts': ["import palette from './palette';", ...lines].join('\n'), ...extra });
+    const outcome = await unusedStep.run(makeApp(dir, { hasReact: false }), dir);
+    return findingsOf(outcome).filter((finding) => finding.file === 'src/palette.js' && finding.text === 'kullanılmayan export: dark').length;
+  };
+
+  it.each([
+    ['delete', ['export const drop = () => delete palette.dark;']],
+    ['an array pattern target', ['export const fill = () => {', '  [palette.dark] = [1];', '};']],
+    ['an object pattern target', ['export const fill = (value: { a: number }) => {', '  ({ a: palette.dark } = value);', '};']],
+    ['a for…in head', ['export const walk = (value: object) => {', '  for (palette.dark in value) break;', '};']],
+    ['a named function expression of the same name', ['export const read = function palette() {', '  return palette.dark;', '};']],
+    ['a class expression of the same name', ['export const Read = class palette {', '  static dark() {', '    return palette.dark;', '  }', '};']],
+    [
+      'a var hoisted from a block',
+      ['export function read(isSet: boolean) {', '  if (isSet) {', '    var palette = { dark: 0 };', '  }', '  return palette.dark;', '}'],
+    ],
+  ])('keeps dark unused when the only use is %s', async (_form, lines) => {
+    expect(await darkFindings(lines)).toBe(1);
+  });
+
+  it.each([
+    ['a compound assignment', ['export const bump = () => {', '  palette.dark += 1;', '};']],
+    ['an update', ['export const bump = () => {', '  palette.dark++;', '};']],
+    [
+      'a pattern default value',
+      ['export const fill = (values: number[]) => {', '  let first = 0;', '  [first = palette.dark] = values;', '  return first;', '};'],
+    ],
+  ])('counts %s as reading dark', async (_form, lines) => {
+    expect(await darkFindings(lines)).toBe(0);
+  });
+
+  it('does not count a read in a file knip itself reports as unused', async () => {
+    expect(
+      await darkFindings(['export const light = palette.light;'], {
+        'src/orphan.ts': "import palette from './palette';\nexport const night = palette.dark;\n",
+      }),
+    ).toBe(1);
+  });
+});

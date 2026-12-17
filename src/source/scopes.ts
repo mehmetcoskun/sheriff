@@ -63,13 +63,57 @@ function scopeDeclaration(scope: AstNode, name: string): Declared | null {
   return found;
 }
 
-// What one scope declares: a function's parameters, a statement list (the module's included), a loop head or a catch parameter.
-function findInScope(scope: AstNode, name: string): Declared | null {
-  if (FUNCTIONS.has(scope.type)) {
-    const params = field(scope, 'params');
-    return Array.isArray(params) && params.some((param: unknown) => bindsName(param, name)) ? { declaration: scope, statement: scope } : null;
+// Statements a `var` in a nested block belongs to the enclosing function or module from; nested functions keep their own.
+const VAR_BLOCKS: Record<string, FieldName[]> = {
+  BlockStatement: ['body'],
+  IfStatement: ['consequent', 'alternate'],
+  ForStatement: ['init', 'body'],
+  ForInStatement: ['left', 'body'],
+  ForOfStatement: ['left', 'body'],
+  WhileStatement: ['body'],
+  DoWhileStatement: ['body'],
+  LabeledStatement: ['body'],
+  TryStatement: ['block', 'handler', 'finalizer'],
+  CatchClause: ['body'],
+  SwitchStatement: ['cases'],
+  SwitchCase: ['consequent'],
+};
+
+function hoistedVar(node: unknown, name: string): Declared | null {
+  if (Array.isArray(node)) {
+    for (const item of node) {
+      const found = hoistedVar(item, name);
+      if (found) return found;
+    }
+    return null;
   }
+  if (!isNode(node)) return null;
+  if (node.type === 'VariableDeclaration' && field(node, 'kind') === 'var') {
+    const declaration = declarationIn(node, name);
+    return declaration ? { declaration, statement: node } : null;
+  }
+  for (const key of VAR_BLOCKS[node.type] ?? []) {
+    const found = hoistedVar(field(node, key), name);
+    if (found) return found;
+  }
+  return null;
+}
+
+// A function's parameters, then its own name when it is an expression (`function walk() { walk… }`), then a `var` anywhere in its body.
+function inFunction(scope: AstNode, name: string): Declared | null {
+  const params = field(scope, 'params');
+  if (Array.isArray(params) && params.some((param: unknown) => bindsName(param, name))) return { declaration: scope, statement: scope };
+  if (scope.type === 'FunctionExpression' && nameOf(field(scope, 'id')) === name) return { declaration: scope, statement: scope };
+  const body = field(scope, 'body');
+  return isNode(body) && body.type === 'BlockStatement' ? hoistedVar(field(body, 'body'), name) : null;
+}
+
+// What one scope declares: a function's parameters and hoisted vars, a class expression's own name, a statement list (the module's included), a loop head or a catch parameter.
+function findInScope(scope: AstNode, name: string): Declared | null {
+  if (FUNCTIONS.has(scope.type)) return inFunction(scope, name);
+  if (scope.type === 'ClassExpression') return nameOf(field(scope, 'id')) === name ? { declaration: scope, statement: scope } : null;
   const listKey = STATEMENT_LISTS[scope.type];
+  if (scope.type === 'Program') return inList(field(scope, 'body'), name) ?? hoistedVar(field(scope, 'body'), name);
   if (listKey !== undefined) return inList(field(scope, listKey), name);
   const headKey = LOOP_HEADS[scope.type];
   if (headKey !== undefined) return inList([field(scope, headKey)], name);

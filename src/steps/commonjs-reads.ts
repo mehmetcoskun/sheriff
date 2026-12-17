@@ -2,11 +2,13 @@ import { parseSource, type ParsedSource } from '#src/source/parse-source';
 import { projectFiles } from '#src/source/project-files';
 import { bindingOf } from '#src/source/scopes';
 import { SOURCE_FILE } from '#src/source/source-files';
+import { isValueRead } from '#src/source/value-reads';
 import { field, isNode, nameOf, walk, type AstNode } from '#src/source/walk';
 import { moduleResolver, requestPath } from '#src/steps/structure/module-resolver';
 import type { App, Finding } from '#src/types';
 
 const UNUSED_EXPORT = 'kullanılmayan export: ';
+const UNUSED_FILE = 'hiçbir yerden kullanılmayan dosya';
 const COMMONJS_FILE = /\.c?js$/;
 const MODULE = 'module';
 const EXPORTS = 'exports';
@@ -34,7 +36,7 @@ function memberKey(member: AstNode): string | null {
 
 type Reads = { keys: Set<string>; dynamic: Finding[] };
 
-// Members read through the default import of the CommonJS file: the import's own binding in scope, read and not assigned to.
+// Members read through the default import of the CommonJS file: the import's own binding in scope, read for the value and not only written or deleted.
 function readsIn(source: ParsedSource, target: string, resolve: (from: string, request: string) => string | null): Reads {
   const reads: Reads = { keys: new Set(), dynamic: [] };
   const defaults = source.program.body.flatMap((statement) => {
@@ -47,8 +49,7 @@ function readsIn(source: ParsedSource, target: string, resolve: (from: string, r
     const name = isNode(object) && object.type === 'Identifier' ? nameOf(object) : null;
     const declaration = name === null ? null : bindingOf(name, ancestors)?.declaration;
     if (!declaration || !defaults.some((specifier) => specifier.start === declaration.start)) return;
-    const parent = ancestors.at(-1);
-    if (parent?.type === 'AssignmentExpression' && field(parent, 'left') === node) return;
+    if (!isValueRead(node, ancestors)) return;
     const key = memberKey(node);
     if (key === null)
       reads.dynamic.push({
@@ -65,7 +66,9 @@ function readsIn(source: ParsedSource, target: string, resolve: (from: string, r
 export async function commonjsReads(app: App, findings: Finding[]): Promise<{ used: Set<Finding>; notes: Finding[] }> {
   const candidates = findings.filter((finding) => COMMONJS_FILE.test(finding.file) && finding.text.startsWith(UNUSED_EXPORT));
   if (candidates.length === 0) return { used: new Set(), notes: [] };
-  const files = (await projectFiles(app)).filter((path) => SOURCE_FILE.test(path));
+  // A file knip finds unused is no user: what it reads is read by nothing that runs.
+  const unusedFiles = new Set(findings.filter((finding) => finding.text === UNUSED_FILE).map((finding) => finding.file));
+  const files = (await projectFiles(app)).filter((path) => SOURCE_FILE.test(path) && !unusedFiles.has(path));
   const sources = await Promise.all(files.map((path) => parseSource(app, path)));
   const locate = moduleResolver(app.dir);
   const resolve = (from: string, request: string): string | null => {
