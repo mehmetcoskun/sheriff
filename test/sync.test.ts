@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sheriffVersion } from '#src/profile/tool-versions';
@@ -160,6 +160,36 @@ describe('sheriff sync safety', () => {
     const { code, stdout } = await runCommand(['bun', CLI, 'sync', '--write'], root, { env });
     expect(code).toBe(1);
     expect(stdout).toContain('  ✗ bun add');
+    expect(existsSync(join(root, 'api', '.oxlintrc.json'))).toBe(false);
+  });
+});
+
+describe('sheriff sync write safety (S2)', () => {
+  const offline = (root: string) => ({ BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9/', BUN_INSTALL_CACHE_DIR: join(root, '.bun-cache') });
+  const bytes = (root: string, files: string[]) =>
+    Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+
+  it('refuses to write through a symbolic link, so a shared file another app reads is never changed', async () => {
+    const root = await project({ 'shared.json': '{"printWidth":66}\n' });
+    await symlink('../shared.json', join(root, 'api', '.prettierrc.json'));
+    const files = ['shared.json', 'api/package.json', 'api/bun.lock', 'api/.oxlintrc.json'];
+    const before = await bytes(root, files);
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain('.prettierrc.json sembolik bağlantı; sync bağlantının hedefine yazmaz, dosyayı elle gerçek dosyaya çevir');
+    expect(await bytes(root, files)).toEqual(before);
+  });
+
+  it('puts the manifest and lock back when a later bun command fails after a tool was already removed from its group', async () => {
+    // Removing the only package needs no registry, so the removal goes through and the install after it fails.
+    const root = await project({ 'api/package.json': JSON.stringify({ name: 'api', dependencies: { oxlint: PINNED['oxlint'] } }) });
+    const files = ['api/package.json', 'api/bun.lock', 'bun.lock'];
+    const before = await bytes(root, files);
+    const { code, stdout } = await runCommand(['bun', CLI, 'sync', '--write'], root, { env: offline(root) });
+    expect(code).toBe(1);
+    expect(stdout).toContain('  ✗ bun add');
+    expect(stdout).toContain('package.json ve bun.lock geri yazıldı');
+    expect(await bytes(root, files)).toEqual(before);
     expect(existsSync(join(root, 'api', '.oxlintrc.json'))).toBe(false);
   });
 });

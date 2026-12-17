@@ -1,4 +1,4 @@
-import { existsSync } from 'node:fs';
+import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
@@ -6,7 +6,7 @@ import type { JsonObject } from '#src/profile/oxlint-profile';
 import { TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
-import { DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
 import { readConfigObject, readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
@@ -107,6 +107,19 @@ function scriptChanges(app: App, profile: AppProfile): { scripts: [string, strin
   return { scripts: changed.filter(isOwn), blocked };
 }
 
+// A managed file that is a symbolic link points at a file other apps may share; sync never writes through it.
+function linkBlocks(app: App): string[] {
+  const managed = [OXLINT_CONFIG, PRETTIER_CONFIG, PRETTIER_IGNORE, LEGACY_PRETTIER_CONFIG, MANIFEST_FILE, BUN_LOCK];
+  const isLink = (file: string): boolean => {
+    try {
+      return lstatSync(join(app.dir, file)).isSymbolicLink();
+    } catch {
+      return false;
+    }
+  };
+  return managed.filter(isLink).map((file) => `${file} sembolik bağlantı; sync bağlantının hedefine yazmaz, dosyayı elle gerçek dosyaya çevir`);
+}
+
 export async function syncPlan(app: App): Promise<SyncPlan> {
   const profile = await appProfile(app);
   const read = (file: string): Promise<string | null> => readIfPresent(join(app.dir, file));
@@ -139,6 +152,7 @@ export async function syncPlan(app: App): Promise<SyncPlan> {
     packages: packages.packages,
     scripts: scripts.scripts,
     blocked: [
+      ...linkBlocks(app),
       ...profile.problems,
       ...unreadable,
       ...legacy.blocked,
