@@ -192,3 +192,48 @@ describe('structureStep comments in declaration files and suppression in every f
     ]);
   });
 });
+
+describe('structureStep comment edge cases (S2)', () => {
+  const lines = async (files: Record<string, string>): Promise<string[]> => {
+    const dir = await makeProject({ 'src/total.ts': 'export const total = 1;\n', ...files });
+    const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir));
+    return findings.map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
+  };
+
+  it('reads triple-slash directives as directives, not as a comment paragraph', async () => {
+    const directives = '/// <reference types="vite/client" />\n/// <reference path="./env.d.ts" />\n/// <amd-module name="x" />\n';
+    expect(await lines({ 'src/env.d.ts': `${directives}declare const build: string;\n`, 'src/main.ts': `${directives}export const answer = 1;\n` })).toEqual(
+      [],
+    );
+    expect(
+      await lines({ 'src/main.ts': '/// <reference types="vite/client" />\n// First note line\n// second note line\nexport const answer = 1;\n' }),
+    ).toEqual(['src/main.ts:2 çok satırlı yorum yerine kısa tek satır yazılmalı']);
+  });
+
+  it('reports a comment in a .d.mts or .d.cts file once', async () => {
+    expect(
+      await lines({
+        'src/types.d.mts': '// Pencereye eklenen alanların tanımı için\nexport {};\n',
+        'src/types.d.cts': '// Pencereye eklenen alanların tanımı için\nexport {};\n',
+      }),
+    ).toEqual(['src/types.d.cts:1 yorum İngilizce olmalı', 'src/types.d.mts:1 yorum İngilizce olmalı']);
+  });
+
+  it('fails prettier-ignore in GraphQL, JSONC, JSON5 and an Astro style block, never in Markdown code or a CSS string', async () => {
+    expect(
+      await lines({
+        'src/a.graphql': '# prettier-ignore\ntype  A { a: Int }\n',
+        'src/c.jsonc': '{\n  /* prettier-ignore */\n  "a":   [1,2]\n}\n',
+        'src/d.json5': '{\n  // prettier-ignore\n  a:   [1,2]\n}\n',
+        'src/pages/e.astro': '<h1>x</h1>\n<style>\n  /* prettier-ignore */\n  h1   {color:red}\n</style>\n',
+        'docs/f.md': 'Use `<!-- prettier-ignore -->` sparingly.\n\n```html\n<!-- prettier-ignore -->\n<p>x</p>\n```\n',
+        'src/g.css': 'a::after { content: "/* prettier-ignore */"; }\n',
+      }),
+    ).toEqual([
+      'src/a.graphql:1 bastırma yorumu yasak; kodu kurala uydur',
+      'src/c.jsonc:2 bastırma yorumu yasak; kodu kurala uydur',
+      'src/d.json5:2 bastırma yorumu yasak; kodu kurala uydur',
+      'src/pages/e.astro:3 bastırma yorumu yasak; kodu kurala uydur',
+    ]);
+  });
+});

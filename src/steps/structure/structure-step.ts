@@ -59,7 +59,11 @@ export const structureStep: Step = {
     const astroFiles = inventory.filter((path) => ASTRO_FILE.test(path));
     // Comments are read in every JS and TS file of the app, config files and scripts outside the source folders and hand-written declarations included, and suppression in every formatted file.
     const outside = await Promise.all(inventory.filter((path) => SOURCE_FILE.test(path) && !files.includes(path)).map((path) => parseSource(app, path)));
-    const everywhere = [...outside.flatMap(commentFindings), ...(await declarationCommentFindings(app)), ...(await formatSuppressionFindings(app, inventory))];
+    const everywhere = [
+      ...outside.flatMap(commentFindings),
+      ...(await declarationCommentFindings(app, inventory)),
+      ...(await formatSuppressionFindings(app, inventory)),
+    ];
     // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
     if (files.length === 0 && astroFiles.length === 0)
       return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }, ...everywhere], notes };

@@ -7,12 +7,15 @@ import type { Finding } from '#src/types';
 const SUPPRESSION =
   /^[\s*]*((?:oxlint|eslint)-disable(?:-next-line|-line)?|prettier-ignore(?:-start|-end)?|jscpd:ignore(?:-start|-end)?|@ts-(?:ignore|nocheck|expect-error))(?![\w-])/;
 const ONLY_SPACE = /^\s*$/;
+// `/// <reference … />` and the AMD directives are compiler instructions, not prose; they join no paragraph and have no language.
+const DIRECTIVE = /^\/\s*<(reference|amd-module|amd-dependency)\b/;
 export const SUPPRESSION_TEXT = 'bastırma yorumu yasak; kodu kurala uydur';
 
 // Line comments with only whitespace between them read as one comment, so a paragraph of // lines is still multi-line.
 function commentGroups(source: ParsedSource): Comment[][] {
   const groups: Comment[][] = [];
   for (const comment of source.comments) {
+    if (comment.type === 'Line' && DIRECTIVE.test(comment.value)) continue;
     const group = groups.at(-1);
     const previous = group?.at(-1);
     const isJoined = previous?.type === 'Line' && comment.type === 'Line' && ONLY_SPACE.test(source.text.slice(previous.end, comment.start));
