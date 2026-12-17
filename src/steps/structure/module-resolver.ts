@@ -12,7 +12,7 @@ const EMITTED_EXTENSION = /\.[cm]?jsx?$/;
 
 export const unresolved: ModuleResolver = () => null;
 
-function candidates(target: string): string[] {
+export function candidates(target: string): string[] {
   const emitted = EMITTED_EXTENSION.exec(target)?.[0] ?? '';
   const stem = target.slice(0, target.length - emitted.length);
   const sources = (EMITTED[emitted] ?? []).map((extension) => `${stem}${extension}`);

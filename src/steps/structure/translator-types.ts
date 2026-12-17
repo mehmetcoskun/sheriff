@@ -1,13 +1,16 @@
 import { dirname, join, normalize } from 'node:path';
-import type { ParamPattern, Statement, TSType } from 'oxc-parser';
+import type { ParamPattern, Statement, TSSignature, TSType } from 'oxc-parser';
 import { RELATIVE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
+import type { Alias } from '#src/types';
+import { candidates } from './module-resolver';
 
 const TRANSLATION_TYPE = 'TFunction';
-const SCRIPT_EXTENSION = /\.[cm]?[jt]sx?$/;
 
-// Which annotation types name a translation function, for a given file.
-export type TranslatorTypes = (source: ParsedSource, type: TSType | undefined) => boolean;
+// Which annotation types name a translation function, for a given file; with `member`, whether that member of the object type does.
+export type TranslatorTypes = (source: ParsedSource, type: TSType | undefined, member?: string) => boolean;
+
+type Lookup = { files: Map<string, ParsedSource>; aliases: Alias[]; visited: Set<string> };
 
 function firstParamIsString(params: ParamPattern[]): boolean {
   const [first] = params;
@@ -25,56 +28,131 @@ function referencedName(type: TSType | undefined): string | null {
   return type.typeName.type === 'TSQualifiedName' ? type.typeName.right.name : null;
 }
 
-function typeAliases(body: Statement[]): Map<string, TSType> {
-  const aliases = new Map<string, TSType>();
-  for (const statement of body) {
-    const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
-    if (declaration?.type === 'TSTypeAliasDeclaration') aliases.set(declaration.id.name, declaration.typeAnnotation);
-  }
-  return aliases;
+function nameOf(node: { type: string; name?: string; value?: unknown }): string {
+  if (node.type === 'Identifier') return node.name ?? '';
+  return typeof node.value === 'string' ? node.value : '';
 }
 
-const moduleKey = (path: string, name: string): string => `${path.replace(SCRIPT_EXTENSION, '')}#${name}`;
+function requestTarget(from: string, request: string, aliases: Alias[]): string | null {
+  if (RELATIVE.test(request)) return normalize(join(dirname(from), request));
+  const alias = aliases.find((candidate) => request.startsWith(candidate.prefix));
+  return alias ? join(alias.target, request.slice(alias.prefix.length)) : null;
+}
 
-// Where an imported name comes from, when the import is a relative path inside the app.
-function importedFrom(source: ParsedSource, name: string): string | null {
-  for (const statement of source.program.body) {
-    if (statement.type !== 'ImportDeclaration' || !RELATIVE.test(statement.source.value)) continue;
-    const specifier = statement.specifiers.find((candidate) => candidate.type === 'ImportSpecifier' && candidate.local.name === name);
-    if (specifier?.type === 'ImportSpecifier' && specifier.imported.type === 'Identifier')
-      return moduleKey(normalize(join(dirname(source.path), statement.source.value)), specifier.imported.name);
+// The app file a request loads, relative or through a tsconfig or package.json alias; null for a package.
+function moduleOf(from: string, request: string, lookup: Lookup): ParsedSource | null {
+  const target = requestTarget(from, request, lookup.aliases);
+  if (target === null) return null;
+  const path = candidates(target).find((candidate) => lookup.files.has(candidate));
+  return path === undefined ? null : (lookup.files.get(path) ?? null);
+}
+
+type Declared = { source: ParsedSource; name: string };
+// Where a written name leads: the app file that declares it, a package export, or nothing found.
+type Resolved = { declared: Declared } | { packageName: string } | null;
+
+function declarationNode(body: Statement[], name: string): Statement | null {
+  for (const statement of body) {
+    const declaration = statement.type === 'ExportNamedDeclaration' ? statement.declaration : statement;
+    const id = declaration && 'id' in declaration ? declaration.id : null;
+    if (declaration && id?.type === 'Identifier' && id.name === name) return declaration;
   }
   return null;
 }
 
-// A name used in a file is a translator type when it is TFunction, or a local or relatively imported alias already known to be one.
-function namesTranslator(source: ParsedSource, name: string, known: Set<string>): boolean {
-  if (name === TRANSLATION_TYPE || known.has(moduleKey(source.path, name))) return true;
-  const imported = importedFrom(source, name);
-  return imported !== null && known.has(imported);
-}
-
-// Aliases of aliases (`type Other = Translate`) are followed until nothing new is learned, so a cycle simply stops.
-function knownTranslators(sources: ParsedSource[]): Set<string> {
-  const known = new Set<string>();
-  const aliases = sources.flatMap((source) => [...typeAliases(source.program.body)].map(([name, type]) => ({ source, name, type })));
-  for (let size = -1; size !== known.size;) {
-    size = known.size;
-    for (const { source, name, type } of aliases) {
-      const referenced = referencedName(type);
-      if (isTranslatorShape(type) || (referenced !== null && namesTranslator(source, referenced, known))) known.add(moduleKey(source.path, name));
+// What a module exports under a name, followed through `export { a as b }`, `export … from` and `export * from`.
+function exported(source: ParsedSource, name: string, lookup: Lookup): Declared | null {
+  const key = `${source.path}#${name}`;
+  if (lookup.visited.has(key)) return null;
+  lookup.visited.add(key);
+  if (declarationNode(source.program.body, name)) return { source, name };
+  for (const statement of source.program.body) {
+    if (statement.type === 'ExportAllDeclaration' && statement.exported === null) {
+      const target = moduleOf(source.path, statement.source.value, lookup);
+      const found = target ? exported(target, name, lookup) : null;
+      if (found) return found;
     }
+    const specifier = statement.type === 'ExportNamedDeclaration' ? statement.specifiers.find((candidate) => nameOf(candidate.exported) === name) : undefined;
+    if (statement.type !== 'ExportNamedDeclaration' || !specifier) continue;
+    const local = nameOf(specifier.local);
+    if (statement.source === null) {
+      const resolved = resolveName(source, local, lookup);
+      return resolved && 'declared' in resolved ? resolved.declared : null;
+    }
+    const target = moduleOf(source.path, statement.source.value, lookup);
+    return target ? exported(target, local, lookup) : null;
   }
-  return known;
+  return null;
 }
 
-// Every type alias in the app that names a translator, so a `t` typed with one imported from another file is known too.
-export function translatorTypes(sources: ParsedSource[]): TranslatorTypes {
-  const known = knownTranslators(sources);
-  return (source, type) => {
-    if (!type) return false;
-    if (isTranslatorShape(type)) return true;
-    const name = referencedName(type);
-    return name !== null && namesTranslator(source, name, known);
+// A name written in a file: an import is followed to the app file it comes from, or names the package export it is.
+function resolveName(source: ParsedSource, name: string, lookup: Lookup): Resolved {
+  for (const statement of source.program.body) {
+    if (statement.type !== 'ImportDeclaration') continue;
+    const specifier = statement.specifiers.find((candidate) => candidate.type === 'ImportSpecifier' && candidate.local.name === name);
+    if (specifier?.type !== 'ImportSpecifier') continue;
+    const imported = nameOf(specifier.imported);
+    const target = moduleOf(source.path, statement.source.value, lookup);
+    if (target) {
+      const declared = exported(target, imported, lookup);
+      return declared ? { declared } : null;
+    }
+    return RELATIVE.test(statement.source.value) ? null : { packageName: imported };
+  }
+  return declarationNode(source.program.body, name) ? { declared: { source, name } } : null;
+}
+
+// A package's TFunction, or the global one, is the translator; an app's own declaration is judged by what it declares.
+function namesTranslator(source: ParsedSource, name: string, lookup: Lookup): boolean {
+  const resolved = resolveName(source, name, lookup);
+  if (resolved === null) return name === TRANSLATION_TYPE && declarationNode(source.program.body, name) === null;
+  if ('packageName' in resolved) return resolved.packageName === TRANSLATION_TYPE;
+  // An alias of an alias is followed once, so a cycle simply stops.
+  const key = `alias:${resolved.declared.source.path}#${resolved.declared.name}`;
+  if (lookup.visited.has(key)) return false;
+  lookup.visited.add(key);
+  const declaration = declarationNode(resolved.declared.source.program.body, resolved.declared.name);
+  return declaration?.type === 'TSTypeAliasDeclaration' && isTranslatorType(resolved.declared.source, declaration.typeAnnotation, lookup);
+}
+
+function isTranslatorType(source: ParsedSource, type: TSType, lookup: Lookup): boolean {
+  if (isTranslatorShape(type)) return true;
+  const name = referencedName(type);
+  return name !== null && namesTranslator(source, name, lookup);
+}
+
+function memberType(members: TSSignature[], member: string): TSType | undefined {
+  const found = members.find((signature) => signature.type === 'TSPropertySignature' && signature.key.type === 'Identifier' && signature.key.name === member);
+  return found?.type === 'TSPropertySignature' ? found.typeAnnotation?.typeAnnotation : undefined;
+}
+
+// `{ t }: Context`: the object type, written in place or declared as an alias or interface anywhere in the app, gives t's type.
+function hasTranslatorMember(source: ParsedSource, type: TSType, member: string, lookup: Lookup): boolean {
+  if (type.type === 'TSTypeLiteral') {
+    const found = memberType(type.members, member);
+    return found !== undefined && isTranslatorType(source, found, lookup);
+  }
+  const name = referencedName(type);
+  const resolved = name === null ? null : resolveName(source, name, lookup);
+  if (!resolved || !('declared' in resolved)) return false;
+  const { source: owner, name: declaredName } = resolved.declared;
+  const key = `member:${owner.path}#${declaredName}`;
+  if (lookup.visited.has(key)) return false;
+  lookup.visited.add(key);
+  const declaration = declarationNode(owner.program.body, declaredName);
+  if (declaration?.type === 'TSInterfaceDeclaration') {
+    const found = memberType(declaration.body.body, member);
+    return found !== undefined && isTranslatorType(owner, found, lookup);
+  }
+  return declaration?.type === 'TSTypeAliasDeclaration' && hasTranslatorMember(owner, declaration.typeAnnotation, member, lookup);
+}
+
+// Every type alias in the app that names a translator, so a `t` typed with one imported from another file, under any alias or new name, is known too.
+export function translatorTypes(sources: ParsedSource[], aliases: Alias[] = []): TranslatorTypes {
+  const files = new Map(sources.map((source) => [source.path, source]));
+  return (source, type, member) => {
+    if (type === undefined) return false;
+    const lookup = { files, aliases, visited: new Set<string>() };
+    return member === undefined ? isTranslatorType(source, type, lookup) : hasTranslatorMember(source, type, member, lookup);
   };
 }

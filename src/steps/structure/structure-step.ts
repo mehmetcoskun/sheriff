@@ -60,7 +60,11 @@ export const structureStep: Step = {
       return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }], notes };
     const sources = await Promise.all(files.map((path) => parseSource(app, path)));
     // A translator type may be declared in one file and used in another, so the whole app is read first.
-    const facts = { translators: translatorTypes(sources), router: await detectRouter(app.dir, app.dependencies), resolve: moduleResolver(app.dir) };
+    const facts = {
+      translators: translatorTypes(sources, app.aliases),
+      router: await detectRouter(app.dir, app.dependencies),
+      resolve: moduleResolver(app.dir),
+    };
     const index = codeIndex(sources, app.aliases, facts.resolve);
     const astro = await Promise.all(astroFiles.map((path) => readAstro(app.dir, path)));
     return {

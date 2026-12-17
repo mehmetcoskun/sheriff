@@ -148,3 +148,84 @@ describe('singleLetterFindings translator and declarations', () => {
     expect(namesOf(['export function outer(_: number) { const inner = (_: number) => _; return inner; }']).length).toBe(1);
   });
 });
+
+describe('translatorTypes across files (B2)', () => {
+  it('follows a translator type through tsconfig and package.json aliases, renames and re-exports', () => {
+    const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
+    const barrel = parse('src/i18n/index.ts', ["export type { Translate as Tr } from './translate';", "export * from './translate';"]);
+    const user = parse('src/features/audit.ts', [
+      "import type { Translate } from '@/i18n/translate';",
+      "import type { Tr as Renamed } from '#/i18n';",
+      "import type { Translate as Star } from '#/i18n/index';",
+      'export const one = (t: Translate) => t;',
+      'export const two = (t: Renamed) => t;',
+      'export const three = (t: Star) => t;',
+    ]);
+    const aliases = [
+      { prefix: '@/', target: 'src/' },
+      { prefix: '#/', target: 'src/' },
+    ];
+    expect(singleLetterFindings(user, translatorTypes([shared, barrel, user], aliases))).toEqual([]);
+    expect(singleLetterFindings(user, translatorTypes([shared, barrel, user])).map((finding) => finding.line)).toEqual([4, 5, 6]);
+  });
+
+  it('does not free t typed with an unrelated type of the same name, or a re-export cycle', () => {
+    const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
+    const unrelated = parse('src/billing/translate.ts', ['export type Translate = { amount: number };']);
+    const loop = parse('src/loop/index.ts', ["export * from './again';"]);
+    const again = parse('src/loop/again.ts', ["export * from './index';"]);
+    const user = parse('src/features/audit.ts', [
+      "import type { Translate } from '../billing/translate';",
+      "import type { Translate as Outside } from 'some-library';",
+      "import type { Translate as Looped } from '../loop';",
+      'interface TFunction { size: number }',
+      'export const one = (t: Translate) => t;',
+      'export const two = (t: Outside) => t;',
+      'export const three = (t: Looped) => t;',
+      'export const four = (t: TFunction) => t;',
+    ]);
+    const findings = singleLetterFindings(user, translatorTypes([shared, unrelated, loop, again, user]));
+    expect(findings.filter((finding) => letterOf(finding.text) === 't').map((finding) => finding.line)).toEqual([5, 6, 7, 8]);
+  });
+});
+
+describe('translatorTypes through object types (B2)', () => {
+  const shared = parse('src/lib/translate.ts', ['export type Translate = (key: string, options?: Record<string, unknown>) => string;']);
+  const context = parse('src/lib/context.ts', ["import type { Translate } from '@/lib/translate';", 'export interface Context { t: Translate; size: number }']);
+  const aliases = [{ prefix: '@/', target: 'src/' }];
+
+  it('frees t destructured from an object type alias or an imported interface whose t is a translator, also through an annotated parameter', () => {
+    const user = parse('src/features/steps.ts', [
+      "import type { Translate } from '@/lib/translate';",
+      "import type { Context } from '@/lib/context';",
+      'type StepContext = { t: Translate; size: number };',
+      'export const one = ({ t }: StepContext) => t;',
+      'export const two = ({ t }: Context) => t;',
+      'export const three = (context: StepContext) => {',
+      '  const { t } = context;',
+      '  return t;',
+      '};',
+      'export const four = (value: unknown, typed: Context) => {',
+      '  const { t }: Context = typed;',
+      '  return [t, value];',
+      '};',
+    ]);
+    expect(singleLetterFindings(user, translatorTypes([shared, context, user], aliases))).toEqual([]);
+  });
+
+  it('keeps t red when the object type gives it another type, or the value has no written type', () => {
+    const user = parse('src/features/steps.ts', [
+      'type Other = { t: number };',
+      'export const one = ({ t }: Other) => t;',
+      'export const two = (context: Other) => {',
+      '  const { t } = context;',
+      '  return t;',
+      '};',
+      'export const three = (context: unknown) => {',
+      '  const { t } = context as { t: number };',
+      '  return t;',
+      '};',
+    ]);
+    expect(singleLetterFindings(user, translatorTypes([shared, context, user], aliases)).map((finding) => finding.line)).toEqual([2, 4, 8]);
+  });
+});

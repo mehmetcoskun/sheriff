@@ -6,6 +6,7 @@ import {
   type ForStatementInit,
   type ObjectPattern,
   type ParamPattern,
+  type TSType,
 } from 'oxc-parser';
 import { patternBindings, type Binding } from '#src/source/bindings';
 import { TRANSLATE_FUNCTION } from '#src/source/known-names';
@@ -41,15 +42,10 @@ function isTranslationParam(param: ParamPattern, source: ParsedSource, translato
   return param.type === 'Identifier' && param.name === TRANSLATE_FUNCTION && translators(source, param.typeAnnotation?.typeAnnotation);
 }
 
-// `({ t }: { t: Translate })`: the member type of the destructured t key tells whether it is the translator.
+// `({ t }: { t: Translate })` or `({ t }: Context)`: the type of the destructured t key tells whether it is the translator.
 function destructuredTranslator(param: ParamPattern, source: ParsedSource, translators: TranslatorTypes): Binding[] {
-  const literal = param.type === 'ObjectPattern' ? param.typeAnnotation?.typeAnnotation : undefined;
-  if (param.type !== 'ObjectPattern' || literal?.type !== 'TSTypeLiteral') return [];
-  const member = literal.members.find(
-    (signature) => signature.type === 'TSPropertySignature' && signature.key.type === 'Identifier' && signature.key.name === TRANSLATE_FUNCTION,
-  );
-  const memberType = member?.type === 'TSPropertySignature' ? member.typeAnnotation?.typeAnnotation : undefined;
-  return translators(source, memberType) ? translationKeys(param) : [];
+  if (param.type !== 'ObjectPattern') return [];
+  return translators(source, param.typeAnnotation?.typeAnnotation, TRANSLATE_FUNCTION) ? translationKeys(param) : [];
 }
 
 function isArrayFrom(callee: Expression): boolean {
@@ -66,12 +62,29 @@ function iterationIndex(call: CallExpression): ParamPattern | undefined {
 }
 
 type Scan = { bindings: Binding[]; allowed: Set<number> };
+// A parameter written with its type, and the function it belongs to, so `const { t } = context` can read `context`'s type.
+type TypedParam = { name: string; type: TSType; start: number; end: number };
+
+function typedParams(list: ParamPattern[], range: { start: number; end: number }): TypedParam[] {
+  return list.flatMap((param) => {
+    const type = param.type === 'Identifier' ? param.typeAnnotation?.typeAnnotation : undefined;
+    return param.type === 'Identifier' && type ? [{ name: param.name, type, start: range.start, end: range.end }] : [];
+  });
+}
+
+// The innermost function parameter of that name around the declaration; visitors enter a function before its body.
+function paramType(typed: TypedParam[], name: string, at: number): TSType | undefined {
+  const around = typed.filter((param) => param.name === name && param.start <= at && at < param.end);
+  return around.reduce<TypedParam | undefined>((inner, param) => (inner && inner.start > param.start ? inner : param), undefined)?.type;
+}
 
 function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
   const scan: Scan = { bindings: [], allowed: new Set() };
+  const typed: TypedParam[] = [];
   const allow = (bindings: Binding[], names: (name: string) => boolean): void =>
     bindings.filter((binding) => names(binding.name)).forEach((binding) => scan.allowed.add(binding.start));
-  const params = (list: ParamPattern[]): void => {
+  const params = (list: ParamPattern[], range: { start: number; end: number }): void => {
+    typed.push(...typedParams(list, range));
     scan.bindings.push(...list.flatMap(patternBindings));
     allow(list.filter((param) => isTranslationParam(param, source, translators)).flatMap(patternBindings), (name) => name === TRANSLATE_FUNCTION);
     allow(
@@ -79,9 +92,9 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       (name) => name === TRANSLATE_FUNCTION,
     );
   };
-  const named = (id: BindingIdentifier | null, list: ParamPattern[]): void => {
+  const named = (id: BindingIdentifier | null, list: ParamPattern[], range: { start: number; end: number }): void => {
     if (id) scan.bindings.push({ name: id.name, start: id.start });
-    params(list);
+    params(list, range);
   };
   const forHead = (head: ForStatementInit | null): void => {
     if (head?.type === 'VariableDeclaration')
@@ -97,6 +110,10 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       const isTyped = node.id.type === 'Identifier' && translators(source, node.id.typeAnnotation?.typeAnnotation);
       if (isTyped || (isTranslation(node.init) && node.id.type === 'Identifier')) allow(bindings, (name) => name === TRANSLATE_FUNCTION);
       if (isTranslation(node.init) && node.id.type === 'ObjectPattern') allow(translationKeys(node.id), (name) => name === TRANSLATE_FUNCTION);
+      // `const { t }: Context = value` and `const { t } = context` read the t key's type from the written type.
+      const written = node.id.typeAnnotation?.typeAnnotation ?? (node.init?.type === 'Identifier' ? paramType(typed, node.init.name, node.start) : undefined);
+      if (node.id.type === 'ObjectPattern' && translators(source, written, TRANSLATE_FUNCTION))
+        allow(translationKeys(node.id), (name) => name === TRANSLATE_FUNCTION);
     },
     // R11.8: only a counting loop's variable is a counter; for…of and for…in name an item or a key, which deserves a word.
     ForStatement: (node) => forHead(node.init),
@@ -104,9 +121,9 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
       const index = iterationIndex(node);
       if (index) allow(patternBindings(index), (name) => COUNTERS.has(name));
     },
-    FunctionDeclaration: (node) => named(node.id, node.params),
-    FunctionExpression: (node) => named(node.id, node.params),
-    ArrowFunctionExpression: (node) => params(node.params),
+    FunctionDeclaration: (node) => named(node.id, node.params, node),
+    FunctionExpression: (node) => named(node.id, node.params, node),
+    ArrowFunctionExpression: (node) => params(node.params, node),
     CatchClause: (node) => scan.bindings.push(...patternBindings(node.param)),
     // `import { z } from 'zod'` keeps the library's own name; only a name chosen here (`as`, default, namespace) counts.
     ImportSpecifier(node) {
@@ -118,8 +135,8 @@ function collect(source: ParsedSource, translators: TranslatorTypes): Scan {
     TSTypeAliasDeclaration: (node) => scan.bindings.push({ name: node.id.name, start: node.id.start }),
     TSInterfaceDeclaration: (node) => scan.bindings.push({ name: node.id.name, start: node.id.start }),
     TSEnumDeclaration: (node) => scan.bindings.push({ name: node.id.name, start: node.id.start }),
-    ClassDeclaration: (node) => named(node.id, []),
-    ClassExpression: (node) => named(node.id, []),
+    ClassDeclaration: (node) => named(node.id, [], node),
+    ClassExpression: (node) => named(node.id, [], node),
   }).visit(source.program);
   return scan;
 }
