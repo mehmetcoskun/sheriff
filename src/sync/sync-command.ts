@@ -4,6 +4,7 @@ import { dirname, join, sep } from 'node:path';
 import { discoverApps } from '#src/apps/discover-apps';
 import { REV_PARSE, SHOW_TOPLEVEL } from '#src/source/git-args';
 import { BUN, BUN_LOCK, GIT, MANIFEST_FILE } from '#src/source/known-names';
+import { readJsonObject } from '#src/source/read-json';
 import { runCommand } from '#src/source/run-command';
 import { bunCommands, describePlan } from './sync-describe';
 import { isUpToDate, syncPlan, type SyncPlan } from './sync-plan';
@@ -27,9 +28,20 @@ async function repositoryTop(dir: string, root: string): Promise<string> {
   return top.startsWith(`${start}${sep}`) ? start : top;
 }
 
-// The files bun rewrites: the app's manifest, its own lock, and the lock of every folder up to the repository's top, where a workspace keeps one even when sync runs in the app's folder.
+// The nearest folder above the app whose manifest declares workspaces: bun writes the lock there whatever git says (a submodule app run from its own folder).
+async function workspaceTop(dir: string): Promise<string | null> {
+  for (let folder = dirname(dir); folder !== dirname(folder); folder = dirname(folder)) {
+    const manifest = await readJsonObject(join(folder, MANIFEST_FILE));
+    if (manifest?.['workspaces'] !== undefined) return realpathSync(folder);
+  }
+  return null;
+}
+
+// The files bun rewrites: the app's manifest, its own lock, and the lock of every folder up to the repository's top or the workspace root, whichever is higher.
 async function bunFiles(dir: string, root: string): Promise<string[]> {
-  const top = await repositoryTop(dir, root);
+  const repository = await repositoryTop(dir, root);
+  const workspace = await workspaceTop(dir);
+  const top = workspace !== null && repository.startsWith(`${workspace}${sep}`) ? workspace : repository;
   const locks: string[] = [];
   for (let folder = dir; ; folder = dirname(folder)) {
     locks.push(join(folder, BUN_LOCK));
