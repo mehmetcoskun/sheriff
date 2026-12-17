@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
+import { specIn } from '#src/source/dependency-spec';
 import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { readJsonObject } from '#src/source/read-json';
@@ -11,12 +12,6 @@ const RUNTIME_GROUP = 'dependencies';
 const SYNC_HINT = 'sheriff sync --write';
 
 type Manifest = { [key: string]: JsonValue } | null;
-
-function specIn(manifest: Manifest, group: string, name: string): string | null {
-  const entries = manifest?.[group];
-  const spec = isRecord(entries) ? entries[name] : undefined;
-  return typeof spec === 'string' ? spec : null;
-}
 
 // KK 55: a tool is a development dependency; declared in another group it is either not installed for development or ships with the app.
 function missingText(manifest: Manifest, name: string): string {

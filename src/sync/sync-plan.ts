@@ -6,8 +6,9 @@ import type { JsonObject } from '#src/profile/oxlint-profile';
 import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
+import { specIn } from '#src/source/dependency-spec';
 import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
-import { hasComments, isRecord } from '#src/source/parse-jsonc';
+import { hasComments } from '#src/source/parse-jsonc';
 import { readConfigObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
 import { secondSources } from '#src/steps/config/second-sources';
@@ -68,12 +69,6 @@ async function legacyBlocks(app: App): Promise<{ blocked: string[]; removals: st
 async function otherSourceBlocks(app: App): Promise<string[]> {
   const sources = (await secondSources(app)).filter((file) => file !== LEGACY_PRETTIER_CONFIG);
   return sources.map((file) => `ikinci ayar kaynağı elle kaldırılmalı: ${file}`);
-}
-
-function specIn(manifest: JsonObject | null, group: string, name: string): string | null {
-  const entries = manifest?.[group];
-  const spec = isRecord(entries) ? entries[name] : undefined;
-  return typeof spec === 'string' ? spec : null;
 }
 
 function installedSpec(manifest: JsonObject | null, name: string): string | null {
