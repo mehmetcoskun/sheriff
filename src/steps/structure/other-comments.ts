@@ -50,7 +50,7 @@ function markdownRules(lines: string[]): LineRule[] {
   return lines.map((line) => {
     const match = FENCE.exec(line);
     if (fence === null && match) fence = match[1] ?? null;
-    else if (fence !== null && match?.[1]?.startsWith(fence) && match[1][0] === fence[0] && !match[2]?.trim()) fence = null;
+    else if (fence !== null && match?.[1]?.startsWith(fence) && !match[2]?.trim()) fence = null;
     else return fence === null ? MARKUP_SUPPRESSION : null;
     return null;
   });

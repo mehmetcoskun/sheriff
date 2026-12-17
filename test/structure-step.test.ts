@@ -270,7 +270,10 @@ describe('structureStep suppression where Prettier honours it', () => {
       await lines({
         'docs/a.md': '~~~md\n```\n~~~\n\n<!-- prettier-ignore -->\n| a |  b |\n',
         'docs/b.md': '````md\n```html\n<!-- prettier-ignore -->\n```\n````\n',
+        'docs/c.md': '````md\n```\n<!-- prettier-ignore -->\n````\n',
+        'docs/d.md': '```md\n``` not a close\n<!-- prettier-ignore -->\n```\n',
+        'docs/e.md': 'text\n\n    ```\n<!-- prettier-ignore -->\n| a |  b |\n',
       }),
-    ).toEqual([`docs/a.md:5 ${BANNED}`]);
+    ).toEqual([`docs/a.md:5 ${BANNED}`, `docs/e.md:4 ${BANNED}`]);
   });
 });
