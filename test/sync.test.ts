@@ -311,6 +311,12 @@ describe('sheriff sync block messages (S2)', () => {
     );
   });
 
+  it('says to delete a core rule turned off for the whole app, never to move it to lintExceptions', async () => {
+    const root = await project({ 'api/.oxlintrc.json': JSON.stringify({ rules: { 'react/rules-of-hooks': 'off' } }) });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain('.oxlintrc.json: rules.react/rules-of-hooks = "off"; çekirdek kural kapatılamaz ve istisna olamaz, yerel ayardan sil');
+  });
+
   it('blocks a settings file with comments, which regenerating would drop', async () => {
     const root = await project({ 'api/.oxlintrc.json': '{\n  // why the setting is so\n  "plugins": []\n}\n' });
     const { code, stdout } = await sync(root, '--write');
