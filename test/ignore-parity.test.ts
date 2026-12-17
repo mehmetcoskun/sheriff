@@ -43,3 +43,32 @@ describe('sheriff.json#ignore read alike by the referee and the local tools', ()
     expect({ referee, oxlint, prettier }).toEqual({ referee: expected, oxlint: expected, prettier: expected });
   });
 });
+
+describe('sheriff.json#ignore patterns the tools read differently', () => {
+  const problems = async (ignore: string[], files: string[] = ['src/main.ts']) => {
+    const root = await makeProject({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'sheriff.json': JSON.stringify({ apps: ['api'], ignore }),
+      'api/package.json': JSON.stringify({ name: 'api' }),
+      ...Object.fromEntries(files.map((file) => [`api/${file}`, 'export const value = 1;\n'])),
+    });
+    const discovery = await discoverApps(root);
+    return { texts: discovery.problems.map((problem) => problem.text), ignore: discovery.apps[0]?.ignore ?? [] };
+  };
+
+  it.each([
+    ['!src/keep.ts', 'olumsuzlama (!)'],
+    ['src/{keep,other}.ts', 'süslü parantez'],
+    ['#main.ts', 'başta # (yorum)'],
+    [String.raw`src/\#main.ts`, String.raw`kaçış (\)`],
+  ])('rejects %j and leaves it out, so the referee never empties the app', async (pattern, kind) => {
+    const { texts, ignore } = await problems(['gen/**', pattern]);
+    expect(texts).toEqual([`ignore deseni desteklenmiyor: ${pattern} (${kind}; oxlint, Prettier ve sheriff aynı okumuyor)`]);
+    expect(ignore).not.toContain(pattern);
+    expect(ignore).toContain('gen/**');
+  });
+
+  it('accepts what the three tools read alike', async () => {
+    expect((await problems(['src/main.ts', 'gen/', '*.local.ts', 'src/**/legacy'])).texts).toEqual([]);
+  });
+});

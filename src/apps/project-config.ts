@@ -56,6 +56,25 @@ function lintExceptionsOf(value: JsonValue | undefined): { exceptions: ListedExc
   return { exceptions: exceptions.filter((exception) => exception !== null), problems: isMalformed ? [problem(EXCEPTION_SHAPE)] : [] };
 }
 
+// oxlint, Prettier and sheriff read these differently (Prettier alone has no braces, sheriff no order for negation), so the local tools and the referee would check different files.
+const UNSHARED_SYNTAX: [RegExp, string][] = [
+  [/^!/, 'olumsuzlama (!)'],
+  [/[{}]/, 'süslü parantez'],
+  [/^#/, 'başta # (yorum)'],
+  [/\\/, String.raw`kaçış (\)`],
+];
+
+function ignoreOf(value: JsonValue | undefined): { ignore: string[]; problems: Finding[] } {
+  const patterns = isStringList(value) ? value : [];
+  const kinds = patterns.map((pattern) => UNSHARED_SYNTAX.find(([syntax]) => syntax.test(pattern))?.[1] ?? null);
+  return {
+    ignore: patterns.filter((_pattern, index) => kinds[index] === null),
+    problems: patterns.flatMap((pattern, index) =>
+      kinds[index] ? [problem(`ignore deseni desteklenmiyor: ${pattern} (${kinds[index]}; oxlint, Prettier ve sheriff aynı okumuyor)`)] : [],
+    ),
+  };
+}
+
 // A typo in sheriff.json would otherwise quietly fall back to defaults and check less than intended.
 export async function readProjectConfig(root: string): Promise<ProjectConfig> {
   const path = join(root, PROJECT_CONFIG_FILE);
@@ -63,8 +82,8 @@ export async function readProjectConfig(root: string): Promise<ProjectConfig> {
   const { value, error } = parseFileChecked(path, await readText(path));
   if (error !== null || !isRecord(value)) return { ...EMPTY, problems: [problem(`okunamıyor: ${error ?? 'nesne değil'}`)] };
   const apps = isStringList(value['apps']) ? value['apps'] : null;
-  const ignore = isStringList(value['ignore']) ? value['ignore'] : [];
+  const { ignore, problems: ignoreProblems } = ignoreOf(value['ignore']);
   const externalNames = isStringList(value['externalNames']) ? value['externalNames'] : [];
   const lint = lintExceptionsOf(value[LINT_EXCEPTIONS]);
-  return { apps, ignore, externalNames, lintExceptions: lint.exceptions, problems: [...shapeProblems(value), ...lint.problems] };
+  return { apps, ignore, externalNames, lintExceptions: lint.exceptions, problems: [...shapeProblems(value), ...ignoreProblems, ...lint.problems] };
 }
