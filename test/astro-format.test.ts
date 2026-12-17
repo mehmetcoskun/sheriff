@@ -145,6 +145,12 @@ describe('Astro sorter plugin in the app (S2, consult-5)', () => {
     INSTALL_TIMEOUT,
   );
 
+  it('holds no word Tailwind reads as a utility, so the app’s compiled CSS does not change for it', async () => {
+    const profile = await appProfile(await astroApp());
+    // Tailwind 4 scans every file of the app; `static` alone became `.static { position: static }` (checked against Tailwind 4.3.5).
+    expect(profile.astroSorter).not.toMatch(/(^|[^\w-])static([^\w-]|$)/);
+  });
+
   it('fails a missing or changed sorter in config, and needs none without Tailwind', async () => {
     const app = await astroApp();
     const profile = await appProfile(app);
