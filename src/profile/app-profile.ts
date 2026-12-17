@@ -50,11 +50,11 @@ function routeGlob(router: Router | null): string | null {
   return `${router.root ?? DEFAULT_ROUTES}/**`;
 }
 
-// A sheriff.json pattern written for another app's folder means nothing here; one whose first folder this app has, or a wildcard one, applies.
+// A sheriff.json pattern tied to a folder this app does not have means nothing here; a slashless name applies at any depth, as the referee reads it, and a wildcard one may match anywhere.
 function ownIgnores(app: App): string[] {
   const own = app.ignore.filter((pattern) => {
-    if (GENERATED_IGNORE.includes(pattern)) return true;
-    const [first = ''] = pattern.split('/');
+    if (GENERATED_IGNORE.includes(pattern) || !pattern.replace(/\/+$/, '').includes('/')) return true;
+    const [first = ''] = pattern.replace(/^\//, '').split('/');
     return GLOB.test(first) || existsSync(join(app.dir, first));
   });
   return [...own, ...app.nestedApps.map((folder) => `${folder}/**`)];
