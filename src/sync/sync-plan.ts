@@ -1,14 +1,16 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { join, matchesGlob } from 'node:path';
+import { gt, valid } from 'semver';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
+import { lockedSpec, lockFile } from '#src/source/bun-lock';
 import { specIn } from '#src/source/dependency-spec';
-import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
-import { hasComments } from '#src/source/parse-jsonc';
+import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { hasComments, parseJsonc } from '#src/source/parse-jsonc';
 import { readConfigObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
 import { secondSources } from '#src/steps/config/second-sources';
@@ -27,6 +29,8 @@ export type SyncPlan = {
   moved: string[];
   packages: string[];
   scripts: [string, string][];
+  // A pinned tool the app had in a newer version: shown, never a block.
+  downgrades: string[];
   blocked: string[];
 };
 
@@ -76,9 +80,11 @@ function installedSpec(manifest: JsonObject | null, name: string): string | null
 }
 
 // Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
-function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[] } {
+type Pinned = { name: string; version: string };
+
+function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[]; added: Pinned[] } {
   // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
-  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [] };
+  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], added: [] };
   // TypeScript keeps the version the app chose wherever it was declared; sheriff's tested version only when the app has none.
   const typescript =
     profile.typescript === null
@@ -90,6 +96,7 @@ function packageChanges(manifest: JsonObject | null, profile: AppProfile): { mov
   return {
     moved: added.filter((tool) => installedSpec(manifest, tool.name) !== null).map((tool) => tool.name),
     packages: added.map((tool) => `${tool.name}@${tool.version}`),
+    added,
   };
 }
 
@@ -132,7 +139,28 @@ function linkBlocks(app: App): string[] {
   return managed.filter(isLink).map((file) => `${file} sembolik bağlantı; sync bağlantının hedefine yazmaz, dosyayı elle gerçek dosyaya çevir`);
 }
 
-export async function syncPlan(app: App): Promise<SyncPlan> {
+// The version the app has today, where there is proof of one: the lock's resolved version, or without a lock an exact version in the manifest; a range or an alias proves nothing.
+async function currentVersion(app: App, root: string, manifest: JsonObject | null, name: string): Promise<string | null> {
+  const lock = lockFile(app, root);
+  if (lock === null) {
+    const spec = DEPENDENCY_GROUPS.map((group) => specIn(manifest, group, name)).find((found) => found !== null) ?? null;
+    return spec === null ? null : valid(spec);
+  }
+  const ownName = typeof manifest?.['name'] === 'string' ? manifest['name'] : null;
+  const scopes = [lock.scope, ...(ownName ? [ownName] : [])].filter(Boolean);
+  const spec = lockedSpec(parseJsonc(await readText(lock.path)), scopes, name);
+  return spec?.startsWith(`${name}@`) ? valid(spec.slice(name.length + 1)) : null;
+}
+
+async function downgradeLines(app: App, root: string, manifest: JsonObject | null, added: Pinned[]): Promise<string[]> {
+  const current = await Promise.all(added.map((tool) => currentVersion(app, root, manifest, tool.name)));
+  return added.flatMap((tool, index) => {
+    const version = current[index];
+    return version && valid(tool.version) && gt(version, tool.version) ? [`${tool.name} sürümü düşüyor: ${version} → ${tool.version}`] : [];
+  });
+}
+
+export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
   const profile = await appProfile(app);
   const read = (file: string): Promise<string | null> => readIfPresent(join(app.dir, file));
   const [oxlintFile, prettierFile, ignoreText, manifestFile] = await Promise.all([
@@ -167,6 +195,7 @@ export async function syncPlan(app: App): Promise<SyncPlan> {
     moved: packages.moved,
     packages: packages.packages,
     scripts: scripts.scripts,
+    downgrades: await downgradeLines(app, root, manifest, packages.added),
     blocked: [
       ...linkBlocks(app),
       ...manifestBlocks,

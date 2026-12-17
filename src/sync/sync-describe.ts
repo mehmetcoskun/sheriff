@@ -57,6 +57,7 @@ export async function describePlan(plan: SyncPlan): Promise<string> {
   for (const change of plan.files) lines.push(`  ${change.file}${change.current === null ? ' (yeni)' : ''}`, await diffText(change));
   lines.push(...plan.removals.map((file) => `  ${file} silinir (yerine .prettierrc.json)`));
   lines.push(...plan.scripts.map(([name]) => `  betik ${name}: ${JSON.stringify(plan.app.scripts[name] ?? 'yok')} yerine`));
+  lines.push(...plan.downgrades.map((text) => `  ${text}`));
   lines.push(...bunCommands(plan).map((command) => `  $ ${command.map(shellWord).join(' ')}`));
   if (isUpToDate(plan)) lines.push('  ✓ güncel');
   return lines.join('\n');

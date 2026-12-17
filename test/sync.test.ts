@@ -310,3 +310,44 @@ describe('sheriff sync exception overrides (S2-Q2)', () => {
     );
   });
 });
+
+describe('sheriff sync version downgrade line (S2-Q4)', () => {
+  const target = PINNED['prettier'] ?? '';
+  const newer = '99.0.0';
+  const { prettier: _prettier, ...others } = PINNED;
+  const app = (prettier: string, group = 'devDependencies') =>
+    JSON.stringify({
+      name: 'api',
+      devDependencies: { ...others, typescript: '6', ...(group === 'devDependencies' ? { prettier } : {}) },
+      ...(group === 'devDependencies' ? {} : { [group]: { prettier } }),
+    });
+  const lock = (version: string) => JSON.stringify({ lockfileVersion: 1, workspaces: {}, packages: { prettier: [`prettier@${version}`, '', {}, 'sha'] } });
+  const line = `  prettier sürümü düşüyor: ${newer} → ${target}`;
+
+  it('shows the drop the lock proves before the bun command, in the preview and the write plan, and does not block', async () => {
+    const root = await project({ 'api/package.json': app(`^${newer}`), 'api/bun.lock': lock(newer) });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain(`${line}\n  $ bun add -d -E prettier@${target}`);
+    expect(stdout).not.toContain('yazılmadı');
+  });
+
+  it('reads the lock of the workspace root when the app has none', async () => {
+    const root = await project({ 'api/package.json': app(`^${newer}`), 'bun.lock': lock(newer) });
+    expect((await sync(root)).stdout).toContain(line);
+  });
+
+  it('takes an exact manifest version as proof only without a lock', async () => {
+    const root = await project({ 'api/package.json': app(newer) });
+    expect((await sync(root)).stdout).toContain(line);
+  });
+
+  it.each([
+    ['a range without a lock', () => ({ 'api/package.json': app(`^${newer}`) })],
+    ['an alias', () => ({ 'api/package.json': app(`npm:prettier@${newer}`) })],
+    ['the same version moved from another group', () => ({ 'api/package.json': app(target, 'dependencies') })],
+    ['an older version', () => ({ 'api/package.json': app('3.0.0') })],
+  ])('says nothing for %s', async (_case, files) => {
+    const root = await project(files());
+    expect((await sync(root)).stdout).not.toContain('sürümü düşüyor');
+  });
+});

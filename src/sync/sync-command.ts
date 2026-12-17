@@ -68,7 +68,7 @@ export async function runSync(root: string, options: SyncOptions, print: (text: 
   const apps = discovery.apps.filter((app) => options.only === null || app.name === options.only);
   let isClean = true;
   for (const app of apps) {
-    const plan = await syncPlan(app);
+    const plan = await syncPlan(app, root);
     print(await describePlan(plan));
     if (plan.blocked.length > 0) isClean = false;
     else if (options.isWrite && !isUpToDate(plan)) {

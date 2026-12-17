@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { join } from 'node:path';
 import { PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
+import { lockedSpec, lockFile } from '#src/source/bun-lock';
 import { specIn } from '#src/source/dependency-spec';
 import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
@@ -17,26 +18,6 @@ type Manifest = { [key: string]: JsonValue } | null;
 function missingText(manifest: Manifest, name: string): string {
   const isElsewhere = DEPENDENCY_GROUPS.some((group) => group !== DEV_GROUP && specIn(manifest, group, name) !== null);
   return `yerel paket eksik: ${name}${isElsewhere ? `, ${DEV_GROUP} içinde olmalı` : ''} (${SYNC_HINT})`;
-}
-
-// The lockfile that installs the app: its own, or the one at the root it is a workspace of.
-function lockFile(app: App, root: string): { path: string; scope: string } | null {
-  const own = join(app.dir, BUN_LOCK);
-  if (existsSync(own)) return { path: own, scope: '' };
-  const shared = join(root, BUN_LOCK);
-  return existsSync(shared) ? { path: shared, scope: relative(root, app.dir) } : null;
-}
-
-// bun.lock resolves each package to `name@version`; a workspace's own copy sits under its path when it differs from the hoisted one. The whole spec is compared, so an alias (`npm:other@…`) is another package.
-function lockedSpec(lock: JsonValue, scopes: string[], name: string): string | null {
-  const packages = isRecord(lock) ? lock['packages'] : undefined;
-  if (!isRecord(packages)) return null;
-  for (const key of [...scopes.map((scope) => `${scope}/${name}`), name]) {
-    const entry = packages[key];
-    const [spec] = Array.isArray(entry) ? entry : [];
-    if (typeof spec === 'string') return spec;
-  }
-  return null;
 }
 
 function lockFindings(tool: { name: string; version: string }, spec: string | null): Finding[] {
