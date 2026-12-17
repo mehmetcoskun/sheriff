@@ -10,7 +10,7 @@ import { isRecord } from '#src/source/parse-jsonc';
 import { runCommand } from '#src/source/run-command';
 import { astroSorterFindings } from '#src/steps/config/prettier-config';
 import { formatStep } from '#src/steps/tools/format-step';
-import { makeApp, makeProject } from './fixture';
+import { findingsOf, makeApp, makeProject } from './fixture';
 
 const PAGE = [
   '---',
@@ -29,6 +29,7 @@ const PAGE = [
   '',
 ].join('\n');
 const CLASS_VALUE = /class="([^"]*)"/g;
+const INSTALL_TIMEOUT = 120_000;
 
 async function astroApp(files: Record<string, string> = {}) {
   const dir = await makeProject({
@@ -85,10 +86,10 @@ describe('Astro sorter plugin in the app (S2, consult-5)', () => {
   ];
   const sheriffModules = join(import.meta.dirname, '..', 'node_modules');
 
-  async function linked(app: Awaited<ReturnType<typeof astroApp>>): Promise<void> {
+  async function linked(app: Awaited<ReturnType<typeof astroApp>>, names = LOCAL_PACKAGES): Promise<void> {
     await mkdir(join(app.dir, 'node_modules', '@ianvs'), { recursive: true });
     await mkdir(join(app.dir, 'node_modules', '@astrojs'), { recursive: true });
-    await Promise.all(LOCAL_PACKAGES.map((name) => symlink(join(sheriffModules, name), join(app.dir, 'node_modules', name))));
+    await Promise.all(names.map((name) => symlink(join(sheriffModules, name), join(app.dir, 'node_modules', name))));
   }
 
   it('writes sheriff’s sorter beside the setting, and the local Prettier then judges .astro files as the referee does', async () => {
@@ -111,6 +112,30 @@ describe('Astro sorter plugin in the app (S2, consult-5)', () => {
     await writeFile(join(app.dir, 'src/pages/base.astro'), await formatted(app, PAGE));
     expect((await runCommand(['bun', join(sheriffModules, 'prettier', 'bin', 'prettier.cjs'), '--check', 'src/pages/base.astro'], app.dir)).code).toBe(0);
   });
+
+  it(
+    "sorts with the app's own Tailwind, so the local Prettier and the referee agree on a class only a newer Tailwind knows",
+    async () => {
+      const app = await astroApp({ 'src/components/icon.astro': '<i></i>\n' });
+      const profile = await appProfile(app);
+      await writeFile(join(app.dir, '.prettierrc.json'), await settingsText(profile.prettier));
+      await writeFile(join(app.dir, 'prettier-astro.mjs'), profile.astroSorter ?? '');
+      await linked(
+        app,
+        LOCAL_PACKAGES.filter((name) => name !== 'tailwindcss'),
+      );
+      expect((await runCommand(['bun', 'add', '-d', '-E', 'tailwindcss@4.3.5'], app.dir)).code).toBe(0);
+      const verdicts: { isLocalClean: boolean; isRefereeClean: boolean }[] = [];
+      for (const classes of ['flex pbs-4', 'pbs-4 flex']) {
+        await writeFile(join(app.dir, 'src/pages/base.astro'), `<div class="${classes}"></div>\n`);
+        const local = await runCommand(['bun', join(sheriffModules, 'prettier', 'bin', 'prettier.cjs'), '--check', 'src/pages/base.astro'], app.dir);
+        verdicts.push({ isLocalClean: local.code === 0, isRefereeClean: findingsOf(await formatStep.run(app, app.dir)).length === 0 });
+      }
+      expect(verdicts.map((verdict) => verdict.isLocalClean === verdict.isRefereeClean)).toEqual([true, true]);
+      expect(verdicts.filter((verdict) => verdict.isLocalClean)).toHaveLength(1);
+    },
+    INSTALL_TIMEOUT,
+  );
 
   it('fails a missing or changed sorter in config, and needs none without Tailwind', async () => {
     const app = await astroApp();
