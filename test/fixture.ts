@@ -1,11 +1,13 @@
-import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
-import { appProfile, PRETTIER_CONFIG } from '#src/profile/app-profile';
+import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE } from '#src/profile/app-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
-import { OXLINT_CONFIG } from '#src/source/known-names';
+import { MANIFEST_FILE, OXLINT_CONFIG } from '#src/source/known-names';
+import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { runCommand } from '#src/source/run-command';
 import { codeIndex, type CodeIndex } from '#src/steps/i18n/code-index';
@@ -83,7 +85,7 @@ export function pinnedTools(names: string[] = ['oxlint', 'oxlint-tsgolint', 'pre
   return Object.fromEntries(names.map((name) => [name, sheriffVersion(name)]));
 }
 
-// Writes the app's two generated settings as `sheriff sync` would, leaving out the files a test writes itself.
+// Writes the app's generated settings, ignore list and scripts as `sheriff sync` would, leaving out the files a test writes itself.
 export async function writeProfile(app: App, kept: string[] = []): Promise<void> {
   const profile = await appProfile(app);
   const files = [
@@ -91,4 +93,14 @@ export async function writeProfile(app: App, kept: string[] = []): Promise<void>
     [PRETTIER_CONFIG, profile.prettier],
   ] as const;
   await Promise.all(files.filter(([file]) => !kept.includes(file)).map(async ([file, value]) => writeFile(join(app.dir, file), await settingsText(value))));
+  if (!kept.includes(PRETTIER_IGNORE)) await writeFile(join(app.dir, PRETTIER_IGNORE), profile.prettierIgnore);
+  const manifestPath = join(app.dir, MANIFEST_FILE);
+  if (existsSync(manifestPath) && !kept.includes(MANIFEST_FILE)) {
+    const manifest = parseJsonc(await readFile(manifestPath, 'utf8'));
+    if (isRecord(manifest))
+      await writeFile(
+        manifestPath,
+        JSON.stringify({ ...manifest, scripts: { ...(isRecord(manifest['scripts']) ? manifest['scripts'] : {}), ...profile.scripts } }),
+      );
+  }
 }

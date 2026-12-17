@@ -1,22 +1,14 @@
+import { canonical } from '#src/profile/canonical-json';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
 
 export type Looseness = 'same' | 'tighter' | 'looser';
 
 const SEVERITIES: Record<string, string> = { '2': 'error', deny: 'error', error: 'error', '1': 'warn', warn: 'warn', '0': 'off', allow: 'off', off: 'off' };
-const PLUGIN_ALIASES: Record<string, string> = { '@typescript-eslint': 'typescript', 'import-x': 'import' };
-// oxlint runs these under the eslint name, so both spellings are one rule.
-const RULE_ALIASES: Record<string, string> = { 'typescript/no-magic-numbers': 'eslint/no-magic-numbers' };
 // A higher bound allows more code through; a lower minimum does the same for names.
 const UPPER_BOUNDS = new Set(['max']);
 const LOWER_BOUNDS = new Set(['min']);
 // Flags and lists of this kind switch part of a rule off when turned on or widened.
 const RELAXING_KEY = /^(ignore|allow|skip|exceptions)/;
-
-export function ruleName(rule: string): string {
-  const [plugin, name] = rule.includes('/') ? [rule.slice(0, rule.lastIndexOf('/')), rule.slice(rule.lastIndexOf('/') + 1)] : ['eslint', rule];
-  const full = `${PLUGIN_ALIASES[plugin] ?? plugin}/${name}`;
-  return RULE_ALIASES[full] ?? full;
-}
 
 export function severityOf(value: JsonValue | undefined): string {
   const [severity] = Array.isArray(value) ? value : [value];
@@ -26,15 +18,6 @@ export function severityOf(value: JsonValue | undefined): string {
 
 function optionsOf(value: JsonValue | undefined): JsonValue[] {
   return Array.isArray(value) ? value.slice(1) : [];
-}
-
-function canonical(value: JsonValue | undefined): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (!isRecord(value)) return JSON.stringify(value ?? null);
-  return `{${Object.keys(value)
-    .sort()
-    .map((key) => `${key}:${canonical(value[key])}`)
-    .join(',')}}`;
 }
 
 // A missing flag or list means the rule's default: off, or nothing allowed.

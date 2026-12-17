@@ -124,6 +124,22 @@ describe('configStep Tailwind path', () => {
     const app = await sheriffApp({ ...files, 'src/styles/theme.css': 'a {}\n' }, tailwind);
     expect((await run(app)).texts).toEqual(["Tailwind stil dosyası (@import 'tailwindcss') bulunamadı"]);
   });
+
+  it('reads only a real import: one inside a CSS comment or a string does not count', async () => {
+    const app = await sheriffApp(
+      { ...files, 'src/styles/theme.css': "/* @import 'tailwindcss'; */\na::after { content: \"@import 'tailwindcss'\"; }\n" },
+      tailwind,
+    );
+    expect((await run(app)).texts).toEqual(["Tailwind stil dosyası (@import 'tailwindcss') bulunamadı"]);
+  });
+
+  it('says so when the declared Tailwind version is no range, such as latest or a catalog, and none is installed', async () => {
+    for (const range of ['latest', 'catalog:']) {
+      const manifestText = JSON.stringify({ name: 'web', devDependencies: { ...TAILWIND_TOOLS, typescript: '6', tailwindcss: range } });
+      const app = await sheriffApp({ ...files, 'package.json': manifestText }, tailwind);
+      expect((await run(app)).texts).toEqual([`Tailwind sürümü okunamıyor (${range}); kurulu tailwindcss de yok`]);
+    }
+  });
 });
 
 describe('configStep second sources and local tools', () => {
@@ -172,7 +188,74 @@ describe('configStep second sources and local tools', () => {
     expect((await run(app)).texts).toEqual([
       'yerel paket eksik: prettier (sheriff sync --write)',
       'yerel paket eksik: typescript (sheriff sync --write)',
-      `kilitte farklı araç sürümü: oxlint 1.0.0 (sheriff ${tools['oxlint'] ?? ''}; sheriff sync --write)`,
+      `kilitte farklı araç sürümü: oxlint oxlint@1.0.0 (sheriff oxlint@${tools['oxlint'] ?? ''}; sheriff sync --write)`,
+      'kilitte bulunamadı: @ianvs/prettier-plugin-sort-imports (sheriff sync --write)',
+    ]);
+  });
+});
+
+describe('configStep setting sources by name and place', () => {
+  it('fails a package.json#prettier at any depth and a setting git ignores but the tool reads on disk; a backup copy is no setting', async () => {
+    const app = await sheriffApp({
+      'src/package.json': JSON.stringify({ prettier: { printWidth: 42 } }),
+      '.gitignore': 'src/local/.prettierrc\nbuild/\n',
+      'src/local/.prettierrc': '{}\n',
+      'build/.prettierrc': '{}\n',
+      '.prettierrc.json.backup': '{}\n',
+    });
+    expect((await run(app)).texts).toEqual([
+      "ikinci ayar kaynağı: src/local/.prettierrc; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+      "ikinci ayar kaynağı: src/package.json#prettier; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+    ]);
+  });
+});
+
+describe('configStep tools, scripts and ignore list', () => {
+  it('counts a tool only in devDependencies, pinned exactly, and locked under its own name in that version', async () => {
+    const { prettier = '', oxlint = '', ...rest } = pinnedTools();
+    const lock = { lockfileVersion: 1, workspaces: {}, packages: { prettier: [`evil-prettier@${prettier}`] } };
+    const app = await sheriffApp({
+      'package.json': JSON.stringify({ name: 'shop', devDependencies: { ...rest, prettier, typescript: '6' }, peerDependencies: { oxlint } }),
+      'bun.lock': JSON.stringify(lock),
+    });
+    expect((await run(app)).texts).toEqual([
+      'yerel paket eksik: oxlint, devDependencies içinde olmalı (sheriff sync --write)',
+      'kilitte bulunamadı: oxlint-tsgolint (sheriff sync --write)',
+      `kilitte farklı araç sürümü: prettier evil-prettier@${prettier} (sheriff prettier@${prettier}; sheriff sync --write)`,
+      'kilitte bulunamadı: @ianvs/prettier-plugin-sort-imports (sheriff sync --write)',
+    ]);
+  });
+
+  it('fails a tool written as a range, a changed lint or format script and an ignore list apart from the generated one', async () => {
+    const tools = { ...pinnedTools(), oxlint: `^${pinnedTools()['oxlint'] ?? ''}` };
+    const app = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop', devDependencies: { ...tools, typescript: '6' } }) });
+    const manifestPath = join(app.dir, 'package.json');
+    const manifestValue: JsonObject = JSON.parse(await readFile(manifestPath, 'utf8'));
+    await writeFile(
+      manifestPath,
+      JSON.stringify({ ...manifestValue, devDependencies: { ...tools, typescript: '6' }, scripts: { lint: 'echo ok', format: 'prettier --write .' } }),
+    );
+    await writeFile(join(app.dir, '.prettierignore'), '**/*\n');
+    expect((await run(app)).texts).toEqual([
+      `araç sürümü tam yazılmalı: oxlint ${tools.oxlint} (sheriff ${pinnedTools()['oxlint'] ?? ''}; sheriff sync --write)`,
+      'yerel betik profilden farklı: lint = "echo ok" (sheriff: "oxlint --type-aware --deny-warnings ."; sheriff sync --write)',
+      '.prettierignore profilden farklı (sheriff sync --write)',
+    ]);
+  });
+});
+
+describe('configStep exact content', () => {
+  it('fails a key set to null that the profile does not have, and a rule written under another plugin name', async () => {
+    const app = await sheriffApp({});
+    await edit(app, '.prettierrc.json', (value) => ({ ...value, foo: null }));
+    await edit(app, '.oxlintrc.json', (value) => {
+      const { 'typescript/no-explicit-any': any = 'error', ...rules } = objectOf(value['rules']);
+      return { ...value, rules: { ...rules, '@typescript-eslint/no-explicit-any': any } };
+    });
+    expect((await run(app)).texts).toEqual([
+      'gevşetilmiş kural: typescript/no-explicit-any (ayarda yok)',
+      'profilde olmayan kural: @typescript-eslint/no-explicit-any',
+      'prettier ayarı profilden farklı: foo',
     ]);
   });
 });

@@ -7,3 +7,4 @@ export const OTHERS = '--others';
 export const EXCLUDE_STANDARD = '--exclude-standard';
 export const DIRECTORY = '--directory';
 export const QUIET = '--quiet';
+export const IGNORED = '--ignored';

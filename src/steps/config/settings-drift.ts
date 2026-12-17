@@ -2,14 +2,15 @@ import { canonical } from '#src/profile/canonical-json';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { EXTENDS, OVERRIDES } from '#src/profile/setting-keys';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
-import { looseness, ruleName, severityOf } from './rule-policy';
+import { looseness, severityOf } from './rule-policy';
 
 const RULES = 'rules';
 const ERROR = 'error';
 const OWN_KEYS = new Set([RULES, OVERRIDES, EXTENDS]);
 
+// Rules are compared as written: another spelling of a rule is another key, so the file is not the profile.
 function rulesOf(value: JsonValue | undefined): Map<string, JsonValue> {
-  return new Map(isRecord(value) ? Object.entries(value).map(([rule, setting]) => [ruleName(rule), setting]) : []);
+  return new Map(isRecord(value) ? Object.entries(value) : []);
 }
 
 function listOf(value: JsonValue | undefined): JsonValue[] {

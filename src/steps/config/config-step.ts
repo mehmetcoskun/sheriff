@@ -1,7 +1,7 @@
 import { appProfile, type AppProfile } from '#src/profile/app-profile';
 import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import type { App, Finding, Step } from '#src/types';
-import { localToolFindings } from './local-tools';
+import { localScriptFindings, localToolFindings } from './local-tools';
 import { oxlintConfigFindings } from './oxlint-config';
 import { prettierConfigFindings } from './prettier-config';
 import { scopeConflictFindings } from './scope-conflicts';
@@ -31,6 +31,7 @@ export const configStep: Step = {
       secondSourceFindings(app),
       scopeConflictFindings(app),
       localToolFindings(app, root, profile),
+      localScriptFindings(app, profile),
       tsconfigFindings(app, root),
       toolConfigFindings(app),
     ]);

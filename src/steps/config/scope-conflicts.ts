@@ -1,10 +1,8 @@
-import { CACHED, EXCLUDE_STANDARD, LS_FILES } from '#src/source/git-args';
+import { CACHED, EXCLUDE_STANDARD, IGNORED, LS_FILES } from '#src/source/git-args';
 import { GIT, NUL } from '#src/source/known-names';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
 import type { App, Finding } from '#src/types';
-
-const IGNORED = '--ignored';
 
 // A file git tracks although an ignore rule matches it: sheriff checks it, but the app's own oxlint and Prettier skip it, so the two would disagree.
 export async function scopeConflictFindings(app: App): Promise<Finding[]> {
