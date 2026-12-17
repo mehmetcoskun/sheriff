@@ -264,6 +264,22 @@ describe('sheriff sync after an Astro app drops Tailwind', () => {
     const { stdout } = await sync(root);
     expect(stdout).not.toContain('yazılmadı');
     expect(stdout).toContain('  prettier-astro.mjs silinir');
+    expect((await sync(root, '--write')).code).toBe(0);
+    expect(existsSync(join(app.dir, 'prettier-astro.mjs'))).toBe(false);
+  });
+
+  it('never deletes a prettier-astro.mjs whose first line is not the one sync writes', async () => {
+    const root = await project({ 'api/src/pages/index.astro': '<p class="flex">x</p>\n' });
+    const app = makeApp(join(root, 'api'), { hasReact: false, dependencies: ['astro'] });
+    await writeFile(
+      join(app.dir, 'package.json'),
+      JSON.stringify({ name: 'api', dependencies: { astro: '7.5.1' }, devDependencies: { ...PINNED, typescript: '6' } }),
+    );
+    const own = '// my own sorter, kept by hand\nexport default {};\n';
+    await writeFile(join(app.dir, 'prettier-astro.mjs'), own);
+    expect((await sync(root)).stdout).not.toContain('prettier-astro.mjs silinir');
+    await sync(root, '--write');
+    expect(await readFile(join(app.dir, 'prettier-astro.mjs'), 'utf8')).toBe(own);
   });
 });
 
