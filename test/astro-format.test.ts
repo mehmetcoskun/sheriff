@@ -67,10 +67,12 @@ describe('Astro formatting with Tailwind', () => {
 
   it('leaves the classes of an element under prettier-ignore as written, and still sorts its neighbours', async () => {
     const app = await astroApp();
-    const page = '<div>\n  <!-- prettier-ignore -->\n  <p class="p-4 flex">x</p>\n  <p class="p-4 flex">y</p>\n</div>\n';
+    const page =
+      '<div>\n  <!-- prettier-ignore -->\n  <p class="p-4 flex">x</p>\n  <p class="p-4 flex">y</p>\n  <!-- prettier-ignore -->\n  <section class="p-4 flex"><b class="p-4 flex">z</b></section>\n</div>\n';
     const once = await formatted(app, page);
     expect(once).toContain('<!-- prettier-ignore -->\n  <p class="p-4 flex">x</p>');
     expect(once).toContain('<p class="flex p-4">y</p>');
+    expect(once).toContain('<!-- prettier-ignore -->\n  <section class="p-4 flex"><b class="p-4 flex">z</b></section>');
   });
 
   it('leaves a class value with an HTML entity as written, and a file the compiler cannot read as it is', async () => {
