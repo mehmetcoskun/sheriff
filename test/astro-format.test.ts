@@ -82,6 +82,7 @@ describe('Astro formatting with Tailwind', () => {
     const { parsers } = await import(sorter ?? 'missing-sorter');
     const preprocess = parsers['astro-sorted'].preprocess;
     expect(await preprocess('<p class="p-4 flex &amp; x">y</p>\n', {})).toBe('<p class="p-4 flex &amp; x">y</p>\n');
+    expect(await preprocess('<p class="p-4 flex [&>svg]:size-4">y</p>\n', {})).toBe('<p class="flex p-4 [&>svg]:size-4">y</p>\n');
     const unreadable = '<p class="b \\" a">x</p>\n';
     expect(await preprocess(unreadable, {})).toBe(unreadable);
   });

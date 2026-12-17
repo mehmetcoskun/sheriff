@@ -28,13 +28,16 @@ function sorterFor(options) {
   return sorters.get(key);
 }
 
-// A quoted `class="…"` whose text in the file is exactly its value; class:list, expressions and anything with an entity or a backslash are left as written.
+// An HTML entity (`&amp;`, `&#39;`, `&#x27;`) or a backslash; a bare `&`, as in Tailwind's `[&>svg]:size-4`, is a class like any other.
+const ESCAPED = /&(#\d+|#x[\da-f]+|\w+);|\\/i;
+
+// A quoted `class="…"` whose text in the file is exactly its value; class:list, expressions and values with an entity or a backslash are left as written.
 function staticClass(node, text) {
   const { name, value } = node;
   if (name?.name !== 'class' || value?.type !== 'Literal' || typeof value.value !== 'string') return null;
   const start = value.start + 1;
   const end = value.end - 1;
-  return text.slice(start, end) === value.value && !/[&\\]/.test(value.value) ? { start, end, value: value.value } : null;
+  return text.slice(start, end) === value.value && !ESCAPED.test(value.value) ? { start, end, value: value.value } : null;
 }
 
 const isIgnoreComment = (node) => node?.type === 'AstroComment' && node.value.trim() === 'prettier-ignore';
