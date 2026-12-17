@@ -116,7 +116,7 @@ describe('unusedStep CommonJS members read through a default import', () => {
   });
 });
 
-describe('unusedStep CommonJS member reads by context and scope (S2)', () => {
+describe('unusedStep CommonJS member reads by context and scope', () => {
   const base = {
     'package.json': JSON.stringify({ name: 'x', main: 'src/index.ts', devDependencies: { tailwindcss: '*' } }),
     'tailwind.config.js': "const { light } = require('./src/palette');\nmodule.exports = { theme: { colors: { ...light } } };\n",
@@ -167,7 +167,7 @@ describe('unusedStep CommonJS member reads by context and scope (S2)', () => {
   });
 });
 
-describe('unusedStep Expo app without update settings (S2)', () => {
+describe('unusedStep Expo app without update settings', () => {
   it('does not ask for expo-updates when app.json leaves updates unset', async () => {
     const dir = await makeProject({
       'package.json': JSON.stringify({ name: 'mobile', main: 'expo-router/entry', dependencies: { expo: '~54.0.0', 'expo-router': '~6.0.0' } }),

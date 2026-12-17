@@ -110,7 +110,7 @@ describe('paramFindings GraphQL query arguments (KK 10)', () => {
   });
 });
 
-describe('paramFindings GraphQL decorators by scope (S1)', () => {
+describe('paramFindings GraphQL decorators by scope', () => {
   const named = "customers(@Args('a1') a1: string, @Args('a2') a2: string, @Args('a3') a3: string, @Args('a4') a4: string, @Args('a5') a5: string)";
   const imports = "import { Args, Query, Resolver, ResolveField, Subscription, Context } from '@nestjs/graphql';";
   const resolverClass = (method: string, decorator = '@Query(() => String)'): string[] => [
@@ -146,7 +146,7 @@ describe('paramFindings GraphQL decorators by scope (S1)', () => {
   });
 });
 
-describe('parameter reads and bodyless methods (S2)', () => {
+describe('parameter reads and bodyless methods', () => {
   const PARAMS = 'a1: string, a2: string, a3?: string, a4?: string, a5?: string';
   const candidatesOf = (body: string[]): number =>
     contractCandidates(

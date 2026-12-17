@@ -34,7 +34,7 @@ async function installedProject(): Promise<string> {
   return root;
 }
 
-describe('sheriff installed from its packed tarball (S3)', () => {
+describe('sheriff installed from its packed tarball', () => {
   let root = '';
   beforeAll(async () => {
     root = await installedProject();

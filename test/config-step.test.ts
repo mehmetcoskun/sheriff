@@ -138,7 +138,7 @@ describe('configStep Tailwind path', () => {
     ['an escaped quote inside a string', 'a::after { content: "\\"; @import \'tailwindcss\';"; }\n'],
     ['url(), which Tailwind leaves to the browser', "@import url('tailwindcss');\n@import url(tailwindcss);\n"],
     ['a comment that closes later', "/* ; */ a { b: c } /* @import 'tailwindcss'; */\n"],
-  ])('finds no Tailwind import in %s (S2)', async (_form, css) => {
+  ])('finds no Tailwind import in %s', async (_form, css) => {
     const app = await sheriffApp({ ...files, 'src/styles/theme.css': css }, tailwind);
     expect((await run(app)).texts).toEqual(["Tailwind stil dosyası (@import 'tailwindcss') bulunamadı"]);
   });
@@ -148,7 +148,7 @@ describe('configStep Tailwind path', () => {
     ['after a comment', "/* base */ @import 'tailwindcss';\n"],
     ['with a comment before its target', "@import /* layer */ 'tailwindcss';\n"],
     ['in a nested block, which Tailwind loads too', "@media print { @import 'tailwindcss'; }\n"],
-  ])('finds a real top-level Tailwind import %s (S2)', async (_form, css) => {
+  ])('finds a real top-level Tailwind import %s', async (_form, css) => {
     const app = await sheriffApp({ ...files, 'src/styles/theme.css': css }, tailwind);
     expect((await readObject(app, '.prettierrc.json'))['tailwindStylesheet']).toBe('./src/styles/theme.css');
     expect((await run(app)).texts).toEqual([]);
@@ -205,7 +205,7 @@ describe('configStep second sources and local tools', () => {
     expect((await run(clean)).texts).toEqual([]);
   });
 
-  it('names a scope conflict only for a file lint or Prettier reads, not a forced .gitkeep or image (S2)', async () => {
+  it('names a scope conflict only for a file lint or Prettier reads, not a forced .gitkeep or image', async () => {
     const app = await sheriffApp({ '.gitignore': 'logs/\n*.png\ndocs/\n', 'logs/.gitkeep': '', 'assets/logo.png': 'png', 'docs/notes.md': '# Notes\n' });
     await runCommand(['git', 'add', '-f', 'app/logs/.gitkeep', 'app/assets/logo.png', 'app/docs/notes.md'], dirname(app.dir));
     const outcome = await configStep.run(app, dirname(app.dir));
@@ -348,7 +348,7 @@ describe('configStep lint exceptions', () => {
   });
 });
 
-describe('configStep exception messages (S2)', () => {
+describe('configStep exception messages', () => {
   const reason = 'React Compiler kullanılmıyor';
   const files = { 'src/a.tsx': 'export const a = 1;\n', 'docs/notes.md': '# Notes\n' };
 

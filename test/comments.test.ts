@@ -100,7 +100,7 @@ describe('commentFindings directives', () => {
   });
 });
 
-describe('commentFindings apostrophes (B5)', () => {
+describe('commentFindings apostrophes', () => {
   const textsOf = (line: string): string[] => commentFindings(parse('src/a.ts', [line, 'export const a = 1;'])).map((finding) => finding.text);
 
   it("keeps a Turkish suffix after an apostrophe with its word, so `Tailwind'in` is not the English `in`", () => {
@@ -121,7 +121,7 @@ describe('commentFindings apostrophes (B5)', () => {
   });
 });
 
-describe('comment language edge cases (S2)', () => {
+describe('comment language edge cases', () => {
   const isRed = (line: string): boolean => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length > 0;
 
   it('reads no Turkish in links, locale codes or words Turkish shares with English and code', () => {
@@ -150,7 +150,7 @@ describe('comment language edge cases (S2)', () => {
   });
 });
 
-describe('comment language: plain Turkish with a weak word (S3)', () => {
+describe('comment language: plain Turkish with a weak word', () => {
   const isRed = (line: string): boolean => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length > 0;
 
   it('reads a weak word beside an unaccented Turkish body as Turkish when no English function word is there', () => {
@@ -168,7 +168,7 @@ describe('comment language: plain Turkish with a weak word (S3)', () => {
   });
 });
 
-describe('comment language: endings after an acronym and stacked endings (S3)', () => {
+describe('comment language: endings after an acronym and stacked endings', () => {
   const isRed = (line: string): boolean => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length > 0;
 
   it('reads a Turkish ending after an all-caps name and a stacked ending as Turkish', () => {

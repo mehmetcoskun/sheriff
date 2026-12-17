@@ -14,7 +14,7 @@ vi.mock('#src/source/run-command', async (original) => {
   };
 });
 
-describe('appProfile without lint exceptions (S2)', () => {
+describe('appProfile without lint exceptions', () => {
   it('never asks oxlint for its rule list when the app has no exception to judge', async () => {
     const dir = await makeProject({ 'package.json': '{}\n', 'src/main.ts': 'export const port = 1;\n' });
     await appProfile(makeApp(dir, { hasReact: false }));

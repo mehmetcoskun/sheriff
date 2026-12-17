@@ -149,7 +149,7 @@ describe('singleLetterFindings translator and declarations', () => {
   });
 });
 
-describe('translatorTypes across files (B2)', () => {
+describe('translatorTypes across files', () => {
   it('follows a translator type through tsconfig and package.json aliases, renames and re-exports', () => {
     const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
     const barrel = parse('src/i18n/index.ts', ["export type { Translate as Tr } from './translate';", "export * from './translate';"]);
@@ -189,7 +189,7 @@ describe('translatorTypes across files (B2)', () => {
   });
 });
 
-describe('translatorTypes through object types (B2)', () => {
+describe('translatorTypes through object types', () => {
   const shared = parse('src/lib/translate.ts', ['export type Translate = (key: string, options?: Record<string, unknown>) => string;']);
   const context = parse('src/lib/context.ts', ["import type { Translate } from '@/lib/translate';", 'export interface Context { t: Translate; size: number }']);
   const aliases = [{ prefix: '@/', target: 'src/' }];
@@ -230,7 +230,7 @@ describe('translatorTypes through object types (B2)', () => {
   });
 });
 
-describe('translatorTypes fidelity (S1)', () => {
+describe('translatorTypes fidelity', () => {
   const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
   const other = parse('src/i18n/other.ts', ['export type Translate = number;']);
   const aliases = [{ prefix: '@/', target: 'src/' }];
@@ -296,7 +296,7 @@ describe('translatorTypes fidelity (S1)', () => {
   });
 });
 
-describe('translatorTypes object members and scope (S1)', () => {
+describe('translatorTypes object members and scope', () => {
   const shared = parse('src/i18n/translate.ts', ['export type Translate = (key: string) => string;']);
   const aliases = [{ prefix: '@/', target: 'src/' }];
   const redLines = (user: ReturnType<typeof parse>): number[] =>
@@ -342,7 +342,7 @@ describe('translatorTypes object members and scope (S1)', () => {
   });
 });
 
-describe('translatorTypes through a local re-export of a package TFunction (S2)', () => {
+describe('translatorTypes through a local re-export of a package TFunction', () => {
   const user = parse('src/features/label.ts', ["import type { TFunction } from '../i18n';", 'export const label = (t: TFunction) => t;']);
   const letters = (barrel: string[]) =>
     singleLetterFindings(user, translatorTypes([parse('src/i18n.ts', barrel), user])).map((finding) => letterOf(finding.text));

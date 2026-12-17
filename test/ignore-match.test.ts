@@ -3,7 +3,7 @@ import { isIgnoredPath } from '#src/source/ignore-match';
 import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
 import { makeApp, makeProject } from './fixture';
 
-describe('sheriff.json ignore read as .gitignore and .prettierignore read it (S2)', () => {
+describe('sheriff.json ignore read as .gitignore and .prettierignore read it', () => {
   it.each([
     ['*.local.ts', 'src/sub/x.local.ts'],
     ['*.local.ts', 'y.local.ts'],

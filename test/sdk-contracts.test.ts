@@ -69,7 +69,7 @@ describe('structureStep package interface parameters (KK 10)', () => {
   });
 });
 
-describe('structureStep package interface parameters, proof of use (S1)', () => {
+describe('structureStep package interface parameters, proof of use', () => {
   const reads = '{ return `${a1}${a2}${a5?.href ?? ""}`; }';
   const five = 'a1: string, a2: string, a3?: string, a4?: string, a5?: URL';
 
@@ -120,7 +120,7 @@ describe('structureStep package interface parameters, proof of use (S1)', () => 
   });
 });
 
-describe('structureStep package interface overloads (S2)', () => {
+describe('structureStep package interface overloads', () => {
   it('lets the overload signature of an exempt method share its exemption, and fails it beside a method that is not exempt', async () => {
     const params = 'client: string, code: string, verifier?: string, redirect?: string, resource?: URL';
     const service = [

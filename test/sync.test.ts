@@ -143,7 +143,7 @@ describe('sheriff sync safety', () => {
   });
 });
 
-describe('sheriff sync write safety (S2)', () => {
+describe('sheriff sync write safety', () => {
   const offline = (root: string) => ({ BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9/', BUN_INSTALL_CACHE_DIR: join(root, '.bun-cache') });
   const bytes = (root: string, files: string[]) =>
     Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
@@ -259,7 +259,7 @@ describe('sheriff sync run from an app folder', () => {
   });
 });
 
-describe('sheriff sync plan fidelity (S2)', () => {
+describe('sheriff sync plan fidelity', () => {
   const manifest = (fields: Record<string, unknown>) => JSON.stringify({ name: 'api', ...fields });
 
   it.each([
@@ -317,7 +317,7 @@ describe('sheriff sync plan fidelity (S2)', () => {
   });
 });
 
-describe('sheriff sync block messages (S2)', () => {
+describe('sheriff sync block messages', () => {
   it('does not block on .prettierignore lines the profile already covers or Prettier never formats, with CRLF line ends too', async () => {
     const root = await project({ 'api/.prettierignore': 'src/gql\r\nsrc/routeTree.gen.ts\r\nbun.lock\r\n' });
     const { stdout } = await sync(root);
@@ -362,7 +362,7 @@ describe('sheriff sync block messages (S2)', () => {
   });
 });
 
-describe('sheriff sync Astro upgrade (S2)', () => {
+describe('sheriff sync Astro upgrade', () => {
   it('replaces the Astro parser override an earlier sheriff wrote, and still blocks an Astro override of the app’s own', async () => {
     const devDependencies = { ...PINNED, typescript: '6', tailwindcss: '^4.1.0', astro: '^5.0.0' };
     const files = {
@@ -380,8 +380,8 @@ describe('sheriff sync Astro upgrade (S2)', () => {
   });
 });
 
-describe('sheriff sync exception overrides (S2-Q2)', () => {
-  it('keeps the exception override sheriff.json still produces, in any file order, and blocks one it no longer produces (S2-Q2)', async () => {
+describe('sheriff sync exception overrides', () => {
+  it('keeps the exception override sheriff.json still produces, in any file order, and blocks one it no longer produces', async () => {
     const exception = (files: string[]) => JSON.stringify({ lintExceptions: [{ app: 'api', rule: 'eslint/no-console', files, reason: 'CLI çıktısı' }] });
     const root = await project({ 'sheriff.json': exception(['src/main.ts', 'src/cli.ts']), 'api/src/cli.ts': 'export const cli = 1;\n' });
     const oxlintPath = join(root, 'api', '.oxlintrc.json');
@@ -405,7 +405,7 @@ describe('sheriff sync exception overrides (S2-Q2)', () => {
     }
   });
 
-  it('never suggests an exception for a core rule turned off by a hand-written override (S2-Q2)', async () => {
+  it('never suggests an exception for a core rule turned off by a hand-written override', async () => {
     const oxlint = { overrides: [{ files: ['src/main.ts'], rules: { 'typescript/no-explicit-any': 'off' } }] };
     const root = await project({ 'api/.oxlintrc.json': JSON.stringify(oxlint) });
     const { code, stdout } = await sync(root, '--write');

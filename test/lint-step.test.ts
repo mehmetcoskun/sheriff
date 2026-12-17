@@ -119,7 +119,7 @@ describe('lintStep file list', () => {
   });
 });
 
-describe('referee file lists with a name that reads as a flag (S2)', () => {
+describe('referee file lists with a name that reads as a flag', () => {
   it('lints and format-checks a file whose name starts with a dash', async () => {
     const dir = await makeProject({ ...PROJECT, '-draft.ts': 'export const bad: any =  1;\n', 'src/clean.ts': 'export const valid = true;\n' });
     const app = makeApp(dir, { hasReact: false });

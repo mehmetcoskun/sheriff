@@ -55,7 +55,7 @@ async function formatted(app: Awaited<ReturnType<typeof astroApp>>, text: string
   return format(text, { ...options, parser: typeof parser === 'string' ? parser : 'astro', filepath: join(app.dir, 'src/pages/base.astro') });
 }
 
-describe('Astro formatting with Tailwind (S2, consult-5)', () => {
+describe('Astro formatting with Tailwind', () => {
   it('sorts static classes, leaves class:list alone, and keeps what the page renders', async () => {
     const app = await astroApp();
     const once = await formatted(app, PAGE);
@@ -83,7 +83,7 @@ describe('Astro formatting with Tailwind (S2, consult-5)', () => {
   });
 });
 
-describe('Astro sorter plugin in the app (S2, consult-5)', () => {
+describe('Astro sorter plugin in the app', () => {
   const LOCAL_PACKAGES = [
     'prettier',
     'prettier-plugin-astro',

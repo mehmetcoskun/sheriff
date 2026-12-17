@@ -131,7 +131,7 @@ describe('structureStep Astro', () => {
   });
 });
 
-describe('structureStep comments outside the source folders (B5)', () => {
+describe('structureStep comments outside the source folders', () => {
   it('checks comments in config files and scripts of every JS and TS kind, and nothing else there', async () => {
     const dir = await makeProject({
       'src/total.ts': 'export const total = 1;\n',
@@ -193,7 +193,7 @@ describe('structureStep comments in declaration files and suppression in every f
   });
 });
 
-describe('structureStep comment edge cases (S2)', () => {
+describe('structureStep comment edge cases', () => {
   const lines = async (files: Record<string, string>): Promise<string[]> => {
     const dir = await makeProject({ 'src/total.ts': 'export const total = 1;\n', ...files });
     const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir));
@@ -238,7 +238,7 @@ describe('structureStep comment edge cases (S2)', () => {
   });
 });
 
-describe('structureStep suppression where Prettier honours it (S3)', () => {
+describe('structureStep suppression where Prettier honours it', () => {
   const lines = async (files: Record<string, string>): Promise<string[]> => {
     const dir = await makeProject({ 'src/total.ts': 'export const total = 1;\n', ...files });
     const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir));
