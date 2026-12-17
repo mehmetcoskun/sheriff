@@ -97,7 +97,7 @@ describe('sheriff sync safety', () => {
       '.prettierrc.json okunamıyor ya da nesne değil (JSON nesnesi değil); içeriği elle taşınmalı',
       '.oxlintrc.json okunamıyor ya da nesne değil (bozuk',
       '.oxlintrc.json: ignorePatterns: "src/generated/**"; sheriff.json ignore\'a taşınmalı',
-      ".prettierignore: public/vendor/** profilde yok; sheriff.json ignore'a taşınmalı",
+      ".prettierignore: public/vendor/** glob içeriyor; sync kapsamını kanıtlayamaz, sheriff.json ignore'a aynen taşınmalı",
       'ikinci ayar kaynağı elle kaldırılmalı: src/legacy/.prettierrc',
       'betik lint sheriff\'in değil: "oxlint src && tsc --noEmit" → "oxlint --type-aware --deny-warnings ."; elle değiştirilmeli',
     ];
@@ -225,6 +225,26 @@ describe('sheriff sync and the app’s own ignore lines', () => {
     const before = await bytes();
     const { stdout } = await sync(root, ...(isBlocked ? ['--write'] : []));
     expect(stdout.includes(`.prettierignore: ${line} profilde yok`)).toBe(isBlocked);
+    if (isBlocked) expect(await bytes()).toEqual(before);
+  });
+
+  it.each([
+    ['src/*/public/**', true],
+    ['**/public/**', true],
+    ['src/**/public', false],
+  ])('infers no cover for the old glob line src/**/public from %s, and drops it only when written as it is', async (pattern, isBlocked) => {
+    const root = await project({
+      'sheriff.json': JSON.stringify({ ignore: [pattern] }),
+      'api/.prettierignore': 'src/**/public\n',
+      'api/src/features/public/a.ts': 'export const  a=1\n',
+      'api/src/features/surveys/public/b.ts': 'export const  b=1\n',
+    });
+    const files = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
+    const bytes = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+    const before = await bytes();
+    const { code, stdout } = await sync(root, '--write');
+    const message = ".prettierignore: src/**/public glob içeriyor; sync kapsamını kanıtlayamaz, sheriff.json ignore'a aynen taşınmalı";
+    expect([code === 1, stdout.includes(message)]).toEqual([isBlocked, isBlocked]);
     if (isBlocked) expect(await bytes()).toEqual(before);
   });
 

@@ -118,18 +118,24 @@ function takesTree(path: string, pattern: string): boolean {
 // A slashless old line leaves out its name at any depth, so only a pattern that reaches every depth (slashless, or `**/…`) can stand for it.
 const reachesEveryDepth = (pattern: string): boolean => !isAnchoredPattern(pattern) || pattern.startsWith('**/');
 
-// A line loses nothing when Prettier is never given its file, when a pattern leaves out the path itself, or when one provably takes its whole tree, at every depth the line reaches; anything less blocks the write.
+// A glob (`*`, `?`, `[`), a negation or an escape: such an old line is a pattern itself, and only the same line written again keeps it whole.
+const GLOB_LINE = /[*?[\\]|^!/;
+
+// A plain old line, a literal path, loses nothing when Prettier is never given its file, when a pattern leaves out the path itself, or when one provably takes its whole tree, at every depth the line reaches.
 function isCovered(line: string, patterns: string[]): boolean {
   const path = line.replace(/^\/|\/$/g, '');
   const reaching = isAnchoredPattern(line) ? patterns : patterns.filter(reachesEveryDepth);
   return NOT_FORMATTED.test(path) || isIgnoredPath(path, reaching) || reaching.some((pattern) => takesTree(path, pattern));
 }
 
-// An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently.
+// An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently, and never guesses what a glob line covers.
 function ignoreBlocks(current: string | null, generated: string): string[] {
   const patterns = generated.split('\n').filter((line) => !IGNORE_COMMENT.test(line));
-  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !patterns.includes(line) && !isCovered(line, patterns));
-  return lines.map((line) => `${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`);
+  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !patterns.includes(line));
+  return lines.flatMap((line) => {
+    if (GLOB_LINE.test(line)) return [`${PRETTIER_IGNORE}: ${line} glob içeriyor; sync kapsamını kanıtlayamaz, sheriff.json ignore'a aynen taşınmalı`];
+    return isCovered(line, patterns) ? [] : [`${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`];
+  });
 }
 
 // A script sheriff did not write is the app's own; sync shows it beside the generated one and leaves the change to the app.
