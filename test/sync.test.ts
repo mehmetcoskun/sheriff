@@ -186,6 +186,8 @@ describe('sheriff sync and the app’s own ignore lines', () => {
       'api/src/legacy/other.ts': 'export const  other=1\n',
       'api/src/features/public/b.ts': 'export const  b=1\n',
       'api/src/features/surveys/public/c.ts': 'export const  c=1\n',
+      'api/build/a.ts': 'export const  a=1\n',
+      'api/legacy.ts/a.ts': 'export const  a=1\n',
     });
     const bytes = () => Promise.all(ignoreFiles.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
     const before = await bytes();
@@ -208,6 +210,9 @@ describe('sheriff sync and the app’s own ignore lines', () => {
     [[], 'src/gql'],
     [[], 'src/routeTree.gen.ts'],
     [[], 'bun.lock'],
+    [['/build'], 'build'],
+    [['**/legacy.ts/**'], 'legacy.ts'],
+    [['build/'], '/build'],
   ])('with sheriff.json ignore %j stops at the old line %s, which the generated file does not hold as written', async (ignore, line) => {
     const { code, stdout, isUnchanged } = await blockedRun(ignore, line);
     expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
