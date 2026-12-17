@@ -96,8 +96,9 @@ export async function appProfile(app: App): Promise<AppProfile> {
     hasEntities: ORM_PACKAGES.some((name) => app.dependencies.includes(name)),
   };
   const checkedOxlint = oxlintProfile({ ...facts, exceptions: [] });
-  const exceptionFactsOfApp = await exceptionFacts(app, checkedOxlint);
-  const judged = app.lintExceptions.map((exception) => ({ exception, problems: exceptionProblems(exception, exceptionFactsOfApp) }));
+  // Only an exception needs oxlint's rule list and the file list; an app without one never pays for them.
+  const exceptionFactsOfApp = app.lintExceptions.length > 0 ? await exceptionFacts(app, checkedOxlint) : null;
+  const judged = app.lintExceptions.map((exception) => ({ exception, problems: exceptionFactsOfApp ? exceptionProblems(exception, exceptionFactsOfApp) : [] }));
   // An exception that cannot stand never reaches the setting; the config step names it.
   const exceptions = judged.filter((entry) => entry.problems.length === 0).map((entry) => entry.exception);
   return {
