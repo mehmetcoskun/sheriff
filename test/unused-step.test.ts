@@ -73,3 +73,45 @@ describe('unusedStep knip setup and report (2.16)', () => {
     expect(findingsOf(await unusedStep.run(makeApp(dir), dir))).toEqual([]);
   });
 });
+
+describe('unusedStep CommonJS members read through a default import', () => {
+  const files = {
+    'package.json': JSON.stringify({ name: 'x', main: 'src/index.ts', devDependencies: { tailwindcss: '*' } }),
+    'tailwind.config.js': "const { light, fixed } = require('./src/palette');\nmodule.exports = { theme: { colors: { ...light, ...fixed } } };\n",
+    'src/palette.js':
+      'const light = { bg: 1 };\nconst dark = { bg: 2 };\nconst fixed = { red: 3 };\nconst unused = { blue: 4 };\nconst soft = { gray: 5 };\nmodule.exports = { light, dark, fixed, unused, soft };\n',
+    'src/index.ts': [
+      "import palette from './palette';",
+      'export const night = palette.dark;',
+      "export const muted = palette['soft'];",
+      "export const pick = (scheme: 'light' | 'dark') => palette[scheme];",
+      'export const shadowed = (palette: { unused: number }) => palette.unused;',
+      'export const write = () => {',
+      '  palette.unused = { blue: 5 };',
+      '};',
+    ].join('\n'),
+  };
+
+  it('drops a member the default import reads by dot or literal key, and keeps one only written, shadowed or never read', async () => {
+    const dir = await makeProject(files);
+    const outcome = await unusedStep.run(makeApp(dir, { hasReact: false }), dir);
+    expect(
+      findingsOf(outcome)
+        .filter((finding) => finding.file === 'src/palette.js')
+        .map((finding) => finding.text),
+    ).toEqual(['kullanılmayan export: unused']);
+  });
+
+  it('keeps the finding when nothing reads the member, and when only another module of the same name is imported', async () => {
+    const dir = await makeProject({
+      ...files,
+      'src/index.ts': "import palette from './other';\nexport const night = palette.dark;\n",
+      'src/other.js': 'module.exports = { dark: 1 };\n',
+    });
+    const outcome = await unusedStep.run(makeApp(dir, { hasReact: false }), dir);
+    const texts = findingsOf(outcome)
+      .filter((finding) => finding.file === 'src/palette.js')
+      .map((finding) => finding.text);
+    expect(texts).toContain('kullanılmayan export: dark');
+  });
+});

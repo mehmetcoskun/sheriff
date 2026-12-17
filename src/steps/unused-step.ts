@@ -9,6 +9,7 @@ import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
 import { scratchDir } from '#src/source/scratch-dir';
 import type { App, Finding, Step } from '#src/types';
+import { commonjsReads } from './commonjs-reads';
 import { exposedEnums, isExposedMember } from './exposed-enums';
 import { knipSetup } from './knip-config';
 import { tail } from './tools/tool-output';
@@ -112,8 +113,10 @@ async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]
   const shown = knipFindings(report).filter((finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)));
   const published = publishedFiles(manifest);
   const exposed = await exposedEnums(app);
-  const findings = shown.filter((finding) => !(published.has(finding.file) && isExportFinding(finding)) && !isExposedMember(finding, exposed));
-  return { findings: [...setup.findings, ...findings], notes: [...setup.notes, ...publishedNotes(published, shown)] };
+  const kept = shown.filter((finding) => !(published.has(finding.file) && isExportFinding(finding)) && !isExposedMember(finding, exposed));
+  const commonjs = await commonjsReads(app, kept);
+  const findings = kept.filter((finding) => !commonjs.used.has(finding));
+  return { findings: [...setup.findings, ...findings], notes: [...setup.notes, ...publishedNotes(published, shown), ...commonjs.notes] };
 }
 
 export const unusedStep: Step = {
