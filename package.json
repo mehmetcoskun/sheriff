@@ -6,11 +6,6 @@
   "imports": {
     "#src/*": "./src/*.ts"
   },
-  "exports": {
-    "./prettier": "./prettier/base.mjs",
-    "./prettier-tailwind": "./prettier/tailwind.mjs",
-    "./package.json": "./package.json"
-  },
   "bin": {
     "sheriff": "src/cli.ts"
   },
@@ -19,13 +14,12 @@
     "oxlint.base.json",
     "oxlint.react.json",
     "oxlint.node.json",
-    "knip.default.json",
-    "prettier"
+    "knip.default.json"
   ],
   "scripts": {
     "check": "bun src/cli.ts",
     "format": "prettier --write .",
-    "lint": "oxlint src test",
+    "lint": "oxlint --type-aware --deny-warnings src test",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

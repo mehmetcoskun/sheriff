@@ -1,1 +1,62 @@
-{ "extends": ["./oxlint.node.json"] }
+{
+  "$schema": "./node_modules/oxlint/configuration_schema.json",
+  "plugins": ["typescript", "unicorn", "oxc", "import"],
+  "categories": { "correctness": "error" },
+  "rules": {
+    "typescript/no-explicit-any": "error",
+    "typescript/ban-ts-comment": "error",
+    "typescript/no-non-null-assertion": "error",
+    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "never" }],
+    "eslint/no-nested-ternary": "error",
+    "eslint/max-lines": ["error", { "max": 300, "skipBlankLines": true, "skipComments": true }],
+    "eslint/max-lines-per-function": ["error", { "max": 80, "skipBlankLines": true, "skipComments": true }],
+    "eslint/complexity": ["error", 15],
+    "eslint/max-depth": ["error", 3],
+    "eslint/no-console": ["error", { "allow": ["warn", "error"] }],
+    "eslint/no-var": "error",
+    "eslint/prefer-const": "error",
+    "eslint/eqeqeq": "error",
+    "unicorn/filename-case": ["error", { "case": "kebabCase" }],
+    "import/no-cycle": "error",
+    "import/no-duplicates": "error",
+    "import/no-self-import": "error",
+    "import/first": "error",
+    "typescript/no-floating-promises": "error"
+  },
+  "overrides": [
+    {
+      "files": [
+        "**/*.test.ts",
+        "**/*.test.tsx",
+        "**/*.test.mts",
+        "**/*.test.cts",
+        "**/*.test.js",
+        "**/*.test.jsx",
+        "**/*.test.mjs",
+        "**/*.test.cjs",
+        "**/*.spec.ts",
+        "**/*.spec.tsx",
+        "**/*.spec.mts",
+        "**/*.spec.cts",
+        "**/*.spec.js",
+        "**/*.spec.jsx",
+        "**/*.spec.mjs",
+        "**/*.spec.cjs",
+        "**/*.e2e-spec.ts",
+        "**/*.e2e-spec.tsx",
+        "**/*.e2e-spec.mts",
+        "**/*.e2e-spec.cts",
+        "**/*.e2e-spec.js",
+        "**/*.e2e-spec.jsx",
+        "**/*.e2e-spec.mjs",
+        "**/*.e2e-spec.cjs",
+        "**/test/**",
+        "**/__tests__/**"
+      ],
+      "rules": { "eslint/max-lines": ["error", { "max": 600, "skipBlankLines": true, "skipComments": true }] }
+    },
+    { "files": ["**/*.entity.ts"], "rules": { "import/no-cycle": "off" } }
+  ],
+  "env": { "node": true },
+  "ignorePatterns": ["**/gql/**", "**/*.gen.ts", "**/*.d.ts"]
+}

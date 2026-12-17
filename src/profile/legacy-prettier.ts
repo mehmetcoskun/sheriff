@@ -15,7 +15,7 @@ export type SettingKind = 'base' | 'tailwind';
 export type PrettierShape = { setting: string; keys: Map<string, string> };
 
 // A relative path counts when it reaches the setting file of any sheriff copy, so a global install works too.
-export async function settingKind(appDir: string, source: string): Promise<SettingKind | null> {
+async function settingKind(appDir: string, source: string): Promise<SettingKind | null> {
   const packaged = PACKAGE_SETTINGS[source];
   if (packaged) return packaged;
   const path = resolve(appDir, source);
@@ -60,7 +60,7 @@ function exportedDefault(statement: Statement, imports: Map<string, string>): Pr
 }
 
 // Allowed: a re-export of the setting, or its default import exported as is or spread once with the tailwind keys.
-export function shapeOf(body: Statement[]): PrettierShape | null {
+function shapeOf(body: Statement[]): PrettierShape | null {
   const imports = new Map<string, string>();
   const shapes: (PrettierShape | null)[] = [];
   for (const statement of body) {

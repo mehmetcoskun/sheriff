@@ -1,10 +1,10 @@
 import { existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { format } from 'prettier';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
+import { settingsText } from '#src/profile/settings-text';
 import { DEPENDENCY_GROUPS, MANIFEST_FILE, OXLINT_CONFIG } from '#src/source/known-names';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
@@ -27,12 +27,6 @@ export type SyncPlan = {
 // Every other place Prettier would read a setting from, which would win over or sit beside the generated file.
 const OTHER_PRETTIER = /^(\.prettierrc(\.(ya?ml|json5|toml|[cm]?[jt]s))?|prettier\.config\.[cm]?[jt]s)$/;
 const LEGACY_KEYS = new Set([TAILWIND_STYLESHEET, TAILWIND_CONFIG]);
-const JSON_OPTIONS = { parser: 'json', printWidth: 160, tabWidth: 2, useTabs: false, endOfLine: 'lf' } as const;
-
-// The generated settings are written as Prettier writes JSON, so sheriff's own format check finds them formatted.
-async function settingsText(value: JsonObject): Promise<string> {
-  return format(JSON.stringify(value), JSON_OPTIONS);
-}
 
 async function readIfPresent(path: string): Promise<string | null> {
   return existsSync(path) ? readText(path) : null;

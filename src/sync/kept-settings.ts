@@ -1,3 +1,4 @@
+import { canonical } from '#src/profile/canonical-json';
 import { isGeneratedPattern, sheriffProfileOf } from '#src/profile/legacy-oxlint';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { EXTENDS, IGNORE_PATTERNS, SCHEMA } from '#src/profile/setting-keys';
@@ -7,15 +8,6 @@ import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
 const NAMED_ENTRIES = ['rules', 'categories', 'env', 'globals', 'settings'];
 // Keys the generator writes as lists; an item it does not write is likewise the app's own.
 const LISTED_ENTRIES = ['plugins', 'jsPlugins', 'overrides'];
-
-function canonical(value: JsonValue | undefined): string {
-  if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
-  if (!isRecord(value)) return JSON.stringify(value ?? null);
-  return `{${Object.keys(value)
-    .sort()
-    .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
-    .join(',')}}`;
-}
 
 function listOf(value: JsonValue | undefined): JsonValue[] {
   if (Array.isArray(value)) return value;

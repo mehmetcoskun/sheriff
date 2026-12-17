@@ -2,11 +2,12 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { detectRouter, type Router } from '#src/apps/router';
-import { PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
+import { GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { hasTypeScript } from '#src/source/typescript-files';
 import type { App } from '#src/types';
+import { exceptionProblems } from './core-rules';
 import { readLegacyPrettier } from './legacy-prettier';
 import { NODE_PROFILE, oxlintProfile, REACT_PROFILE, type JsonObject } from './oxlint-profile';
 import { prettierProfile, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
@@ -18,7 +19,6 @@ export const PRETTIER_IGNORE = '.prettierignore';
 const ASTRO_PACKAGE = 'astro';
 // Without a configured folder every `routes` folder is a TanStack route root.
 const ANY_ROUTES = '**/routes/**';
-const GLOB = /[*?[\]{}!]/;
 const ALL_FILES = '.';
 
 // Everything an app carries so its own tools run as sheriff's do: the two settings, the ignore list, its tools and scripts.
@@ -83,8 +83,10 @@ export async function appProfile(app: App): Promise<AppProfile> {
   const tailwind = isTailwind ? await tailwindSetting(app, await tailwindPreference(app)) : { setting: null, problem: null };
   const prettierFacts = { hasAstro: app.dependencies.includes(ASTRO_PACKAGE), tailwind: tailwind.setting, isTailwind };
   const profile = app.hasReact ? REACT_PROFILE : NODE_PROFILE;
+  // An exception that could loosen a core rule never reaches the setting; the config step names it.
+  const exceptions = app.lintExceptions.filter((exception) => exceptionProblems(exception).length === 0);
   return {
-    oxlint: oxlintProfile({ profile, routeGlob: routeGlob(router), ignorePatterns, exceptions: app.lintExceptions }),
+    oxlint: oxlintProfile({ profile, routeGlob: routeGlob(router), ignorePatterns, exceptions }),
     prettier: prettierProfile(prettierFacts),
     prettierIgnore: `${ignorePatterns.join('\n')}\n`,
     tools: toolRequirements(prettierFacts),

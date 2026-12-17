@@ -2,6 +2,10 @@ import { mkdir, mkdtemp, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
+import { appProfile, PRETTIER_CONFIG } from '#src/profile/app-profile';
+import { settingsText } from '#src/profile/settings-text';
+import { sheriffVersion } from '#src/profile/tool-versions';
+import { OXLINT_CONFIG } from '#src/source/known-names';
 import { parseText, type ParsedSource } from '#src/source/parse-source';
 import { runCommand } from '#src/source/run-command';
 import { codeIndex, type CodeIndex } from '#src/steps/i18n/code-index';
@@ -71,4 +75,19 @@ export function indexOf(files: Record<string, string[]>): CodeIndex {
   const sources = Object.entries(files).map(([path, lines]) => parse(path, lines));
   const paths = new Set(sources.map((source) => source.path));
   return codeIndex(sources, [], (target) => [`${target}.ts`, target].find((path) => paths.has(path)) ?? null);
+}
+
+// The tools a generated profile asks the app to install, pinned as `sheriff sync` pins them.
+export function pinnedTools(names: string[] = ['oxlint', 'oxlint-tsgolint', 'prettier', '@ianvs/prettier-plugin-sort-imports']): Record<string, string> {
+  return Object.fromEntries(names.map((name) => [name, sheriffVersion(name)]));
+}
+
+// Writes the app's two generated settings as `sheriff sync` would, leaving out the files a test writes itself.
+export async function writeProfile(app: App, kept: string[] = []): Promise<void> {
+  const profile = await appProfile(app);
+  const files = [
+    [OXLINT_CONFIG, profile.oxlint],
+    [PRETTIER_CONFIG, profile.prettier],
+  ] as const;
+  await Promise.all(files.filter(([file]) => !kept.includes(file)).map(async ([file, value]) => writeFile(join(app.dir, file), await settingsText(value))));
 }

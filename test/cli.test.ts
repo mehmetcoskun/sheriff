@@ -1,6 +1,8 @@
+import { readFile, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { runCommand } from '#src/source/run-command';
-import { CLI, linkSheriff, linkTools, makeProject } from './fixture';
+import { CLI, linkSheriff, linkTools, makeApp, makeProject, writeProfile } from './fixture';
 
 describe('sheriff CLI', () => {
   it('prints one JSON report, streams KARNE_STEP progress and exits 1 on a failure', async () => {
@@ -18,20 +20,25 @@ describe('sheriff CLI', () => {
     expect(output).toContain('"statuses":{"i18n":{"status":"na","count":0,"reason":"locales klasörü yok"}}');
   });
 
-  it('reports a loosened app setting as a config failure and its own exceptions as notes', async () => {
-    const oxlint = { extends: ['../node_modules/sheriff/oxlint.node.json'], rules: { 'unicorn/no-null': 'off', 'eslint/complexity': 'off' } };
+  it('reports a loosened app setting as a config failure and a sheriff.json exception as a note', async () => {
+    const exception = { app: 'web', rule: 'unicorn/no-null', files: ['src/a.ts'], reason: 'API null döndürüyor' };
     const root = await makeProject({
       'web/package.json': JSON.stringify({ name: 'web' }),
-      'web/.oxlintrc.json': JSON.stringify(oxlint),
       'web/src/a.ts': 'export const a = 1;\n',
+      'sheriff.json': JSON.stringify({ lintExceptions: [exception] }),
     });
     await linkTools(root);
     await linkSheriff(root);
+    const app = makeApp(join(root, 'web'), { hasReact: false, lintExceptions: [exception] });
+    await writeProfile(app);
+    const path = join(root, 'web', '.oxlintrc.json');
+    const oxlint = JSON.parse(await readFile(path, 'utf8'));
+    await writeFile(path, JSON.stringify({ ...oxlint, rules: { ...oxlint.rules, 'eslint/complexity': 'off' } }));
     const { stdout } = await runCommand(['bun', CLI, '--json', 'web'], root);
     const config = JSON.parse(stdout).results.web.config;
     expect(config.status).toBe('fail');
-    expect(config.items).toContainEqual({ file: '.oxlintrc.json', text: 'çekirdek kural gevşetilemez: eslint/complexity (tüm dosyalar)' });
-    expect(config.notes).toEqual([{ file: '.oxlintrc.json', text: 'istisna: unicorn/no-null = "off" (tüm dosyalar)' }]);
+    expect(config.items).toContainEqual({ file: '.oxlintrc.json', text: 'gevşetilmiş kural: eslint/complexity' });
+    expect(config.notes).toEqual([{ file: 'sheriff.json', text: 'istisna: unicorn/no-null (src/a.ts): API null döndürüyor' }]);
   });
 
   it('exits 2 with usage for an unknown flag or app name, without running checks', async () => {
@@ -55,15 +62,14 @@ describe('sheriff CLI', () => {
     const tsconfig = { compilerOptions: { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [] }, include: ['src'] };
     const root = await makeProject({
       'web/package.json': JSON.stringify({ name: 'web', devDependencies: { vitest: '5' } }),
-      'web/.oxlintrc.json': JSON.stringify({ extends: ['../node_modules/sheriff/oxlint.node.json'] }),
       'web/tsconfig.json': `${JSON.stringify(tsconfig, null, 2)}\n`,
-      'web/.prettierrc.mjs': "export { default } from 'sheriff/prettier';\n",
       'web/src/total.ts': 'export const total: number = "one";\n',
       'web/src/run.ts': 'async function load(): Promise<void> {}\nload();\nexport const done = true;\n',
       'web/src/sum.test.ts': "import { expect, it } from 'vitest';\n\nit('adds', () => {\n  expect(1 + 1).toBe(3);\n});\n",
     });
     await linkTools(root);
     await linkSheriff(root);
+    await writeProfile(makeApp(join(root, 'web'), { hasReact: false }));
     const results = JSON.parse((await runCommand(['bun', CLI, '--json', 'web'], root)).stdout).results.web;
     expect(results.types.items).toEqual([{ file: 'src/total.ts', line: 1, column: 14, text: "TS2322: Type 'string' is not assignable to type 'number'." }]);
     expect(results.lint.items).toContainEqual(expect.objectContaining({ file: 'src/run.ts', line: 2, text: expect.stringContaining('no-floating-promises') }));

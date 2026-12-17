@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join, matchesGlob, relative } from 'node:path';
 import { workspacePatterns } from '#src/apps/app-folders';
-import { BUN, MANIFEST_FILE } from '#src/source/known-names';
+import { BUN, BUN_LOCK, MANIFEST_FILE } from '#src/source/known-names';
 import { parseJsonc } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { runCommand } from '#src/source/run-command';
@@ -9,7 +9,6 @@ import type { App, Finding, Step } from '#src/types';
 import { lockDifferences } from './lock-manifest';
 import { tail } from './tool-output';
 
-const BUN_LOCK = 'bun.lock';
 const OTHER_LOCKS = ['package-lock.json', 'yarn.lock', 'pnpm-lock.yaml', 'bun.lockb'];
 const LOCKFILE_CHANGED = /lockfile had changes/;
 const LOCKFILE_UNREADABLE = /failed to parse lockfile/;

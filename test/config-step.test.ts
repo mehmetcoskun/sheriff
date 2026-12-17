@@ -1,27 +1,34 @@
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, matchesGlob } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
+import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import { configStep } from '#src/steps/config/config-step';
 import type { App, StepOutcome } from '#src/types';
-import { linkSheriff, linkTools, makeApp, makeProject } from './fixture';
+import { linkSheriff, linkTools, makeApp, makeProject, pinnedTools, writeProfile } from './fixture';
 
-const SHERIFF = join(import.meta.dirname, '..');
-const PROFILE = '../node_modules/sheriff/oxlint.node.json';
+type JsonObject = { [key: string]: JsonValue };
+
 const STRICT_TSCONFIG = JSON.stringify({ compilerOptions: { strict: true }, include: ['src'] });
-const BASE_FILES = {
-  '.oxlintrc.json': JSON.stringify({ extends: [PROFILE] }),
-  '.prettierrc.mjs': "export { default } from 'sheriff/prettier';\n",
-  'tsconfig.json': STRICT_TSCONFIG,
-  'src/a.ts': 'export const a = 1;\n',
-};
+const manifest = (name: string, extra: JsonObject = {}): string => JSON.stringify({ name, ...extra, devDependencies: { ...pinnedTools(), typescript: '6' } });
+const BASE_FILES = { 'package.json': manifest('shop'), 'tsconfig.json': STRICT_TSCONFIG, 'src/a.ts': 'export const a = 1;\n' };
+const TAILWIND_TOOLS = pinnedTools(['oxlint', 'oxlint-tsgolint', 'prettier', '@ianvs/prettier-plugin-sort-imports', 'prettier-plugin-tailwindcss']);
+const EXPO_MANIFEST = JSON.stringify({
+  name: 'mobile',
+  jest: { preset: 'jest-expo' },
+  devDependencies: { ...TAILWIND_TOOLS, typescript: '6', tailwindcss: '^3.4' },
+});
+const EXPO_FILES = { 'package.json': EXPO_MANIFEST, 'tailwind.config.js': 'module.exports = {};\n' };
+const EXPO = ['expo', 'expo-dev-client', 'jest', 'jest-expo', 'tailwindcss'];
 
-async function sheriffApp(files: Record<string, string>, overrides: Partial<App> = {}): Promise<App> {
+// An app as `sheriff sync --write` leaves it; `kept` names the settings files the test writes itself.
+async function sheriffApp(files: Record<string, string>, overrides: Partial<App> = {}, kept: string[] = []): Promise<App> {
   const root = await makeProject(Object.fromEntries(Object.entries({ ...BASE_FILES, ...files }).map(([path, text]) => [`app/${path}`, text])));
   await linkTools(root);
   await linkSheriff(root);
-  return makeApp(join(root, 'app'), { hasReact: false, ...overrides });
+  const app = makeApp(join(root, 'app'), { hasReact: false, ...overrides });
+  await writeProfile(app, kept);
+  return app;
 }
 
 async function run(app: App): Promise<{ texts: string[]; notes: string[] }> {
@@ -30,138 +37,149 @@ async function run(app: App): Promise<{ texts: string[]; notes: string[] }> {
   return { texts: outcome.findings.map((finding) => finding.text), notes: outcome.notes.map((note) => note.text) };
 }
 
-describe('configStep oxlint', () => {
-  it('passes an app that extends the node profile and lists its own exception as a note', async () => {
-    const config = { extends: [PROFILE], rules: { 'unicorn/no-null': 'off' } };
-    expect(await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }))).toEqual({
-      texts: [],
-      notes: ['istisna: unicorn/no-null = "off" (tüm dosyalar)'],
-    });
-  });
+async function readObject(app: App, file: string): Promise<JsonObject> {
+  const value = parseJsonc(await readFile(join(app.dir, file), 'utf8'));
+  return isRecord(value) ? value : {};
+}
 
-  it('fails the wrong profile, a loosened core rule and a source ignore pattern', async () => {
-    const config = {
-      extends: ['../node_modules/sheriff/oxlint.base.json'],
-      ignorePatterns: ['src/legacy/**', 'src/gql/**'],
-      overrides: [{ files: ['src/**/*.service.ts'], rules: { 'eslint/max-params': 'off', 'eslint/max-lines': ['error', { max: 400 }] } }],
-    };
-    const { texts } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }));
-    expect(texts).toEqual([
-      expect.stringContaining('oxlint.node.json profilini göstermeli'),
-      'ignorePatterns yalnız üretilmiş kodu dışlayabilir: src/legacy/**',
-      'sheriff bu kuralı kendisi denetler, ayarı kaldır: eslint/max-params (src/**/*.service.ts)',
-      'çekirdek kural gevşetilemez: eslint/max-lines (src/**/*.service.ts)',
-    ]);
-  });
+async function edit(app: App, file: string, change: (value: JsonObject) => JsonObject): Promise<void> {
+  await writeFile(join(app.dir, file), JSON.stringify(change(await readObject(app, file))));
+}
 
-  it("accepts the profile's own entity override repeated by the app, but not the same exception for other files", async () => {
-    const entity = { files: ['src/**/*.entity.ts'], rules: { 'import/no-cycle': 'off' } };
-    const wider = { files: ['src/**/*.ts'], rules: { 'import/no-cycle': 'off' } };
-    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], overrides: [entity] }) }))).texts).toEqual([]);
-    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], overrides: [wider] }) }))).texts).toEqual([
-      'çekirdek kural gevşetilemez: import/no-cycle (src/**/*.ts)',
-    ]);
-    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], rules: { 'max-params': ['error', 6] } }) }))).texts).toEqual([
-      'sheriff bu kuralı kendisi denetler, ayarı kaldır: max-params (tüm dosyalar)',
-    ]);
-  });
+function objectOf(value: JsonValue | undefined): JsonObject {
+  return isRecord(value) ? value : {};
+}
 
-  it('accepts a core rule repeated with the profile value, and fails a missing config', async () => {
-    const config = { extends: [PROFILE], rules: { 'typescript/no-explicit-any': 'error' } };
-    expect((await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }))).texts).toEqual([]);
-    const broken = await sheriffApp({ '.oxlintrc.json': '{ "extends": [' });
-    expect((await run(broken)).texts).toEqual([expect.stringMatching(/^\.oxlintrc\.json bozuk JSONC: /)]);
-  });
+function listOf(value: JsonValue | undefined): JsonValue[] {
+  return Array.isArray(value) ? value : [];
+}
 
-  it('lets a core rule be tightened, reads deny as error and tells same-named rules of other plugins apart', async () => {
-    const rules = {
-      'eslint/max-depth': ['error', 2],
-      complexity: ['deny', 10],
-      'eslint/no-nested-ternary': 'deny',
-      'unicorn/no-nested-ternary': 'off',
-      'eslint/max-lines': ['error', { max: 250, skipBlankLines: false, skipComments: true }],
-    };
-    const { texts, notes } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], rules }) }));
-    expect(texts).toEqual([]);
-    expect(notes).toEqual([
-      'istisna: eslint/max-depth = ["error",2] (tüm dosyalar)',
-      'istisna: complexity = ["deny",10] (tüm dosyalar)',
-      'istisna: unicorn/no-nested-ternary = "off" (tüm dosyalar)',
-      'istisna: eslint/max-lines = ["error",{"max":250,"skipBlankLines":false,"skipComments":true}] (tüm dosyalar)',
-    ]);
-  });
-});
-
-describe('configStep oxlint limits', () => {
-  it('fails a core rule turned off, any magic-number setting under either plugin name and a lowered category', async () => {
-    const config = {
-      extends: [PROFILE],
-      categories: { correctness: 'off', pedantic: 'warn' },
-      rules: { 'typescript/ban-ts-comment': 'off', 'typescript/no-magic-numbers': ['error', { ignore: [-1, 0, 1, 2, 100] }] },
-    };
-    const { texts, notes } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify(config) }));
-    expect(texts).toEqual([
-      'çekirdek kural gevşetilemez: typescript/ban-ts-comment (tüm dosyalar)',
-      'sheriff bu kuralı kendisi denetler, ayarı kaldır: typescript/no-magic-numbers (tüm dosyalar)',
-      'kategori gevşetilemez: correctness = "off"',
-    ]);
-    expect(notes).toEqual(['istisna: kategori pedantic = "warn"']);
-  });
-
-  it('accepts only generated code in ignorePatterns, judged by path segments', async () => {
-    const ignorePatterns = ['**/*.gen.ts', 'src/routeTree.gen.ts', 'src/gql/**', '**/__generated__/*.ts', 'src/not-generated/**', 'src/gql/legacy/a.ts'];
-    const { texts } = await run(await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: [PROFILE], ignorePatterns }) }));
-    expect(texts).toEqual([
-      'ignorePatterns yalnız üretilmiş kodu dışlayabilir: src/not-generated/**',
-      'ignorePatterns yalnız üretilmiş kodu dışlayabilir: src/gql/legacy/a.ts',
-    ]);
-  });
-
-  it('accepts the profile of another sheriff copy, such as a global install', async () => {
-    const app = await sheriffApp({ '.oxlintrc.json': JSON.stringify({ extends: ['../other/sheriff/oxlint.node.json'] }) });
-    const other = join(dirname(app.dir), 'other', 'sheriff');
-    await mkdir(other, { recursive: true });
-    await Promise.all(['package.json', 'oxlint.node.json', 'oxlint.base.json'].map((file) => copyFile(join(SHERIFF, file), join(other, file))));
+describe('configStep generated settings', () => {
+  it('passes the generated settings, however they are spaced or their keys ordered', async () => {
+    const app = await sheriffApp({});
+    expect(await run(app)).toEqual({ texts: [], notes: [] });
+    await edit(app, '.oxlintrc.json', (value) => Object.fromEntries(Object.entries(value).reverse()));
     expect((await run(app)).texts).toEqual([]);
   });
-});
 
-describe('configStep prettier', () => {
-  it('accepts the tailwind setting with a stylesheet', async () => {
-    const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindStylesheet: './src/index.css' };\n";
-    expect((await run(await sheriffApp({ '.prettierrc.mjs': prettier }))).texts).toEqual([]);
+  it('fails the old one-line layout: an extends that misses every rule, no generated Prettier file, the old one beside it', async () => {
+    const files = {
+      '.oxlintrc.json': JSON.stringify({ extends: ['../node_modules/sheriff/oxlint.node.json'] }),
+      '.prettierrc.mjs': "export { default } from 'sheriff/prettier';\n",
+    };
+    const { texts } = await run(await sheriffApp(files, {}, ['.oxlintrc.json', '.prettierrc.json']));
+    expect(texts).toContain('extends kullanılmaz; ayar bağımsız ve tam olmalı');
+    expect(texts).toContain('gevşetilmiş kural: eslint/complexity (ayarda yok)');
+    expect(texts).toContain('.prettierrc.json yok; sheriff sync --write ile üretilir');
+    expect(texts).toContain("ikinci ayar kaynağı: .prettierrc.mjs; ayar yalnız .prettierrc.json ve .oxlintrc.json'de");
   });
 
-  it('fails other keys, other config files and plugins installed in the app', async () => {
-    const prettier = "import sheriff from 'sheriff/prettier';\n\nexport default { ...sheriff, printWidth: 80 };\n";
-    const app = await sheriffApp(
-      { '.prettierrc.mjs': prettier, 'prettier.config.js': 'export default {};\n' },
-      { dependencies: ['prettier-plugin-tailwindcss', 'knip'] },
-    );
+  it('names a loosened, a changed and an added rule, an override that turns a rule off and one that is missing', async () => {
+    const app = await sheriffApp({});
+    await edit(app, '.oxlintrc.json', (value) => {
+      const rules = { ...objectOf(value['rules']), 'eslint/complexity': ['error', 20], 'eslint/max-depth': ['error', 2], 'unicorn/no-null': 'error' };
+      const overrides = [...listOf(value['overrides']).slice(1), { files: ['src/legacy/**'], rules: { 'typescript/no-explicit-any': 'off' } }];
+      return { ...value, rules, overrides };
+    });
     expect((await run(app)).texts).toEqual([
-      'izin verilmeyen prettier ayarı: printWidth',
-      'başka prettier ayarı olmamalı: prettier.config.js',
-      'prettier-plugin-tailwindcss uygulamaya kurulmaz; sheriff kendisi getirir',
-      'knip uygulamaya kurulmaz; sheriff kendisi getirir',
+      'gevşetilmiş kural: eslint/complexity',
+      'kural profilden farklı: eslint/max-depth',
+      'profilde olmayan kural: unicorn/no-null',
+      expect.stringMatching(/^override eksik: \*\*\/\*\.test\.ts, /),
+      'gevşetilmiş kural: typescript/no-explicit-any (src/legacy/**)',
+    ]);
+  });
+
+  it('fails any other key apart from the profile, in either file', async () => {
+    const app = await sheriffApp({});
+    await edit(app, '.oxlintrc.json', (value) => ({ ...value, categories: { correctness: 'warn' }, ignorePatterns: ['src/**'] }));
+    await edit(app, '.prettierrc.json', (value) => ({ ...value, printWidth: 80, semi: false }));
+    expect((await run(app)).texts).toEqual([
+      'ayar profilden farklı: categories',
+      'ayar profilden farklı: ignorePatterns',
+      'prettier ayarı profilden farklı: printWidth',
+      'prettier ayarı profilden farklı: semi',
     ]);
   });
 });
 
-describe('configStep prettier shapes', () => {
-  it('accepts the default import exported as is, and a relative path into a sheriff copy', async () => {
-    const plain = "import config from 'sheriff/prettier';\n\nexport default config;\n";
-    expect((await run(await sheriffApp({ '.prettierrc.mjs': plain }))).texts).toEqual([]);
-    const relative = "export { default } from '../node_modules/sheriff/prettier/tailwind.mjs';\n";
-    expect((await run(await sheriffApp({ '.prettierrc.mjs': relative }))).texts).toEqual([]);
+describe('configStep Tailwind path', () => {
+  const tailwind = { dependencies: ['tailwindcss'] };
+  const files = {
+    'package.json': JSON.stringify({ name: 'web', devDependencies: { ...TAILWIND_TOOLS, typescript: '6', tailwindcss: '^4.1.0' } }),
+    'src/styles/theme.css': "@import 'tailwindcss';\n",
+    'src/styles/print.css': '@media print { a { color: black; } }\n',
+  };
+
+  it('accepts the stylesheet that imports Tailwind and fails one that does not', async () => {
+    const app = await sheriffApp(files, tailwind);
+    expect((await readObject(app, '.prettierrc.json'))['tailwindStylesheet']).toBe('./src/styles/theme.css');
+    expect((await run(app)).texts).toEqual([]);
+    await edit(app, '.prettierrc.json', (value) => ({ ...value, tailwindStylesheet: './src/styles/print.css' }));
+    expect((await run(app)).texts).toEqual(['prettier ayarı profilden farklı: tailwindStylesheet']);
   });
 
-  it('fails a renamed export, a second spread and every other prettier config file', async () => {
-    const renamed = "export { default as other } from 'sheriff/prettier';\n";
-    const spreads = "import extra from './extra.mjs';\nimport config from 'sheriff/prettier';\n\nexport default { ...extra, ...config };\n";
-    const shapes = await Promise.all([renamed, spreads].map(async (prettier) => (await run(await sheriffApp({ '.prettierrc.mjs': prettier }))).texts));
-    expect(shapes).toEqual([[expect.stringContaining('kabul edilen biçimler')], [expect.stringContaining('kabul edilen biçimler')]]);
-    const others = await sheriffApp({ '.prettierrc.ts': 'export default { semi: false };\n', '.prettierrc.cts': 'module.exports = {};\n' });
-    expect((await run(others)).texts).toEqual(['başka prettier ayarı olmamalı: .prettierrc.cts', 'başka prettier ayarı olmamalı: .prettierrc.ts']);
+  it('says why when no stylesheet can be named', async () => {
+    const app = await sheriffApp({ ...files, 'src/styles/theme.css': 'a {}\n' }, tailwind);
+    expect((await run(app)).texts).toEqual(["Tailwind stil dosyası (@import 'tailwindcss') bulunamadı"]);
+  });
+});
+
+describe('configStep second sources and local tools', () => {
+  it('fails every other place a setting is read from, nested or in package.json', async () => {
+    const app = await sheriffApp({
+      'package.json': manifest('shop', { prettier: { semi: false } }),
+      'src/legacy/.prettierrc': '{}\n',
+      'src/legacy/.oxlintrc.json': '{}\n',
+      'oxlint.config.ts': 'export default {};\n',
+    });
+    expect((await run(app)).texts).toEqual([
+      "ikinci ayar kaynağı: oxlint.config.ts; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+      "ikinci ayar kaynağı: src/legacy/.oxlintrc.json; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+      "ikinci ayar kaynağı: src/legacy/.prettierrc; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+      "ikinci ayar kaynağı: package.json#prettier; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
+    ]);
+  });
+
+  it('fails a tool the app does not install and one its lockfile holds in another version', async () => {
+    const tools = pinnedTools();
+    const { prettier: _prettier, ...rest } = tools;
+    const lock = {
+      lockfileVersion: 1,
+      workspaces: {},
+      packages: { oxlint: ['oxlint@1.0.0', '', {}, 'sha'], 'oxlint-tsgolint': [`oxlint-tsgolint@${tools['oxlint-tsgolint'] ?? ''}`] },
+    };
+    const app = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop', devDependencies: rest }), 'bun.lock': JSON.stringify(lock) });
+    expect((await run(app)).texts).toEqual([
+      'yerel paket eksik: prettier (sheriff sync --write)',
+      'yerel paket eksik: typescript (sheriff sync --write)',
+      `kilitte farklı araç sürümü: oxlint 1.0.0 (sheriff ${tools['oxlint'] ?? ''}; sheriff sync --write)`,
+    ]);
+  });
+});
+
+describe('configStep lint exceptions', () => {
+  it('writes a narrow exception into the profile and lists it with its reason', async () => {
+    const exception = { rule: 'react/incompatible-library', files: ['src/a.ts'], reason: 'React Compiler kullanılmıyor' };
+    const app = await sheriffApp({}, { lintExceptions: [exception] });
+    const overrides = listOf((await readObject(app, '.oxlintrc.json'))['overrides']);
+    expect(overrides.at(-1)).toEqual({ files: ['src/a.ts'], rules: { 'react/incompatible-library': 'off' } });
+    expect(await run(app)).toEqual({ texts: [], notes: ['istisna: react/incompatible-library (src/a.ts): React Compiler kullanılmıyor'] });
+  });
+
+  it('fails an exception for a core rule, for a pattern or for a file that does not exist, and keeps it out of the profile', async () => {
+    const lintExceptions = [
+      { rule: 'complexity', files: ['src/a.ts'], reason: 'uzun' },
+      { rule: 'unicorn/no-null', files: ['src/**/*.ts', 'src/gone.ts'], reason: 'eski' },
+    ];
+    const app = await sheriffApp({}, { lintExceptions });
+    expect(listOf((await readObject(app, '.oxlintrc.json'))['overrides'])).toHaveLength(2);
+    expect((await run(app)).texts).toEqual([
+      'çekirdek kural istisna olamaz: complexity',
+      'istisna dosyaları tek tek yazılır, desen olamaz: src/**/*.ts',
+      'istisna dosyası yok: src/**/*.ts',
+      'istisna dosyası yok: src/gone.ts',
+    ]);
   });
 });
 
@@ -180,13 +198,16 @@ describe('configStep tsconfig', () => {
     expect((await run(await sheriffApp({ 'tsconfig.json': tsconfig }))).texts).toEqual([]);
   });
 
-  it('asks for a tsconfig only when the app has TypeScript files, as the types step does', async () => {
+  it('asks for a tsconfig and TypeScript only when the app has TypeScript files, as the types step does', async () => {
     const withoutTsconfig = async (source: Record<string, string>): Promise<string[]> => {
-      const files = { '.oxlintrc.json': BASE_FILES['.oxlintrc.json'], '.prettierrc.mjs': BASE_FILES['.prettierrc.mjs'], ...source };
-      const root = await makeProject(Object.fromEntries(Object.entries(files).map(([path, text]) => [`app/${path}`, text])));
+      const root = await makeProject(
+        Object.fromEntries(Object.entries({ 'package.json': manifest('shop'), ...source }).map(([path, text]) => [`app/${path}`, text])),
+      );
       await linkTools(root);
       await linkSheriff(root);
-      return (await run(makeApp(join(root, 'app'), { hasReact: false }))).texts;
+      const app = makeApp(join(root, 'app'), { hasReact: false });
+      await writeProfile(app);
+      return (await run(app)).texts;
     };
     expect(await withoutTsconfig({ 'src/a.ts': 'export const a = 1;\n' })).toEqual(['tsconfig.json yok']);
     expect(await withoutTsconfig({ 'src/a.mjs': 'export const a = 1;\n' })).toEqual([]);
@@ -199,35 +220,22 @@ describe('configStep tsconfig', () => {
 });
 
 describe('configStep old tools', () => {
-  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip, and no app carry jscpd or a Prettier plugin (KK 55)', async () => {
+  it('lets only sheriff itself, known by its package name wherever it is checked out, carry knip, and no app carry jscpd', async () => {
     const tools = { dependencies: ['knip', 'jscpd', 'prettier-plugin-tailwindcss'] };
-    const sheriffCopy = await sheriffApp({ 'package.json': JSON.stringify({ name: 'sheriff' }) }, tools);
+    const sheriffCopy = await sheriffApp({ 'package.json': manifest('sheriff') }, tools);
     expect((await run(sheriffCopy)).texts).toEqual([]);
-    const shop = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, tools);
+    const shop = await sheriffApp({}, tools);
     expect((await run(shop)).texts).toEqual([
       'knip uygulamaya kurulmaz; sheriff kendisi getirir',
       'jscpd uygulamaya kurulmaz; kopya kodu sheriff kendisi arar',
-      'prettier-plugin-tailwindcss uygulamaya kurulmaz; sheriff kendisi getirir',
     ]);
-    const plain = await sheriffApp(
-      { 'package.json': JSON.stringify({ name: 'shop' }) },
-      { dependencies: ['prettier', 'jscpd-badge', 'my-prettier-plugin-notes'] },
-    );
-    expect((await run(plain)).texts).toEqual([]);
-  });
-
-  it('knows a Prettier plugin by every way it is published (review 11)', async () => {
-    const plugins = ['@prettier/plugin-xml', '@trivago/prettier-plugin-sort-imports', '@company/prettier-plugin', 'prettier-plugin-organize-imports'];
-    const shop = await sheriffApp({ 'package.json': JSON.stringify({ name: 'shop' }) }, { dependencies: plugins });
-    expect((await run(shop)).texts).toEqual(plugins.map((name) => `${name} uygulamaya kurulmaz; sheriff kendisi getirir`));
   });
 
   it('fails eslint packages and scripts, and a jest-expo preset that is only a comment', async () => {
     const jestConfig = "// preset: 'jest-expo'\nmodule.exports = { preset: 'react-native' };\n";
-    const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
     const app = await sheriffApp(
-      { 'jest.config.js': jestConfig, '.prettierrc.mjs': prettier },
-      { dependencies: ['expo', 'expo-dev-client', 'jest', 'jest-expo', 'eslint', 'eslint-config-expo'], scripts: { check: 'eslint . && tsc' } },
+      { ...EXPO_FILES, 'package.json': EXPO_MANIFEST.replace('"jest":{"preset":"jest-expo"},', ''), 'jest.config.js': jestConfig },
+      { dependencies: [...EXPO, 'eslint', 'eslint-config-expo'], scripts: { check: 'eslint . && tsc' } },
     );
     expect((await run(app)).texts).toEqual([
       'eslint kullanılmaz; paket kaldırılmalı: eslint',
@@ -237,56 +245,45 @@ describe('configStep old tools', () => {
     ]);
   });
 
-  it('accepts an Expo app whose jest uses the jest-expo preset', async () => {
-    const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
-    const manifest = JSON.stringify({ name: 'mobile', jest: { preset: 'jest-expo' } });
-    const app = await sheriffApp({ '.prettierrc.mjs': prettier, 'package.json': manifest }, { dependencies: ['expo', 'expo-dev-client', 'jest', 'jest-expo'] });
+  it('accepts an Expo app whose jest uses the jest-expo preset and whose Tailwind reads its config file', async () => {
+    const app = await sheriffApp(EXPO_FILES, { dependencies: EXPO });
+    expect((await readObject(app, '.prettierrc.json'))['tailwindConfig']).toBe('./tailwind.config.js');
     expect((await run(app)).texts).toEqual([]);
   });
 
-  it('fails eslint and expo lint, and the Expo test setup outside jest-expo', async () => {
+  it('fails eslint and expo lint, the Expo test setup outside jest-expo, and an Expo app without Tailwind', async () => {
     const app = await sheriffApp(
-      {
-        'eslint.config.js': 'export default [];\n',
-        '.maestro/flow.yaml': 'appId: x\n',
-        '.prettierrc.mjs': "export { default } from 'sheriff/prettier-tailwind';\n",
-      },
+      { ...EXPO_FILES, 'eslint.config.js': 'export default [];\n', '.maestro/flow.yaml': 'appId: x\n' },
       { dependencies: ['expo', 'expo-dev-client', 'jest', '@testing-library/react-native'], scripts: { lint: 'expo lint' } },
     );
     expect((await run(app)).texts).toEqual([
-      "Expo uygulamasında sheriff/prettier-tailwind + tailwindConfig: './tailwind.config.js' olmalı",
+      "Expo uygulamasında Tailwind tailwindConfig: './tailwind.config.js' olmalı",
       'eslint kullanılmaz; lint sheriff ile oxlint',
       'eslint / expo lint kullanılmaz (betik lint: expo lint)',
       'Expo uygulamasında @testing-library/react-native kullanılmaz; test yalnız jest + jest-expo',
-      'Expo uygulamasında jest, jest-expo preset ile çalışır',
       'Maestro testi kullanılmaz',
     ]);
   });
 });
 
 describe('Expo development build (R11.9)', () => {
-  const prettier = "import sheriff from 'sheriff/prettier-tailwind';\n\nexport default { ...sheriff, tailwindConfig: './tailwind.config.js' };\n";
-
   it('passes a dev client with local platform builds, in any wording of the runner and with options', async () => {
     const scripts = { ios: 'expo run:ios', android: 'bunx expo run:android --variant release', start: 'expo start' };
-    const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'], scripts });
-    expect((await run(app)).texts).toEqual([]);
-    const withoutScripts = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'] });
-    expect((await run(withoutScripts)).texts).toEqual([]);
+    expect((await run(await sheriffApp(EXPO_FILES, { dependencies: EXPO, scripts }))).texts).toEqual([]);
+    expect((await run(await sheriffApp(EXPO_FILES, { dependencies: EXPO }))).texts).toEqual([]);
   });
 
   it('reads settings and runners before expo run (R12.3): APP_VARIANT=dev npx, bun x, pnpm dlx; echo is no build', async () => {
     const scripts = { ios: 'APP_VARIANT=dev npx --yes expo run:ios --device', android: 'bun x expo run:android' };
-    const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'], scripts });
-    expect((await run(app)).texts).toEqual([]);
+    expect((await run(await sheriffApp(EXPO_FILES, { dependencies: EXPO, scripts }))).texts).toEqual([]);
     const other = { ios: 'pnpm dlx expo run:ios', android: 'echo expo run:android' };
-    const wrong = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo', 'expo-dev-client'], scripts: other });
+    const wrong = await sheriffApp(EXPO_FILES, { dependencies: EXPO, scripts: other });
     expect((await run(wrong)).texts).toEqual(['android betiği yerel derleme olmalı: expo run:android (şu an: echo expo run:android)']);
   });
 
   it('fails an Expo app without expo-dev-client and platform scripts that open Expo Go', async () => {
     const scripts = { ios: 'expo start --ios', android: 'expo run:androidx' };
-    const app = await sheriffApp({ '.prettierrc.mjs': prettier }, { dependencies: ['expo'], scripts });
+    const app = await sheriffApp(EXPO_FILES, { dependencies: ['expo', 'jest', 'jest-expo', 'tailwindcss'], scripts });
     expect((await run(app)).texts).toEqual([
       'Expo uygulaması geliştirme derlemesiyle çalışır: expo-dev-client bağımlılığı olmalı',
       'ios betiği yerel derleme olmalı: expo run:ios (şu an: expo start --ios)',

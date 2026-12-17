@@ -29,6 +29,9 @@ export const MAX_ALIASES = 8;
 export const GRANDPARENT = -2;
 // Files every app or repository is read through.
 export const MANIFEST_FILE = 'package.json';
+export const BUN_LOCK = 'bun.lock';
+// A character that makes a path a glob pattern.
+export const GLOB = /[*?[\]{}!]/;
 export const TSCONFIG_FILE = 'tsconfig.json';
 export const PROJECT_CONFIG_FILE = 'sheriff.json';
 export const NODE_MODULES = 'node_modules';
