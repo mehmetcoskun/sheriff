@@ -3,9 +3,9 @@ import { isTurkishProse } from '#src/source/language';
 import type { ParsedSource } from '#src/source/parse-source';
 import type { Finding } from '#src/types';
 
-// Suppressions hide what the check exists to see; tools read them only at a comment's start, so a mention is not one.
+// Suppressions hide what the check exists to see; tools read them only at a comment's start, so a mention is not one; tsc reads `/// @ts-ignore` too.
 const SUPPRESSION =
-  /^[\s*]*((?:oxlint|eslint)-disable(?:-next-line|-line)?|prettier-ignore(?:-start|-end)?|jscpd:ignore(?:-start|-end)?|@ts-(?:ignore|nocheck|expect-error))(?![\w-])/;
+  /^\/?[\s*]*((?:oxlint|eslint)-disable(?:-next-line|-line)?|prettier-ignore(?:-start|-end)?|jscpd:ignore(?:-start|-end)?|@ts-(?:ignore|nocheck|expect-error))(?![\w-])/;
 const ONLY_SPACE = /^\s*$/;
 // `/// <reference … />` and the AMD directives are compiler instructions, not prose; they join no paragraph and have no language.
 const DIRECTIVE = /^\/\s*<(reference|amd-module|amd-dependency)\b/;

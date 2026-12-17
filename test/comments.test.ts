@@ -92,6 +92,8 @@ describe('commentFindings directives', () => {
       '// @ts-ignore',
       '// @ts-expect-error wrong type',
       '// @ts-nocheck',
+      '/// @ts-ignore',
+      '/// @ts-nocheck',
     ];
     const counts = suppressions.map((line) => commentFindings(parse('src/a.ts', [line, 'export const a = 1;'])).map((finding) => finding.text));
     expect(counts).toEqual(suppressions.map(() => ['bastırma yorumu yasak; kodu kurala uydur']));
