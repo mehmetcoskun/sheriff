@@ -214,6 +214,12 @@ describe('sheriff sync and the app’s own ignore lines', () => {
     expect(stdout).toContain(`.prettierignore: ${line} profilde yok; sheriff.json ignore'a taşınmalı`);
   });
 
+  it('reads a line whose first character is not # as a pattern, even when a # follows a space', async () => {
+    const { code, stdout, isUnchanged } = await blockedRun([], ' #notes.ts');
+    expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
+    expect(stdout).toContain(".prettierignore:  #notes.ts profilde yok; sheriff.json ignore'a taşınmalı");
+  });
+
   it.each(['!src/keep.ts', String.raw`src/\#main.ts`])('names %s as syntax sheriff.json cannot take, and stops', async (line) => {
     const { code, stdout, isUnchanged } = await blockedRun([], line);
     expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });

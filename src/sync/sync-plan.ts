@@ -47,7 +47,9 @@ function sheriffScripts(app: App): Record<string, string> {
 const PEER_GROUP = 'peerDependencies';
 // Groups a tool is moved out of: what the app installs for itself. A peer dependency is a promise to the app's users and stays.
 const INSTALLED_GROUPS = ['dependencies', 'optionalDependencies'];
-const IGNORE_COMMENT = /^\s*(#|$)/;
+// A comment starts with # in the first column, as gitignore reads it; a blank line (spaces only) is no pattern either.
+const IGNORE_COMMENT = /^#/;
+const BLANK_LINE = /^\s*$/;
 
 async function readIfPresent(path: string): Promise<string | null> {
   return existsSync(path) ? readText(path) : null;
@@ -118,7 +120,7 @@ const UNSUPPORTED_LINE = /^!|\\/;
 // An old line passes only when the generated file holds it as written; sync infers no cover, so any other line stops the write and is the app's to move.
 function ignoreBlocks(current: string | null, generated: string): string[] {
   const written = new Set(generated.split('\n'));
-  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !written.has(line));
+  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !BLANK_LINE.test(line) && !written.has(line));
   return lines.map((line) =>
     UNSUPPORTED_LINE.test(line)
       ? `${PRETTIER_IGNORE}: ${line} Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`
