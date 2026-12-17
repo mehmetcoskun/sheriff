@@ -1,4 +1,5 @@
-import { join, matchesGlob } from 'node:path';
+import { join } from 'node:path';
+import { isIgnoredPath } from '#src/source/ignore-match';
 import { DECLARATION_FILE, NODE_MODULES } from '#src/source/known-names';
 import { parseSource } from '#src/source/parse-source';
 import { gitFiles } from '#src/source/project-files';
@@ -22,7 +23,7 @@ export async function declarationCommentFindings(app: App): Promise<Finding[]> {
       !GENERATED_DECLARATION.test(path) &&
       !path.split('/').includes(NODE_MODULES) &&
       !app.nestedApps.some((folder) => path.startsWith(`${folder}/`)) &&
-      !ignores.some((pattern) => matchesGlob(path, pattern)),
+      !isIgnoredPath(path, ignores),
   );
   const sources = await Promise.all(files.map((path) => parseSource(app, path)));
   return sources.flatMap(commentFindings);

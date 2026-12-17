@@ -1,4 +1,4 @@
-import { matchesGlob } from 'node:path';
+import { isIgnoredPath } from '#src/source/ignore-match';
 import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { gitFiles } from '#src/source/project-files';
 import type { App, Finding } from '#src/types';
@@ -22,6 +22,6 @@ export async function unmatchedIgnores(apps: AppFolder[], patterns: string[]): P
   if (patterns.length === 0) return [];
   const files = await Promise.all(apps.map(async ({ folder, app }) => ({ folder, paths: await gitFiles(app.dir) })));
   return patterns
-    .filter((pattern) => !files.some(({ folder, paths }) => paths.some((path) => matchesGlob(path, forApp(folder, pattern)))))
+    .filter((pattern) => !files.some(({ folder, paths }) => paths.some((path) => isIgnoredPath(path, [forApp(folder, pattern)]))))
     .map((pattern) => ({ file: PROJECT_CONFIG_FILE, text: `ignore deseni hiçbir dosyaya uymuyor: ${pattern} (uygulama klasörüne ya da köke göre yazılır)` }));
 }

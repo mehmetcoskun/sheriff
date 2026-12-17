@@ -1,6 +1,7 @@
 import { rm } from 'node:fs/promises';
-import { join, matchesGlob } from 'node:path';
+import { join } from 'node:path';
 import { withoutFiles } from '#src/source/filtered-copy';
+import { isIgnoredPath } from '#src/source/ignore-match';
 import { BUN, MANIFEST_FILE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
@@ -110,7 +111,7 @@ async function runKnip(app: App, scratch: string): Promise<{ findings: Finding[]
   if (code === KNIP_FAILED || !json) return { findings: [...setup.findings, ...tail(output, 'knip çalışmadı')], notes: setup.notes };
   const report: KnipReport = JSON.parse(json);
   // Generated code stays in the run, since the app imports it, but nothing in it is reported.
-  const shown = knipFindings(report).filter((finding) => !app.ignore.some((pattern) => matchesGlob(finding.file, pattern)));
+  const shown = knipFindings(report).filter((finding) => !isIgnoredPath(finding.file, app.ignore));
   const published = publishedFiles(manifest);
   const exposed = await exposedEnums(app);
   const kept = shown.filter((finding) => !(published.has(finding.file) && isExportFinding(finding)) && !isExposedMember(finding, exposed));
