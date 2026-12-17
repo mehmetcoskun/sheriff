@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chmod, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, readdir, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { appProfile } from '#src/profile/app-profile';
@@ -225,6 +225,19 @@ describe('sheriff sync and the files it leaves or rewrites', () => {
     await chmod(path, 0o600);
     expect((await sync(root, '--write')).code).toBe(0);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  // macOS's immutable flag lets the old file be read and the temporary one be written, so only the move over it fails.
+  it.skipIf(process.platform !== 'darwin')('leaves no temporary file behind when the move over the old file fails', async () => {
+    const root = await project({ 'api/.prettierrc.json': '{}\n' });
+    const target = join(root, 'api', '.prettierrc.json');
+    await runCommand(['chflags', 'uchg', target], root);
+    try {
+      expect((await sync(root, '--write')).code).not.toBe(0);
+      expect((await readdir(join(root, 'api'))).filter((name) => name.includes('.sheriff-'))).toEqual([]);
+    } finally {
+      await runCommand(['chflags', 'nouchg', target], root);
+    }
   });
 
   it('says nothing of a symbolic link whose file is already what sync would write', async () => {
