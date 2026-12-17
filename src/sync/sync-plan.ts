@@ -100,13 +100,15 @@ function packageChanges(manifest: JsonObject | null, profile: AppProfile): { mov
   };
 }
 
-// A name no pattern spells out, so only a pattern that takes everything under a folder (`**/gql/**`, `src/legacy/**`) matches it; one file of the folder is not the folder.
-const ANY_CHILD = 'sheriff-any-child';
+const WHOLE_TREE = '/**';
 
-// A line whose files a generated pattern already skips whole (`src/gql` under `**/gql/**`), or that names a file Prettier is never given, loses nothing.
+// A pattern ending in `/**` takes everything under whatever its base names (`src/legacy/**`, `**/gql/**`); no sample child is guessed, so a partial pattern (`src/legacy/s*`) never counts.
+const takesTree = (path: string, pattern: string): boolean => pattern.endsWith(WHOLE_TREE) && isIgnoredPath(path, [pattern.slice(0, -WHOLE_TREE.length)]);
+
+// A line loses nothing when Prettier is never given its file, when a pattern leaves out the path itself, or when one provably takes its whole tree; anything less blocks the write.
 function isCovered(line: string, patterns: string[]): boolean {
   const path = line.replace(/^\/|\/$/g, '');
-  return NOT_FORMATTED.test(path) || isIgnoredPath(path, patterns) || isIgnoredPath(`${path}/${ANY_CHILD}`, patterns);
+  return NOT_FORMATTED.test(path) || isIgnoredPath(path, patterns) || patterns.some((pattern) => takesTree(path, pattern));
 }
 
 // An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently.

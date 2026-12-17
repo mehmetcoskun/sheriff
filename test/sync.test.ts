@@ -187,6 +187,26 @@ describe('sheriff sync and the app’s own ignore lines', () => {
     expect(await readFile(join(root, 'api', '.prettierignore'), 'utf8')).toBe('src/legacy\n');
   });
 
+  it.each(['src/legacy/file', 'src/legacy/s*'])(
+    'keeps the folder line when sheriff.json leaves out only part of it (%s), and leaves settings, manifest and lock as they were',
+    async (pattern) => {
+      const root = await project({
+        'sheriff.json': JSON.stringify({ ignore: [pattern] }),
+        'api/.prettierignore': 'src/legacy\n',
+        'api/src/legacy/file': 'x\n',
+        'api/src/legacy/styles.ts': 'export const styles = 1;\n',
+        'api/src/legacy/other.ts': 'export const  other=1\n',
+      });
+      const files = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
+      const bytes = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+      const before = await bytes();
+      const { code, stdout } = await sync(root, '--write');
+      expect(code).toBe(1);
+      expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
+      expect(await bytes()).toEqual(before);
+    },
+  );
+
   it('drops a line a pattern of the profile covers whole, file or folder', async () => {
     const root = await project({
       'sheriff.json': JSON.stringify({ ignore: ['src/legacy/**'] }),
