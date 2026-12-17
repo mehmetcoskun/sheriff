@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { paramFindings } from '#src/steps/structure/params';
+import { contractCandidates, paramFindings } from '#src/steps/structure/params';
 import { parse } from './fixture';
 
 const TOO_MANY = 'fonksiyon 5 parametre alıyor (en çok 4); parametreleri bir nesnede topla';
@@ -143,5 +143,52 @@ describe('paramFindings GraphQL decorators by scope (S1)', () => {
     const local = ['  const Resolver = () => () => undefined;', '  const Query = Resolver;', '  const Args = (_name: string) => () => undefined;'];
     expect(count([imports, 'export function build() {', ...local, ...inner(''), '}'])).toBe(1);
     expect(count([imports, 'export function build() {', ...inner(''), '}'])).toBe(0);
+  });
+});
+
+describe('parameter reads and bodyless methods (S2)', () => {
+  const PARAMS = 'a1: string, a2: string, a3?: string, a4?: string, a5?: string';
+  const candidatesOf = (body: string[]): number =>
+    contractCandidates(
+      parse('src/a.ts', [
+        "import type { Provider } from 'auth-sdk';",
+        'export class OAuth implements Provider {',
+        `  exchange(${PARAMS}) {`,
+        ...body,
+        '    return a1 + a2;',
+        '  }',
+        '}',
+      ]),
+    ).length;
+
+  it('counts only a runtime read of the fifth parameter as using it', () => {
+    expect(candidatesOf(['    console.log(a5);'])).toBe(1);
+    expect(candidatesOf(['    const copy = [a5];', '    console.log(copy);'])).toBe(1);
+    expect(candidatesOf(['    a5 += "x";'])).toBe(1);
+    expect(candidatesOf([])).toBe(0);
+    expect(candidatesOf(['    a5 = undefined;'])).toBe(0);
+    expect(candidatesOf(['    [a5] = ["x"];'])).toBe(0);
+    expect(candidatesOf(['    ({ value: a5 } = { value: "x" });'])).toBe(0);
+    expect(candidatesOf(['    for (a5 of ["x"]) break;'])).toBe(0);
+    expect(candidatesOf(['    type Resource = typeof a5;', '    const typed: Resource | undefined = undefined;', '    console.log(typed);'])).toBe(0);
+    expect(candidatesOf(['    a5: for (;;) break a5;'])).toBe(0);
+  });
+
+  it('counts `arguments` as reading every position, unless a nested function owns it', () => {
+    expect(candidatesOf(['    console.log(arguments[4]);'])).toBe(1);
+    expect(candidatesOf(['    const later = function () { return arguments.length; };', '    console.log(later);'])).toBe(0);
+  });
+
+  it('fails five parameters on an overload signature, an abstract method and a declared class method', () => {
+    const source = parse('src/b.ts', [
+      'export class Overloaded {',
+      `  run(${PARAMS}): void;`,
+      '  run(...values: string[]) { return values; }',
+      '}',
+      `export abstract class Shape { abstract area(${PARAMS}): number; }`,
+      `declare class Native { call(${PARAMS}): void; }`,
+      'export const native = Native;',
+    ]);
+    expect(paramFindings(source).map((finding) => finding.line)).toEqual([2, 5, 6]);
   });
 });

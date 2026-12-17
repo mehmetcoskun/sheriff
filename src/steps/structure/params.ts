@@ -3,6 +3,7 @@ import { patternBindings } from '#src/source/bindings';
 import { GRAPHQL_PACKAGE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
 import { bindingOf, isShadowed } from '#src/source/scopes';
+import { isValueRead } from '#src/source/value-reads';
 import { nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
 import { isPropertyName } from './underscore-reads';
@@ -14,6 +15,7 @@ const QUERY = 'Query';
 const ARGS = 'Args';
 const THIS_PARAM = 'this';
 const NAMESPACE = 'NamespaceObject';
+const ARGUMENTS = 'arguments';
 
 // Each class and the scopes around it, so a decorator's name is looked up where it is written: a local binding hides the import.
 type ClassScopes = Map<number, AstNode[]>;
@@ -94,16 +96,25 @@ function countedParams(params: ParamPattern[]): number {
   return params.filter((param) => !(param.type === 'Identifier' && param.name === THIS_PARAM)).length;
 }
 
-// The position after the last parameter the body reads; a tail nobody reads could simply be dropped.
+// `arguments` belongs to the nearest non-arrow function around it, unless a binding of that name hides it.
+function isOwnArguments(fn: AstNode, ancestors: AstNode[]): boolean {
+  const owner = ancestors.findLast((ancestor) => ancestor.type === 'FunctionExpression' || ancestor.type === 'FunctionDeclaration');
+  return owner === fn && bindingOf(ARGUMENTS, ancestors) === null;
+}
+
+// The position after the last parameter the body reads for its value at run time; a tail nobody reads could simply be dropped, and `arguments` reads them all.
 function usedPositions(fn: MethodDefinition['value']): number {
   const params = fn.params.filter((param) => !(param.type === 'Identifier' && param.name === THIS_PARAM));
   const own = new Set(params.flatMap(patternBindings).map((binding) => binding.start));
   const read = new Set<string>();
+  let isEveryRead = false;
   walk(fn, (node, ancestors) => {
     const name = node.type === 'Identifier' ? nameOf(node) : null;
-    if (name === null || own.has(node.start) || isPropertyName(node, ancestors.at(-1))) return;
+    if (name === null || own.has(node.start) || isPropertyName(node, ancestors.at(-1)) || !isValueRead(node, ancestors)) return;
+    if (name === ARGUMENTS && isOwnArguments(fn, ancestors)) isEveryRead = true;
     if (bindingOf(name, ancestors)?.declaration === fn) read.add(name);
   });
+  if (isEveryRead) return params.length;
   const isRead = (param: ParamPattern): boolean => patternBindings(param).some((binding) => read.has(binding.name));
   return params.findLastIndex(isRead) + 1;
 }
@@ -131,6 +142,14 @@ export function contractCandidates(source: ParsedSource): ContractCandidate[] {
   };
   new Visitor({ ClassDeclaration: visit, ClassExpression: visit }).visit(source.program);
   return candidates;
+}
+
+// An overload signature is the same method's contract: it shares the exemption its implementation earned, and only that.
+function overloadsOfExempt(node: Class, exempt: Set<number>): number[] {
+  const methods = node.body.body.filter((member): member is MethodDefinition => member.type === 'MethodDefinition');
+  const keyOf = (member: MethodDefinition): string => `${member.static ? 'static ' : ''}${member.kind}:${nameOf(member.key) ?? ''}`;
+  const exemptKeys = new Set(methods.filter((member) => member.value.body !== null && exempt.has(member.value.start)).map(keyOf));
+  return methods.filter((member) => member.value.body === null && exemptKeys.has(keyOf(member))).map((member) => member.value.start);
 }
 
 function classScopes(source: ParsedSource, isNeeded: boolean): ClassScopes {
@@ -163,6 +182,7 @@ export function paramFindings(source: ParsedSource, contracts: Set<number> = new
     const start = nestConstructorStart(node, nest, around);
     if (start !== null) exempt.add(start);
     for (const query of graphqlQueryStarts(node, { ...imported, scopes: around })) exempt.add(query);
+    for (const signature of overloadsOfExempt(node, exempt)) exempt.add(signature);
   };
   new Visitor({
     ClassDeclaration: markClass,
@@ -171,6 +191,7 @@ export function paramFindings(source: ParsedSource, contracts: Set<number> = new
     FunctionExpression: check,
     ArrowFunctionExpression: check,
     TSDeclareFunction: check,
+    TSEmptyBodyFunctionExpression: check,
   }).visit(source.program);
   return findings;
 }

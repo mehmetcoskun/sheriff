@@ -119,3 +119,20 @@ describe('structureStep package interface parameters, proof of use (S1)', () => 
     ]);
   });
 });
+
+describe('structureStep package interface overloads (S2)', () => {
+  it('lets the overload signature of an exempt method share its exemption, and fails it beside a method that is not exempt', async () => {
+    const params = 'client: string, code: string, verifier?: string, redirect?: string, resource?: URL';
+    const service = [
+      "import type { Provider } from 'auth-sdk';",
+      'export class OAuth implements Provider {',
+      `  exchange(${params}): Promise<string>;`,
+      `  async exchange(${params}): Promise<string> {`,
+      '    return `${client}${code}${verifier ?? ""}${redirect ?? ""}${resource?.href ?? ""}`;',
+      '  }',
+      '  async revoke(_token: string): Promise<void> {}',
+      '}',
+    ];
+    expect((await run(service)).texts).toEqual([]);
+  });
+});
