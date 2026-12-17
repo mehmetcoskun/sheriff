@@ -136,7 +136,7 @@ describe('configStep Tailwind path', () => {
   it.each([
     ['a semicolon inside a string', 'a::after { content: "; @import \'tailwindcss\';"; }\n'],
     ['an escaped quote inside a string', 'a::after { content: "\\"; @import \'tailwindcss\';"; }\n'],
-    ['a nested block', "@media print { @import 'tailwindcss'; }\n"],
+    ['url(), which Tailwind leaves to the browser', "@import url('tailwindcss');\n@import url(tailwindcss);\n"],
     ['a comment that closes later', "/* ; */ a { b: c } /* @import 'tailwindcss'; */\n"],
   ])('finds no Tailwind import in %s (S2)', async (_form, css) => {
     const app = await sheriffApp({ ...files, 'src/styles/theme.css': css }, tailwind);
@@ -145,8 +145,9 @@ describe('configStep Tailwind path', () => {
 
   it.each([
     ['after a rule', 'a { color: red; }\n@import "tailwindcss/theme.css" layer(theme);\n'],
-    ['through url()', "@import url('tailwindcss');\n"],
     ['after a comment', "/* base */ @import 'tailwindcss';\n"],
+    ['with a comment before its target', "@import /* layer */ 'tailwindcss';\n"],
+    ['in a nested block, which Tailwind loads too', "@media print { @import 'tailwindcss'; }\n"],
   ])('finds a real top-level Tailwind import %s (S2)', async (_form, css) => {
     const app = await sheriffApp({ ...files, 'src/styles/theme.css': css }, tailwind);
     expect((await readObject(app, '.prettierrc.json'))['tailwindStylesheet']).toBe('./src/styles/theme.css');

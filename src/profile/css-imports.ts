@@ -1,7 +1,6 @@
 const IMPORT = '@import';
 const QUOTES = new Set(['"', "'"]);
-const IMPORT_TARGET = /^\s*(?:url\(\s*)?(['"])((?:\\.|(?!\1).)*)\1/s;
-const UNQUOTED_URL = /^\s*url\(\s*([^'")\s]+)\s*\)/;
+const QUOTED_TARGET = /^(['"])((?:\\.|(?!\1).)*)\1/s;
 
 type Scan = { text: string; index: number };
 
@@ -30,10 +29,15 @@ function statementEnd(text: string, start: number): number {
   return text.length;
 }
 
+// The quoted target after any whitespace and comments, as Tailwind reads it; `url(…)` is left to the browser and loads no Tailwind.
 function importTarget(statement: string): string | null {
-  const quoted = IMPORT_TARGET.exec(statement);
-  if (quoted) return quoted[2] ?? null;
-  return UNQUOTED_URL.exec(statement)?.[1] ?? null;
+  let index = 0;
+  while (index < statement.length) {
+    if (/\s/.test(statement[index] ?? '')) index += 1;
+    else if (statement.startsWith('/*', index)) index = afterComment({ text: statement, index });
+    else break;
+  }
+  return QUOTED_TARGET.exec(statement.slice(index))?.[2] ?? null;
 }
 
 function isImportAt(text: string, index: number): boolean {
@@ -46,24 +50,22 @@ function skipped(text: string, index: number): number | null {
   return QUOTES.has(text[index] ?? '') ? afterString({ text, index }) : null;
 }
 
-// What each top-level `@import` statement of a stylesheet loads, read as CSS reads it: strings with their escapes, comments and blocks are skipped, so text inside them is never a statement.
-export function topLevelImports(text: string): string[] {
+// What each `@import` statement of a stylesheet loads, read as CSS reads it: strings with their escapes and comments are skipped, so text inside them is never a statement; one in a block (`@media`) counts, as Tailwind loads it too.
+export function stylesheetImports(text: string): string[] {
   const targets: string[] = [];
-  let depth = 0;
   let isStatementStart = true;
   for (let index = 0; index < text.length;) {
     const next = skipped(text, index);
     if (next !== null) {
       isStatementStart &&= text.startsWith('/*', index);
       index = next;
-    } else if (depth === 0 && isStatementStart && isImportAt(text, index)) {
+    } else if (isStatementStart && isImportAt(text, index)) {
       const end = statementEnd(text, index + IMPORT.length);
       const target = importTarget(text.slice(index + IMPORT.length, end));
       if (target !== null) targets.push(target);
       index = end + 1;
     } else {
       const char = text[index] ?? '';
-      depth = Math.max(0, depth + (char === '{' ? 1 : 0) - (char === '}' ? 1 : 0));
       isStatementStart = ';{}'.includes(char) || (isStatementStart && /\s/.test(char));
       index += 1;
     }
