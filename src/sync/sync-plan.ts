@@ -36,11 +36,11 @@ export type SyncPlan = {
 };
 
 const LEGACY_KEYS = new Set([TAILWIND_STYLESHEET, TAILWIND_CONFIG]);
-// Scripts sheriff itself wrote before, when lint read the app's source folders only: `.` or plain folder names inside the app, never a flag, glob or `..`; sync may replace these, never a script of the app's own.
-const SHERIFF_SCRIPTS: Record<string, RegExp> = {
-  lint: /^oxlint --type-aware --deny-warnings (\.|\w[\w-]*(\/\w[\w-]*)*( \w[\w-]*(\/\w[\w-]*)*)*)$/,
-  format: /^prettier --write \.$/,
-};
+// The scripts sheriff itself wrote before, computed for this very app: lint read its source folders in order (`.` without any); sync may replace exactly these, never a script of the app's own or one whose folders have changed since.
+function sheriffScripts(app: App): Record<string, string> {
+  const folders = app.sourceDirs.length > 0 ? app.sourceDirs.join(' ') : '.';
+  return { lint: `oxlint --type-aware --deny-warnings ${folders}`, format: 'prettier --write .' };
+}
 // Groups a tool is moved out of: what the app installs for itself. A peer dependency is a promise to the app's users and stays.
 const INSTALLED_GROUPS = ['dependencies', 'optionalDependencies'];
 const IGNORE_COMMENT = /^\s*(#|$)/;
@@ -118,9 +118,10 @@ function ignoreBlocks(current: string | null, generated: string): string[] {
 // A script sheriff did not write is the app's own; sync shows it beside the generated one and leaves the change to the app.
 function scriptChanges(app: App, profile: AppProfile): { scripts: [string, string][]; blocked: string[] } {
   const changed = Object.entries(profile.scripts).filter(([name, command]) => app.scripts[name] !== command);
+  const previous = sheriffScripts(app);
   const isOwn = ([name]: [string, string]): boolean => {
     const current = app.scripts[name];
-    return current === undefined || (SHERIFF_SCRIPTS[name]?.test(current) ?? false);
+    return current === undefined || current === previous[name];
   };
   const blocked = changed
     .filter((script) => !isOwn(script))

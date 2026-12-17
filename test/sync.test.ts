@@ -227,15 +227,27 @@ describe('sheriff sync plan fidelity (S2)', () => {
     expect(JSON.parse(await readFile(join(root, 'api', 'package.json'), 'utf8')).scripts.lint).toBe(script);
   });
 
-  it.each(['oxlint --type-aware --deny-warnings src', 'oxlint --type-aware --deny-warnings src test', 'oxlint --type-aware --deny-warnings src/app'])(
-    'replaces the lint script old sheriff wrote: %j',
-    async (script) => {
-      const root = await project({ 'api/package.json': manifest({ devDependencies: { ...PINNED, typescript: '6' }, scripts: { lint: script } }) });
-      const { stdout } = await sync(root);
-      expect(stdout).toContain("  $ bun pm pkg set 'scripts.lint=oxlint --type-aware --deny-warnings .'");
-      expect(stdout).not.toContain("sheriff'in değil");
-    },
-  );
+  it.each([
+    ['oxlint --type-aware --deny-warnings src', {}],
+    ['oxlint --type-aware --deny-warnings src test', { 'api/test/main.test.ts': 'export {};\n' }],
+    ['oxlint --type-aware --deny-warnings .', { 'api/src/main.ts': '' }],
+  ])('replaces the lint script old sheriff wrote for these very folders: %j', async (script, files) => {
+    const root = await project({ 'api/package.json': manifest({ devDependencies: { ...PINNED, typescript: '6' }, scripts: { lint: script } }), ...files });
+    const { stdout } = await sync(root);
+    expect(stdout).not.toContain("sheriff'in değil");
+  });
+
+  it.each([
+    ['oxlint --type-aware --deny-warnings scripts/custom', { 'api/scripts/custom/run.ts': 'export {};\n' }],
+    ['oxlint --type-aware --deny-warnings src', { 'api/test/main.test.ts': 'export {};\n' }],
+    ['oxlint --type-aware --deny-warnings src/app', {}],
+  ])('keeps a folder script old sheriff could not have written for this app: %j', async (script, files) => {
+    const root = await project({ 'api/package.json': manifest({ devDependencies: { ...PINNED, typescript: '6' }, scripts: { lint: script } }), ...files });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain(`betik lint sheriff'in değil: ${JSON.stringify(script)}`);
+    expect(JSON.parse(await readFile(join(root, 'api', 'package.json'), 'utf8')).scripts.lint).toBe(script);
+  });
 
   it('moves TypeScript out of dependencies with the version the app chose, and leaves a peer dependency alone', async () => {
     const root = await project({ 'api/package.json': manifest({ dependencies: { typescript: '5.9.3' }, devDependencies: PINNED }) });
