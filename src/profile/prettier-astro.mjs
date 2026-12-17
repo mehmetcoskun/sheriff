@@ -37,10 +37,24 @@ function staticClass(node, text) {
   return text.slice(start, end) === value.value ? { start, end, value: value.value } : null;
 }
 
+const isIgnoreComment = (node) => node?.type === 'AstroComment' && node.value.trim() === 'prettier-ignore';
+const isBlank = (node) => node?.type === 'JSXText' && node.value.trim() === '';
+
+// The node after a prettier-ignore comment, blank text between them aside, is left whole, as Prettier leaves it.
+function unignored(nodes) {
+  let isIgnored = false;
+  return nodes.filter((node) => {
+    if (isBlank(node)) return true;
+    const isKept = !isIgnored;
+    isIgnored = isIgnoreComment(node);
+    return isKept;
+  });
+}
+
 function staticClasses(root, text) {
   const found = [];
   const visit = (node) => {
-    if (Array.isArray(node)) node.forEach(visit);
+    if (Array.isArray(node)) unignored(node).forEach(visit);
     else if (node && typeof node === 'object') {
       const attribute = node.type === 'JSXAttribute' ? staticClass(node, text) : null;
       if (attribute) found.push(attribute);

@@ -65,6 +65,14 @@ describe('Astro formatting with Tailwind (S2, consult-5)', () => {
     expect(await formatted(app, once)).toBe(once);
   });
 
+  it('leaves the classes of an element under prettier-ignore as written, and still sorts its neighbours', async () => {
+    const app = await astroApp();
+    const page = '<div>\n  <!-- prettier-ignore -->\n  <p class="p-4 flex">x</p>\n  <p class="p-4 flex">y</p>\n</div>\n';
+    const once = await formatted(app, page);
+    expect(once).toContain('<!-- prettier-ignore -->\n  <p class="p-4 flex">x</p>');
+    expect(once).toContain('<p class="flex p-4">y</p>');
+  });
+
   it('fails an unsorted static class in the format step and passes the formatted page', async () => {
     const app = await astroApp({ 'src/components/icon.astro': '<i></i>\n' });
     const once = await formatted(app, PAGE);
