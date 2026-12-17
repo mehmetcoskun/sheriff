@@ -289,6 +289,8 @@ describe('configStep lint exceptions', () => {
       'eslint-plugin-unicorn/filename-case',
       'import/no-cycle',
       'eslint/max-params',
+      'react/rules-of-hooks',
+      'rules-of-hooks',
     ];
     const unknown = ['no-debugger', 'Eslint/No-Console', 'foo/bar', 'unicorn/no-null'];
     const lintExceptions = [...core, ...unknown].map((rule) => ({ rule, files: ['src/a.tsx'], reason }));

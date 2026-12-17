@@ -19,6 +19,8 @@ const CORE_RULES = [
   'import/no-cycle',
   'unicorn/filename-case',
   'typescript/ban-ts-comment',
+  // Hook call order is React's own contract: a conditional hook breaks every render after it, whatever the file.
+  'react/rules-of-hooks',
   // Sheriff checks these itself with the AST; an oxlint setting would only hide that they moved.
   'eslint/max-params',
   'eslint/id-length',
