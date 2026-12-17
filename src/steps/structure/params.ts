@@ -1,7 +1,11 @@
 import { Visitor, type Class, type Decorator, type Expression, type MethodDefinition, type ParamPattern } from 'oxc-parser';
+import { patternBindings } from '#src/source/bindings';
 import { GRAPHQL_PACKAGE } from '#src/source/known-names';
 import type { ParsedSource } from '#src/source/parse-source';
+import { bindingOf, isShadowed } from '#src/source/scopes';
+import { nameOf, walk, type AstNode } from '#src/source/walk';
 import type { Finding } from '#src/types';
+import { isPropertyName } from './underscore-reads';
 
 const MAX_PARAMS = 4;
 const NEST_PACKAGE = /^@nestjs\//;
@@ -10,6 +14,9 @@ const QUERY = 'Query';
 const ARGS = 'Args';
 const THIS_PARAM = 'this';
 const NAMESPACE = 'NamespaceObject';
+
+// Each class and the scopes around it, so a decorator's name is looked up where it is written: a local binding hides the import.
+type ClassScopes = Map<number, AstNode[]>;
 
 // A method over the limit whose class implements an interface: the type checker decides whether a package's member fixes its signature.
 export type ContractCandidate = { name: string; start: number; end: number; count: number; functionStart: number };
@@ -45,32 +52,37 @@ function decoratorName(decorator: Decorator): string {
 }
 
 // Which `@nestjs/graphql` export a decorator is, through an alias or a namespace; null for anything else, a local decorator of the same name included.
-function graphqlExport(decorator: Decorator, graphql: ReturnType<typeof graphqlNames>): string | null {
+type GraphqlNames = ReturnType<typeof graphqlNames> & { scopes: AstNode[] };
+
+function graphqlExport(decorator: Decorator, graphql: GraphqlNames): string | null {
   const callee = calleeOf(decorator);
+  const local = decoratorName(decorator);
+  if (isShadowed(local, graphql.scopes)) return null;
   if (callee.type === 'Identifier') return graphql.named.get(callee.name) ?? null;
   const isNamespaced = callee.type === 'MemberExpression' && callee.object.type === 'Identifier' && graphql.namespaces.has(callee.object.name);
   return isNamespaced && callee.property.type === 'Identifier' ? callee.property.name : null;
 }
 
 // Nest builds these classes itself and injects every constructor parameter, so the list grows with the dependencies.
-function nestConstructorStart(node: Class, nest: Set<string>): number | null {
-  if (!node.decorators.some((decorator) => nest.has(decoratorName(decorator)))) return null;
+function nestConstructorStart(node: Class, nest: Set<string>, scopes: AstNode[]): number | null {
+  const isNest = (decorator: Decorator): boolean => nest.has(decoratorName(decorator)) && !isShadowed(decoratorName(decorator), scopes);
+  if (!node.decorators.some(isNest)) return null;
   const constructor = node.body.body.find((member) => member.type === 'MethodDefinition' && member.kind === 'constructor');
   return constructor?.type === 'MethodDefinition' ? constructor.value.start : null;
 }
 
-// `@Args('name', …)`: the GraphQL field's argument is named by the API, not by the code.
-function isNamedArgs(param: ParamPattern | { decorators?: Decorator[] }, graphql: ReturnType<typeof graphqlNames>): boolean {
+// `@Args('name', …)` and nothing else on the parameter: the GraphQL field's argument is named by the API, not by the code.
+function isNamedArgs(param: ParamPattern | { decorators?: Decorator[] }, graphql: GraphqlNames): boolean {
   const decorators = 'decorators' in param ? (param.decorators ?? []) : [];
-  return decorators.some((decorator) => {
-    const { expression } = decorator;
-    const [first] = expression.type === 'CallExpression' ? expression.arguments : [];
-    return graphqlExport(decorator, graphql) === ARGS && first?.type === 'Literal' && typeof first.value === 'string';
-  });
+  const [decorator] = decorators;
+  if (decorators.length !== 1 || !decorator) return false;
+  const { expression } = decorator;
+  const [first] = expression.type === 'CallExpression' ? expression.arguments : [];
+  return graphqlExport(decorator, graphql) === ARGS && first?.type === 'Literal' && typeof first.value === 'string' && first.value.trim() !== '';
 }
 
 // A GraphQL query's arguments are its public API: a `@Query` method of a `@Resolver` class whose every parameter is a named `@Args`.
-function graphqlQueryStarts(node: Class, graphql: ReturnType<typeof graphqlNames>): number[] {
+function graphqlQueryStarts(node: Class, graphql: GraphqlNames): number[] {
   if (!node.decorators.some((decorator) => graphqlExport(decorator, graphql) === RESOLVER)) return [];
   return node.body.body.flatMap((member) => {
     if (member.type !== 'MethodDefinition' || !member.decorators.some((decorator) => graphqlExport(decorator, graphql) === QUERY)) return [];
@@ -82,11 +94,28 @@ function countedParams(params: ParamPattern[]): number {
   return params.filter((param) => !(param.type === 'Identifier' && param.name === THIS_PARAM)).length;
 }
 
+// The position after the last parameter the body reads; a tail nobody reads could simply be dropped.
+function usedPositions(fn: MethodDefinition['value']): number {
+  const params = fn.params.filter((param) => !(param.type === 'Identifier' && param.name === THIS_PARAM));
+  const own = new Set(params.flatMap(patternBindings).map((binding) => binding.start));
+  const read = new Set<string>();
+  walk(fn, (node, ancestors) => {
+    const name = node.type === 'Identifier' ? nameOf(node) : null;
+    if (name === null || own.has(node.start) || isPropertyName(node, ancestors.at(-1))) return;
+    if (bindingOf(name, ancestors)?.declaration === fn) read.add(name);
+  });
+  const isRead = (param: ParamPattern): boolean => patternBindings(param).some((binding) => read.has(binding.name));
+  return params.findLastIndex(isRead) + 1;
+}
+
+// Only an instance method with a body whose read parameters reach past the limit; a static method, an overload signature or an unread tail is no contract's doing.
 function contractCandidate(member: MethodDefinition): ContractCandidate | null {
   const count = countedParams(member.value.params);
   // A rest parameter would only hide the count, so it never earns the exception.
   const hasRest = member.value.params.some((param) => param.type === 'RestElement');
-  if (count <= MAX_PARAMS || hasRest || member.computed || member.key.type !== 'Identifier') return null;
+  const isPlain = !member.static && !member.computed && member.value.body !== null;
+  if (count <= MAX_PARAMS || hasRest || !isPlain || member.key.type !== 'Identifier') return null;
+  if (usedPositions(member.value) <= MAX_PARAMS) return null;
   return { name: member.key.name, start: member.key.start, end: member.key.end, count, functionStart: member.value.start };
 }
 
@@ -104,10 +133,20 @@ export function contractCandidates(source: ParsedSource): ContractCandidate[] {
   return candidates;
 }
 
+function classScopes(source: ParsedSource, isNeeded: boolean): ClassScopes {
+  const scopes: ClassScopes = new Map();
+  if (!isNeeded) return scopes;
+  walk(source.program, (node, ancestors) => {
+    if (node.type === 'ClassDeclaration' || node.type === 'ClassExpression') scopes.set(node.start, [...ancestors]);
+  });
+  return scopes;
+}
+
 // `contracts`: function starts whose count a package interface was proven to fix.
 export function paramFindings(source: ParsedSource, contracts: Set<number> = new Set()): Finding[] {
   const nest = nestNames(source);
-  const graphql = graphqlNames(source);
+  const imported = graphqlNames(source);
+  const scopes = classScopes(source, nest.size + imported.named.size + imported.namespaces.size > 0);
   const exempt = new Set<number>(contracts);
   const findings: Finding[] = [];
   const check = (node: { start: number; params: ParamPattern[] }): void => {
@@ -120,9 +159,10 @@ export function paramFindings(source: ParsedSource, contracts: Set<number> = new
     });
   };
   const markClass = (node: Class): void => {
-    const start = nestConstructorStart(node, nest);
+    const around = scopes.get(node.start) ?? [];
+    const start = nestConstructorStart(node, nest, around);
     if (start !== null) exempt.add(start);
-    for (const query of graphqlQueryStarts(node, graphql)) exempt.add(query);
+    for (const query of graphqlQueryStarts(node, { ...imported, scopes: around })) exempt.add(query);
   };
   new Visitor({
     ClassDeclaration: markClass,

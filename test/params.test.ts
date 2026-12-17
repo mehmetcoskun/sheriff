@@ -109,3 +109,39 @@ describe('paramFindings GraphQL query arguments (KK 10)', () => {
     expect(lines(controller)).toBe(1);
   });
 });
+
+describe('paramFindings GraphQL decorators by scope (S1)', () => {
+  const named = "customers(@Args('a1') a1: string, @Args('a2') a2: string, @Args('a3') a3: string, @Args('a4') a4: string, @Args('a5') a5: string)";
+  const imports = "import { Args, Query, Resolver, ResolveField, Subscription, Context } from '@nestjs/graphql';";
+  const resolverClass = (method: string, decorator = '@Query(() => String)'): string[] => [
+    '@Resolver()',
+    'export class CustomersResolver {',
+    `  ${decorator}`,
+    `  ${method} { return a1; }`,
+    '}',
+  ];
+  const count = (lines: string[]): number => paramFindings(parse('src/a.resolver.ts', lines)).length;
+
+  it('fails an empty @Args name, a second decorator on the parameter, @ResolveField and @Subscription', () => {
+    expect(count([imports, ...resolverClass(named)])).toBe(0);
+    expect(count([imports, ...resolverClass(named.replace("@Args('a5')", "@Args('')"))])).toBe(1);
+    expect(count([imports, ...resolverClass(named.replace("@Args('a5')", "@Args('a5') @Context()"))])).toBe(1);
+    expect(count([imports, ...resolverClass(named, '@ResolveField(() => String)')])).toBe(1);
+    expect(count([imports, ...resolverClass(named, '@Subscription(() => String)')])).toBe(1);
+  });
+
+  it('fails decorators a local name hides, by namespace or by name, though the module imports the real ones', () => {
+    const inner = (prefix: string): string[] => [
+      `  return @${prefix}Resolver() class CustomersResolver {`,
+      `    @${prefix}Query(() => String)`,
+      `    ${named.replaceAll('@Args', `@${prefix}Args`)} { return a1; }`,
+      '  };',
+    ];
+    const spaced = ["import * as gql from '@nestjs/graphql';", 'export function make(gql: Record<string, () => () => void>) {', ...inner('gql.'), '}'];
+    expect(count(spaced)).toBe(1);
+    expect(count(spaced.toSpliced(1, 1, 'export function make() {'))).toBe(0);
+    const local = ['  const Resolver = () => () => undefined;', '  const Query = Resolver;', '  const Args = (_name: string) => () => undefined;'];
+    expect(count([imports, 'export function build() {', ...local, ...inner(''), '}'])).toBe(1);
+    expect(count([imports, 'export function build() {', ...inner(''), '}'])).toBe(0);
+  });
+});

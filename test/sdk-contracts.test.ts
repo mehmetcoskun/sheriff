@@ -10,6 +10,10 @@ const SDK = {
     '  exchange(client: string, code: string, verifier?: string, redirect?: string, resource?: URL): Promise<string>;',
     '  revoke(token: string): Promise<void>;',
     '}',
+    'export interface Optional {',
+    '  refresh?(client: string, code: string, verifier?: string, redirect?: string, resource?: URL): Promise<string>;',
+    '}',
+    'export class Base {}',
     '',
   ].join('\n'),
 };
@@ -62,5 +66,56 @@ describe('structureStep package interface parameters (KK 10)', () => {
     const { texts, notes } = await run(service);
     expect(texts).toEqual([TOO_MANY(5), TOO_MANY(6), TOO_MANY(5), TOO_MANY(5)]);
     expect(notes).toEqual([]);
+  });
+});
+
+describe('structureStep package interface parameters, proof of use (S1)', () => {
+  const reads = '{ return `${a1}${a2}${a5?.href ?? ""}`; }';
+  const five = 'a1: string, a2: string, a3?: string, a4?: string, a5?: URL';
+
+  it('fails an unread optional tail, a static method, a member the interface lacks and a member merged in by the app', async () => {
+    const service = [
+      "import type { Provider } from 'auth-sdk';",
+      "declare module 'auth-sdk' { interface Provider { merged?(a1: string, a2: string, a3?: string, a4?: string, a5?: URL): Promise<string>; } }",
+      'export class Tail implements Provider {',
+      '  async exchange(a1: string, a2: string, a3?: string, a4?: string, a5?: URL): Promise<string> { return `${a1}${a2}`; }',
+      '  async revoke(): Promise<void> {}',
+      '}',
+      'export class Static implements Provider {',
+      `  static async exchange(${five}): Promise<string> ${reads}`,
+      '  async exchange(a1: string): Promise<string> { return a1; }',
+      '  async revoke(): Promise<void> {}',
+      `  async other(${five}): Promise<string> ${reads}`,
+      `  async merged(${five}): Promise<string> ${reads}`,
+      '}',
+    ];
+    const { texts, notes } = await run(service);
+    expect(texts).toEqual([TOO_MANY(5), TOO_MANY(5), TOO_MANY(5), TOO_MANY(5)]);
+    expect(notes).toEqual([]);
+  });
+
+  it('proves an optional member, an implements clause after a comment and an overloaded method once', async () => {
+    const service = [
+      "import { Base, type Optional, type Provider } from 'auth-sdk';",
+      'export class Refresh implements Optional {',
+      `  async refresh(${five}): Promise<string> ${reads}`,
+      '}',
+      'export class Commented extends Base /* auth */ implements Provider {',
+      `  async exchange(${five}): Promise<string> ${reads}`,
+      '  async revoke(): Promise<void> {}',
+      '}',
+      'export class Overloaded implements Provider {',
+      `  async exchange(${five}): Promise<string>;`,
+      `  async exchange(${five}): Promise<string> ${reads}`,
+      '  async revoke(): Promise<void> {}',
+      '}',
+    ];
+    const { texts, notes } = await run(service);
+    expect(texts).toEqual([]);
+    expect(notes).toEqual([
+      'istisna: refresh 5 parametre; imzayı auth-sdk arayüzü belirliyor',
+      'istisna: exchange 5 parametre; imzayı auth-sdk arayüzü belirliyor',
+      'istisna: exchange 5 parametre; imzayı auth-sdk arayüzü belirliyor',
+    ]);
   });
 });

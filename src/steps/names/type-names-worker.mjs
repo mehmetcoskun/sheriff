@@ -14,7 +14,6 @@ const COMPARE = 'compare';
 const CASE = 'case';
 const CALL_SIGNATURE = 0;
 const CONTRACT = 'contract';
-const IMPLEMENTS = /^\s*implements\b/;
 const NODE_MODULES = '/node_modules/';
 
 // The node a query names: same text, ending where the name ends (TypeScript counts leading trivia into pos).
@@ -129,11 +128,11 @@ function isNamedLiteral(checker, node, query) {
 const signaturesOf = (checker, type) => (type ? Array.from(checker.getSignaturesOfType(type, CALL_SIGNATURE)) : []);
 const parameterCount = (signature) => Array.from(signature.getParameters?.() ?? signature.parameters ?? []).length;
 
-// The same-named members of what the method's class implements; `extends` is no contract.
-function implementedMembers(checker, node, source) {
+// The same-named members of what the method's class implements, told by the clause's own keyword token; `extends` is no contract.
+function implementedMembers(checker, node, implementsKind) {
   const member = node.parent;
   const owner = member?.name?.end === node.end ? member.parent : undefined;
-  const clauses = Array.from(owner?.heritageClauses ?? []).filter((clause) => IMPLEMENTS.test(source.text.slice(clause.pos, clause.end)));
+  const clauses = Array.from(owner?.heritageClauses ?? []).filter((clause) => clause.token === implementsKind);
   return clauses.flatMap((clause) =>
     Array.from(clause.types ?? []).flatMap((typeNode) => {
       const type = checker.getTypeAtLocation(typeNode);
@@ -147,7 +146,8 @@ function implementedMembers(checker, node, source) {
 function contractFrom(checker, node, property, declarationTarget) {
   const declarations = Array.from(property.declarations ?? []).map(declarationTarget);
   if (declarations.length === 0 || !declarations.every((target) => target.file.includes(NODE_MODULES))) return null;
-  const contract = checker.getTypeOfSymbolAtLocation(property, node);
+  // An optional member is `T | undefined`, whose call signatures are T's.
+  const contract = checker.getNonNullableType(checker.getTypeOfSymbolAtLocation(property, node));
   const signatures = signaturesOf(checker, contract);
   if (signatures.length === 0 || signatures.some((signature) => signature.hasRestParameter === true)) return null;
   const own = checker.getTypeAtLocation(node);
@@ -156,16 +156,16 @@ function contractFrom(checker, node, property, declarationTarget) {
 }
 
 // The member of an implemented interface declared in a package, which fixes this method's positional signature; a local interface fixes nothing.
-function contractOf(checker, node, source, declarationTarget) {
-  for (const property of implementedMembers(checker, node, source)) {
+function contractOf(checker, node, implementsKind, declarationTarget) {
+  for (const property of implementedMembers(checker, node, implementsKind)) {
     const contract = contractFrom(checker, node, property, declarationTarget);
     if (contract) return contract;
   }
   return null;
 }
 
-function answer({ checker, declarationTarget, source }, node, query) {
-  if (query.kind === CONTRACT) return { contract: contractOf(checker, node, source, declarationTarget) };
+function answer({ checker, declarationTarget, implementsKind }, node, query) {
+  if (query.kind === CONTRACT) return { contract: contractOf(checker, node, implementsKind, declarationTarget) };
   if (query.kind === LITERAL) return { isNamed: isNamedLiteral(checker, node, query) };
   if (query.kind === PROPS) return { targets: propsTargets(checker, node, declarationTarget) };
   if (query.kind === TYPE) {
@@ -200,11 +200,13 @@ function classicProgram(typescriptDir, project) {
   const program = ts.createProgram({ rootNames: config.fileNames, options: config.options, projectReferences: config.projectReferences });
   const declarationTarget = (declaration) => ({ file: real(declaration.getSourceFile().fileName), end: declaration.name?.end ?? declaration.end });
   const names = program.getSourceFiles().map((source) => source.fileName);
-  return { checker: program.getTypeChecker(), sourceOf: byRealPath(names, (file) => program.getSourceFile(file)), declarationTarget, close: () => undefined };
+  const sourceOf = byRealPath(names, (file) => program.getSourceFile(file));
+  return { checker: program.getTypeChecker(), sourceOf, declarationTarget, implementsKind: ts.SyntaxKind.ImplementsKeyword, close: () => undefined };
 }
 
 async function nativeProgram(typescriptDir, project) {
   const { API } = await import(join(typescriptDir, 'dist', 'api', 'sync', 'api.js'));
+  const { SyntaxKind } = await import(join(typescriptDir, 'dist', 'ast', 'index.js'));
   const api = new API({ cwd: process.cwd() });
   const [opened] = api.updateSnapshot({ openProjects: [project] }).getProjects();
   if (!opened) throw new Error(`tsconfig okunamadı: ${project}`);
@@ -213,7 +215,7 @@ async function nativeProgram(typescriptDir, project) {
     return { file: real(handle.path), end: declaration?.name?.end ?? declaration?.end ?? 0 };
   };
   const sourceOf = byRealPath(opened.program.getSourceFileNames(), (file) => opened.program.getSourceFile(file));
-  return { checker: opened.checker, sourceOf, declarationTarget, close: () => api.close() };
+  return { checker: opened.checker, sourceOf, declarationTarget, implementsKind: SyntaxKind.ImplementsKeyword, close: () => api.close() };
 }
 
 const input = JSON.parse(readFileSync(0, 'utf8'));
@@ -224,7 +226,7 @@ try {
   const answers = input.queries.map((query) => {
     const source = program.sourceOf(query.file);
     const node = source ? findIdentifier(source, query) : null;
-    if (node) return { ...query, isFound: true, ...answer({ checker: program.checker, declarationTarget: program.declarationTarget, source }, node, query) };
+    if (node) return { ...query, isFound: true, ...answer(program, node, query) };
     return { ...query, isFound: false, isInProgram: source !== undefined };
   });
   process.stdout.write(JSON.stringify({ answers }));
