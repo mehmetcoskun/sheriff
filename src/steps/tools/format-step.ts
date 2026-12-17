@@ -2,7 +2,7 @@ import { rm } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { appProfile, PRETTIER_CONFIG } from '#src/profile/app-profile';
 import { refereePrettier, writeSetting } from '#src/profile/referee-settings';
-import { CONFIG_OPTION } from '#src/profile/setting-keys';
+import { CONFIG_OPTION, END_OF_OPTIONS } from '#src/profile/setting-keys';
 import { ASTRO_FILE } from '#src/source/astro-source';
 import { BUN, NOT_FORMATTED, PRETTIER_PACKAGE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
@@ -39,6 +39,7 @@ async function checkChunk(dir: string, config: string, files: string[], astroPar
     devNull,
     CONFIG_OPTION,
     config,
+    END_OF_OPTIONS,
     ...files,
   ];
   const { code, output } = await runCommand(argv, dir);

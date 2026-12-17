@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { manifestBin, packageBin } from '#src/source/package-bin';
 import { runCommand } from '#src/source/run-command';
+import { formatStep } from '#src/steps/tools/format-step';
 import { lintStep } from '#src/steps/tools/lint-step';
 import { typesStep } from '#src/steps/tools/types-step';
 import { findingsOf, linkTools, makeApp, makeProject, writeProfile } from './fixture';
@@ -115,6 +116,15 @@ describe('lintStep file list', () => {
       'src/page.astro:2',
       'src/page.astro:6',
     ]);
+  });
+});
+
+describe('referee file lists with a name that reads as a flag (S2)', () => {
+  it('lints and format-checks a file whose name starts with a dash', async () => {
+    const dir = await makeProject({ ...PROJECT, '-draft.ts': 'export const bad: any =  1;\n', 'src/clean.ts': 'export const valid = true;\n' });
+    const app = makeApp(dir, { hasReact: false });
+    expect(await lintStep.run(app, dir)).toEqual([expect.objectContaining({ file: '-draft.ts', text: expect.stringContaining('no-explicit-any') })]);
+    expect(await formatStep.run(app, dir)).toContainEqual({ file: '-draft.ts', text: 'prettier biçiminde değil' });
   });
 });
 

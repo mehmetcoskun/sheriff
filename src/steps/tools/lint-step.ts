@@ -3,6 +3,7 @@ import { missingAstroTypes } from '#src/apps/astro-types';
 import { appProfile, type AppProfile } from '#src/profile/app-profile';
 import { diagnosticRule } from '#src/profile/lint-exceptions';
 import { refereeOxlint, writeSetting } from '#src/profile/referee-settings';
+import { END_OF_OPTIONS } from '#src/profile/setting-keys';
 import { FORMAT_OPTION, LINTED_FILE, OXLINT_BIN, OXLINT_CONFIG, PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { manifestBin, packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
@@ -56,7 +57,18 @@ function diagnosticFindings(stdout: string): RuleFinding[] | null {
 
 async function lintChunk(app: App, config: string, files: string[]): Promise<RuleFinding[]> {
   // `--no-ignore`: the file list is sheriff's, so an .eslintignore or .oxlintignore in the app cannot take a file out of it.
-  const argv = [packageBin('oxlint', OXLINT_BIN), '-c', config, '--no-ignore', '--type-aware', '--deny-warnings', FORMAT_OPTION, OXLINT_FORMAT, ...files];
+  const argv = [
+    packageBin('oxlint', OXLINT_BIN),
+    '-c',
+    config,
+    '--no-ignore',
+    '--type-aware',
+    '--deny-warnings',
+    FORMAT_OPTION,
+    OXLINT_FORMAT,
+    END_OF_OPTIONS,
+    ...files,
+  ];
   const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
   const { code, stdout, output } = await runCommand(argv, app.dir, { env });
   const findings = diagnosticFindings(stdout);
