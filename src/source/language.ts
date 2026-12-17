@@ -9,6 +9,9 @@ const TURKISH_WORDS = new Set(
 );
 // Turkish words that are also English, code or a locale code (`var`, `en`, `de`); alone they prove nothing, beside a real sign they count.
 const WEAK_WORDS = new Set(['var', 'en', 'de', 'da', 'ne']);
+// Unaccented Turkish that is no function word ("en fazla 100 bildirim kabul eder", "en alta inilir"): not enough alone, it turns a weak word into a sign when no English function word is there.
+const TURKISH_BODY_WORDS = new Set('fazla kabul eder olur burada orada tek yeni alta'.split(' '));
+const TURKISH_BODY_SUFFIX = /\p{L}{2,}(ilir|ılır|ulur|ülür|acak|ecek|meyen|mayan)$/u;
 const ENGLISH_WORDS = new Set(
   (
     'the a an and or but of to in on at by for with from into is are was were be been it its this that these those as so if not no ' +
@@ -65,7 +68,10 @@ function languageScore(text: string): LanguageScore {
   const strong = strongWords.length + turkishLetters.length;
   const weak = lower.filter((word) => WEAK_WORDS.has(word)).length;
   const english = lower.filter((word) => ENGLISH_WORDS.has(word)).length;
-  return { turkish: strong > 0 ? strong + weak : 0, english, words: words.length };
+  const body = lower.filter((word) => TURKISH_BODY_WORDS.has(word) || TURKISH_BODY_SUFFIX.test(word)).length;
+  const isPlainTurkish = weak > 0 && body > 0 && english === 0;
+  const signed = strong > 0 ? strong + weak : 0;
+  return { turkish: signed || (isPlainTurkish ? weak + body : 0), english, words: words.length };
 }
 
 // Turkish when it outweighs English, or when it has a Turkish sign and no English function word at all.

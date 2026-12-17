@@ -147,3 +147,21 @@ describe('comment language edge cases (S2)', () => {
       expect([line, isRed(line)]).toEqual([line, true]);
   });
 });
+
+describe('comment language: plain Turkish with a weak word (S3)', () => {
+  const isRed = (line: string): boolean => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length > 0;
+
+  it('reads a weak word beside an unaccented Turkish body as Turkish when no English function word is there', () => {
+    for (const line of [
+      '// Expo tek istekte en fazla 100 bildirim kabul eder.',
+      '// Listede tek tek sorulacak en fazla bilinmeyen gizli kimlik.',
+      '// Yeni mesajda en alta inilir.',
+    ])
+      expect([line, isRed(line)]).toEqual([line, true]);
+  });
+
+  it('still reads English with a weak word and no Turkish body as English', () => {
+    for (const line of ['// var hoisting quirk', '// Hoist var declarations', '// Supported: en, de, fr', '// Max retries per batch: en route'])
+      expect([line, isRed(line)]).toEqual([line, false]);
+  });
+});
