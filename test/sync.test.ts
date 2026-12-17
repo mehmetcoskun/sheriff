@@ -172,6 +172,29 @@ describe('sheriff sync write safety (S2)', () => {
   });
 });
 
+describe('sheriff sync and the app’s own ignore lines', () => {
+  it('keeps a folder line that sheriff.json leaves out only one file of, and blocks the write', async () => {
+    const root = await project({
+      'sheriff.json': JSON.stringify({ ignore: ['src/legacy/file'] }),
+      'api/.prettierignore': 'src/legacy\n',
+      'api/src/legacy/file': 'x\n',
+      'api/src/legacy/other.ts': 'export const  other=1\n',
+    });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
+    expect(await readFile(join(root, 'api', '.prettierignore'), 'utf8')).toBe('src/legacy\n');
+  });
+
+  it('drops a line a pattern of the profile covers whole, file or folder', async () => {
+    const root = await project({
+      'sheriff.json': JSON.stringify({ ignore: ['src/legacy/**'] }),
+      'api/.prettierignore': 'src/gql\nsrc/routeTree.gen.ts\nsrc/legacy\n',
+    });
+    expect((await sync(root)).stdout).not.toContain('profilde yok');
+  });
+});
+
 describe('sheriff sync run from an app folder', () => {
   it('puts the lock of the workspace root back too when a bun command fails', async () => {
     const root = await project({

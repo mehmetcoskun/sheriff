@@ -1,5 +1,5 @@
 import { existsSync, lstatSync } from 'node:fs';
-import { join, matchesGlob } from 'node:path';
+import { join } from 'node:path';
 import { gt, valid } from 'semver';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
@@ -9,6 +9,7 @@ import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { lockedSpec, lockFile } from '#src/source/bun-lock';
 import { specIn } from '#src/source/dependency-spec';
+import { isIgnoredPath } from '#src/source/ignore-match';
 import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { hasComments, parseJsonc } from '#src/source/parse-jsonc';
 import { readConfigObject } from '#src/source/read-json';
@@ -98,10 +99,13 @@ function packageChanges(manifest: JsonObject | null, profile: AppProfile): { mov
   };
 }
 
-// A line whose files a generated pattern already skips (`src/gql` under `**/gql/**`), or that names a file Prettier is never given, loses nothing.
+// A name no pattern spells out, so only a pattern that takes everything under a folder (`**/gql/**`, `src/legacy/**`) matches it; one file of the folder is not the folder.
+const ANY_CHILD = 'sheriff-any-child';
+
+// A line whose files a generated pattern already skips whole (`src/gql` under `**/gql/**`), or that names a file Prettier is never given, loses nothing.
 function isCovered(line: string, patterns: string[]): boolean {
   const path = line.replace(/^\/|\/$/g, '');
-  return NOT_FORMATTED.test(path) || patterns.some((pattern) => [path, `${path}/file`].some((candidate) => matchesGlob(candidate, pattern)));
+  return NOT_FORMATTED.test(path) || isIgnoredPath(path, patterns) || isIgnoredPath(`${path}/${ANY_CHILD}`, patterns);
 }
 
 // An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently.
