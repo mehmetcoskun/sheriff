@@ -97,7 +97,7 @@ describe('sheriff sync safety', () => {
       '.prettierrc.json okunamıyor ya da nesne değil (JSON nesnesi değil); içeriği elle taşınmalı',
       '.oxlintrc.json okunamıyor ya da nesne değil (bozuk',
       '.oxlintrc.json: ignorePatterns: "src/generated/**"; sheriff.json ignore\'a taşınmalı',
-      ".prettierignore: public/vendor/** profilde yok; sheriff.json ignore'a taşınmalı",
+      ".prettierignore: public/vendor/** profilde yok ve sheriff.json'a taşınsa da bu uygulamada üretilmez (ilk klasörü uygulamada yok); satırı sil",
       'ikinci ayar kaynağı elle kaldırılmalı: src/legacy/.prettierrc',
       'betik lint sheriff\'in değil: "oxlint src && tsc --noEmit" → "oxlint --type-aware --deny-warnings ."; elle değiştirilmeli',
     ];
@@ -211,19 +211,30 @@ describe('sheriff sync and the app’s own ignore lines', () => {
   ])('with sheriff.json ignore %j stops at the old line %s, which the generated file does not hold as written', async (ignore, line) => {
     const { code, stdout, isUnchanged } = await blockedRun(ignore, line);
     expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
-    expect(stdout).toContain(`.prettierignore: ${line} profilde yok; sheriff.json ignore'a taşınmalı`);
+    expect(stdout).toContain(`.prettierignore: ${line} profilde yok; sheriff.json ignore'a aynen taşı ya da satırı sil`);
   });
+
+  it.each(['/coverage', 'generated/x.ts'])(
+    'says only to delete %s, which sheriff.json could not bring back here since its first folder is not in the app',
+    async (line) => {
+      const { code, stdout, isUnchanged } = await blockedRun([], line);
+      expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
+      expect(stdout).toContain(
+        `.prettierignore: ${line} profilde yok ve sheriff.json'a taşınsa da bu uygulamada üretilmez (ilk klasörü uygulamada yok); satırı sil`,
+      );
+    },
+  );
 
   it('reads a line whose first character is not # as a pattern, even when a # follows a space', async () => {
     const { code, stdout, isUnchanged } = await blockedRun([], ' #notes.ts');
     expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
-    expect(stdout).toContain(".prettierignore:  #notes.ts profilde yok; sheriff.json ignore'a taşınmalı");
+    expect(stdout).toContain(".prettierignore:  #notes.ts profilde yok; sheriff.json ignore'a aynen taşı ya da satırı sil");
   });
 
-  it.each(['!src/keep.ts', String.raw`src/\#main.ts`])('names %s as syntax sheriff.json cannot take, and stops', async (line) => {
-    const { code, stdout, isUnchanged } = await blockedRun([], line);
+  it.each(['!src/keep.ts', String.raw`src/\#main.ts`, 'src/{a,b}.ts', 'dist '])('names %s as syntax sheriff.json cannot take, and stops', async (line) => {
+    const { code, stdout, isUnchanged } = await blockedRun(['dist'], line);
     expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
-    expect(stdout).toContain(`.prettierignore: ${line} Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`);
+    expect(stdout).toContain(`.prettierignore: ${line}; Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`);
   });
 
   it('drops only old lines the generated file holds as written, with CRLF line ends and inner spaces kept', async () => {

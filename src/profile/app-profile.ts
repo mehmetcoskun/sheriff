@@ -52,13 +52,14 @@ function routeGlob(router: Router | null): string | null {
 }
 
 // A sheriff.json pattern tied to a folder this app does not have means nothing here; a slashless name applies at any depth, as the referee reads it, and a wildcard one may match anywhere.
+export function isWrittenIgnore(app: App, pattern: string): boolean {
+  if (GENERATED_IGNORE.includes(pattern) || !isAnchoredPattern(pattern)) return true;
+  const [first = ''] = pattern.replace(/^\//, '').split('/');
+  return GLOB.test(first) || existsSync(join(app.dir, first));
+}
+
 function ownIgnores(app: App): string[] {
-  const own = app.ignore.filter((pattern) => {
-    if (GENERATED_IGNORE.includes(pattern) || !isAnchoredPattern(pattern)) return true;
-    const [first = ''] = pattern.replace(/^\//, '').split('/');
-    return GLOB.test(first) || existsSync(join(app.dir, first));
-  });
-  return [...own, ...app.nestedApps.map((folder) => `${folder}/**`)];
+  return [...app.ignore.filter((pattern) => isWrittenIgnore(app, pattern)), ...app.nestedApps.map((folder) => `${folder}/**`)];
 }
 
 // The Tailwind path the app names today, in the new file or the old one, so regenerating never moves it.

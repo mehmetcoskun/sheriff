@@ -1,7 +1,7 @@
 import { existsSync, lstatSync } from 'node:fs';
 import { join } from 'node:path';
 import { gt, valid } from 'semver';
-import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
+import { appProfile, isWrittenIgnore, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { ASTRO_SORTER_FILE, ASTRO_SORTER_HEADER, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
@@ -114,18 +114,21 @@ function packageChanges(manifest: JsonObject | null, profile: AppProfile): Packa
   };
 }
 
-// A negation or an escape: sheriff.json takes neither, so moving the line there is no way out.
-const UNSUPPORTED_LINE = /^!|\\/;
+// Syntax sheriff.json refuses (a negation, an escape, braces, a trailing space), so moving the line there is no way out.
+const UNSUPPORTED_LINE = /^!|\\|[{}]|\s$/;
 
-// An old line passes only when the generated file holds it as written; sync infers no cover, so any other line stops the write and is the app's to move.
-function ignoreBlocks(current: string | null, generated: string): string[] {
+// What the app can do with an old line: move it as written when sheriff.json would hand it back to this app verbatim, else only delete it.
+function lineHint(app: App, line: string): string {
+  if (UNSUPPORTED_LINE.test(line)) return `${line}; Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`;
+  if (isWrittenIgnore(app, line)) return `${line} profilde yok; sheriff.json ignore'a aynen taşı ya da satırı sil`;
+  return `${line} profilde yok ve sheriff.json'a taşınsa da bu uygulamada üretilmez (ilk klasörü uygulamada yok); satırı sil`;
+}
+
+// An old line passes only when the generated file holds it as written; sync infers no cover, so any other line stops the write.
+function ignoreBlocks(app: App, current: string | null, generated: string): string[] {
   const written = new Set(generated.split('\n'));
   const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !BLANK_LINE.test(line) && !written.has(line));
-  return lines.map((line) =>
-    UNSUPPORTED_LINE.test(line)
-      ? `${PRETTIER_IGNORE}: ${line} Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`
-      : `${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`,
-  );
+  return lines.map((line) => `${PRETTIER_IGNORE}: ${lineHint(app, line)}`);
 }
 
 // A script sheriff did not write is the app's own; sync shows it beside the generated one and leaves the change to the app.
@@ -225,7 +228,7 @@ export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
       ...legacy.blocked,
       ...(await otherSourceBlocks(app)),
       ...lost,
-      ...ignoreBlocks(ignoreText, profile.prettierIgnore),
+      ...ignoreBlocks(app, ignoreText, profile.prettierIgnore),
       ...scripts.blocked,
     ],
   };
