@@ -1,6 +1,7 @@
 import { rm, writeFile } from 'node:fs/promises';
 import { devNull } from 'node:os';
 import { join } from 'node:path';
+import { ASTRO_SORTER_FILE } from '#src/profile/prettier-profile';
 import { BUN, GIT } from '#src/source/known-names';
 import { runCommand } from '#src/source/run-command';
 import { scratchDir } from '#src/source/scratch-dir';
@@ -55,7 +56,9 @@ export async function describePlan(plan: SyncPlan): Promise<string> {
     lines.push(...plan.blocked.map((text) => `    - ${text}`));
   }
   for (const change of plan.files) lines.push(`  ${change.file}${change.current === null ? ' (yeni)' : ''}`, await diffText(change));
-  lines.push(...plan.removals.map((file) => `  ${file} silinir (yerine .prettierrc.json)`));
+  lines.push(
+    ...plan.removals.map((file) => `  ${file} silinir (${file === ASTRO_SORTER_FILE ? 'Tailwind yok, sıralayıcı gerekmiyor' : 'yerine .prettierrc.json'})`),
+  );
   lines.push(...plan.scripts.map(([name]) => `  betik ${name}: ${JSON.stringify(plan.app.scripts[name] ?? 'yok')} yerine`));
   lines.push(...plan.downgrades.map((text) => `  ${text}`));
   lines.push(...bunCommands(plan).map((command) => `  $ ${command.map(shellWord).join(' ')}`));

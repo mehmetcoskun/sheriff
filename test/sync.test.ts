@@ -2,9 +2,10 @@ import { existsSync } from 'node:fs';
 import { chmod, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { appProfile } from '#src/profile/app-profile';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { runCommand } from '#src/source/run-command';
-import { CLI, linkSheriff, linkTools, makeProject } from './fixture';
+import { CLI, linkSheriff, linkTools, makeApp, makeProject, writeProfile } from './fixture';
 
 const TOOLS = ['oxlint', 'oxlint-tsgolint', 'prettier', '@ianvs/prettier-plugin-sort-imports'];
 const PINNED = Object.fromEntries(TOOLS.map((name) => [name, sheriffVersion(name)]));
@@ -223,6 +224,22 @@ describe('sheriff sync and TypeScript only in peerDependencies', () => {
     const { stdout } = await sync(root);
     expect(stdout).toContain("$ bun add -d -E 'typescript@^5'");
     expect(stdout).not.toContain('typescript@7');
+  });
+});
+
+describe('sheriff sync after an Astro app drops Tailwind', () => {
+  it('takes back its own sorter file and plugin entries without blocking', async () => {
+    const manifest = (deps: Record<string, string>) =>
+      JSON.stringify({ name: 'api', dependencies: { astro: '7.5.1', ...deps }, devDependencies: { ...PINNED, typescript: '6' } });
+    const root = await project({ 'api/src/styles/global.css': "@import 'tailwindcss';\n", 'api/src/pages/index.astro': '<p class="flex">x</p>\n' });
+    const app = makeApp(join(root, 'api'), { hasReact: false, dependencies: ['astro', 'tailwindcss'] });
+    await writeFile(join(app.dir, 'package.json'), manifest({ tailwindcss: '4.3.5' }));
+    await writeProfile(app);
+    await writeFile(join(app.dir, 'prettier-astro.mjs'), (await appProfile(app)).astroSorter ?? '');
+    await writeFile(join(app.dir, 'package.json'), manifest({}));
+    const { stdout } = await sync(root);
+    expect(stdout).not.toContain('yazılmadı');
+    expect(stdout).toContain('  prettier-astro.mjs silinir');
   });
 });
 

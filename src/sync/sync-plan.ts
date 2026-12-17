@@ -4,7 +4,7 @@ import { gt, valid } from 'semver';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
-import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
+import { ASTRO_SORTER_FILE, ASTRO_SORTER_HEADER, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { lockedSpec, lockFile } from '#src/source/bun-lock';
@@ -193,11 +193,14 @@ export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
   const unreadable = [...oxlintFile.blocked, ...prettierFile.blocked];
   const files = wanted.filter((change) => change.current !== change.next);
   const isBunRun = packages.packages.length > 0 || packages.moved.length > 0 || scripts.scripts.length > 0;
-  const written = [...files.map((change) => change.file), ...legacy.removals, ...(isBunRun ? [MANIFEST_FILE, BUN_LOCK] : [])];
+  // The sorter sync wrote goes once the profile needs none (the app dropped Tailwind); a file of that name without sync's first line is the app's own.
+  const sorter = profile.astroSorter === null ? await read(ASTRO_SORTER_FILE) : null;
+  const removals = [...legacy.removals, ...(sorter?.startsWith(ASTRO_SORTER_HEADER) ? [ASTRO_SORTER_FILE] : [])];
+  const written = [...files.map((change) => change.file), ...removals, ...(isBunRun ? [MANIFEST_FILE, BUN_LOCK] : [])];
   return {
     app,
     files,
-    removals: legacy.removals,
+    removals,
     moved: packages.moved,
     packages: packages.packages,
     scripts: scripts.scripts,

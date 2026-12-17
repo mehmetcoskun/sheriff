@@ -2,14 +2,14 @@ import { canonical } from '#src/profile/canonical-json';
 import { isGeneratedPattern, LEGACY_ROUTE_OVERRIDE, sheriffProfileOf } from '#src/profile/legacy-oxlint';
 import { isCoreRule } from '#src/profile/lint-exceptions';
 import { ENTITY_OVERRIDE, OFF, type JsonObject } from '#src/profile/oxlint-profile';
-import { GENERATED_ASTRO_OVERRIDES } from '#src/profile/prettier-profile';
-import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, RULES, SCHEMA } from '#src/profile/setting-keys';
+import { GENERATED_ASTRO_OVERRIDES, GENERATED_PLUGINS, GENERATED_TAILWIND_KEYS } from '#src/profile/prettier-profile';
+import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, PLUGINS, RULES, SCHEMA } from '#src/profile/setting-keys';
 import { isRecord, oneOrMany, type JsonValue } from '#src/source/parse-jsonc';
 
 // Keys the generator writes as objects of named entries; an entry it does not write is a setting of the app's own.
 const NAMED_ENTRIES = [RULES, 'categories', 'env', 'globals', 'settings'];
 // Keys the generator writes as lists; an item it does not write is likewise the app's own.
-const LISTED_ENTRIES = ['plugins', 'jsPlugins', OVERRIDES];
+const LISTED_ENTRIES = [PLUGINS, 'jsPlugins', OVERRIDES];
 // A glob character not escaped with a backslash: such a file list is a pattern, which no exception writes.
 const UNESCAPED_GLOB = /(^|[^\\])[*?[\]{}!]/;
 
@@ -63,7 +63,7 @@ function listedLosses(key: string, current: JsonValue | undefined, generated: Js
   const own = new Set(oneOrMany(generated).map(canonical));
   const produced = new Set(oneOrMany(generated).filter(isExceptionOverride).map(exceptionKey));
   return oneOrMany(current).flatMap((item) => {
-    if (own.has(canonical(item))) return [];
+    if (own.has(canonical(item)) || (key === PLUGINS && typeof item === 'string' && GENERATED_PLUGINS.has(item))) return [];
     if (key !== OVERRIDES) return [`${key}: ${JSON.stringify(item)}`];
     if (isFixedOverride(item)) return [];
     if (!isExceptionOverride(item)) return [`${key}: ${JSON.stringify(item)}`];
@@ -77,7 +77,7 @@ export function lostSettings(current: JsonObject, generated: JsonObject): string
   return own.flatMap((key) => {
     if (NAMED_ENTRIES.includes(key)) return namedLosses(key, current[key], generated[key]);
     if (LISTED_ENTRIES.includes(key)) return listedLosses(key, current[key], generated[key]);
-    return key in generated ? [] : [`${key} = ${JSON.stringify(current[key])}`];
+    return key in generated || GENERATED_TAILWIND_KEYS.has(key) ? [] : [`${key} = ${JSON.stringify(current[key])}`];
   });
 }
 

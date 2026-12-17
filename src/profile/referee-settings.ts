@@ -8,10 +8,9 @@ import type { AppProfile } from './app-profile';
 import { ASTRO_SORTER_PATH } from './astro-sorter';
 import type { JsonObject } from './oxlint-profile';
 import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
-import { IGNORE_PATTERNS, OVERRIDES, SCHEMA } from './setting-keys';
+import { IGNORE_PATTERNS, OVERRIDES, PLUGINS, SCHEMA } from './setting-keys';
 
 const FILES = 'files';
-const PLUGINS = 'plugins';
 // Sheriff's own copies, so a check never depends on what the app has installed; the names are literals so knip sees them used.
 const PLUGIN_PATHS: Record<string, string> = {
   '@ianvs/prettier-plugin-sort-imports': fileURLToPath(import.meta.resolve('@ianvs/prettier-plugin-sort-imports')),
