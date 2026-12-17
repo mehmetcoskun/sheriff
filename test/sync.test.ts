@@ -97,7 +97,7 @@ describe('sheriff sync safety', () => {
       '.prettierrc.json okunamıyor ya da nesne değil (JSON nesnesi değil); içeriği elle taşınmalı',
       '.oxlintrc.json okunamıyor ya da nesne değil (bozuk',
       '.oxlintrc.json: ignorePatterns: "src/generated/**"; sheriff.json ignore\'a taşınmalı',
-      ".prettierignore: public/vendor/** glob içeriyor; sync kapsamını kanıtlayamaz, sheriff.json ignore'a aynen taşınmalı",
+      ".prettierignore: public/vendor/** profilde yok; sheriff.json ignore'a taşınmalı",
       'ikinci ayar kaynağı elle kaldırılmalı: src/legacy/.prettierrc',
       'betik lint sheriff\'in değil: "oxlint src && tsc --noEmit" → "oxlint --type-aware --deny-warnings ."; elle değiştirilmeli',
     ];
@@ -174,86 +174,62 @@ describe('sheriff sync write safety', () => {
 });
 
 describe('sheriff sync and the app’s own ignore lines', () => {
-  it('keeps a folder line that sheriff.json leaves out only one file of, and blocks the write', async () => {
+  const ignoreFiles = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
+  const blockedRun = async (ignore: string[], line: string) => {
     const root = await project({
-      'sheriff.json': JSON.stringify({ ignore: ['src/legacy/file'] }),
-      'api/.prettierignore': 'src/legacy\n',
-      'api/src/legacy/file': 'x\n',
-      'api/src/legacy/other.ts': 'export const  other=1\n',
-    });
-    const { code, stdout } = await sync(root, '--write');
-    expect(code).toBe(1);
-    expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
-    expect(await readFile(join(root, 'api', '.prettierignore'), 'utf8')).toBe('src/legacy\n');
-  });
-
-  it.each(['src/legacy/file', 'src/legacy/s*'])(
-    'keeps the folder line when sheriff.json leaves out only part of it (%s), and leaves settings, manifest and lock as they were',
-    async (pattern) => {
-      const root = await project({
-        'sheriff.json': JSON.stringify({ ignore: [pattern] }),
-        'api/.prettierignore': 'src/legacy\n',
-        'api/src/legacy/file': 'x\n',
-        'api/src/legacy/styles.ts': 'export const styles = 1;\n',
-        'api/src/legacy/other.ts': 'export const  other=1\n',
-      });
-      const files = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
-      const bytes = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
-      const before = await bytes();
-      const { code, stdout } = await sync(root, '--write');
-      expect(code).toBe(1);
-      expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
-      expect(await bytes()).toEqual(before);
-    },
-  );
-
-  it.each([
-    ['public/**', 'src/features/public', true],
-    ['**/public/**', 'src/features/public', false],
-    ['public/**', 'public', true],
-    ['**/public/**', 'public', false],
-    ['public/**', '/public', false],
-  ])('reads %s and the old line %s with their tie to the app folder (blocked: %s), and a blocked write changes nothing', async (pattern, line, isBlocked) => {
-    const root = await project({
-      'sheriff.json': JSON.stringify({ ignore: [pattern] }),
+      'sheriff.json': JSON.stringify({ ignore }),
       'api/.prettierignore': `${line}\n`,
       'api/public/a.ts': 'export const a = 1;\n',
+      'api/dist/a.ts': 'export const a = 1;\n',
+      'api/src/gql/a.ts': 'export const a = 1;\n',
+      'api/src/legacy/styles.ts': 'export const styles = 1;\n',
+      'api/src/legacy/other.ts': 'export const  other=1\n',
       'api/src/features/public/b.ts': 'export const  b=1\n',
+      'api/src/features/surveys/public/c.ts': 'export const  c=1\n',
     });
-    const files = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
-    const bytes = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
-    const before = await bytes();
-    const { stdout } = await sync(root, ...(isBlocked ? ['--write'] : []));
-    expect(stdout.includes(`.prettierignore: ${line} profilde yok`)).toBe(isBlocked);
-    if (isBlocked) expect(await bytes()).toEqual(before);
-  });
-
-  it.each([
-    ['src/*/public/**', true],
-    ['**/public/**', true],
-    ['src/**/public', false],
-  ])('infers no cover for the old glob line src/**/public from %s, and drops it only when written as it is', async (pattern, isBlocked) => {
-    const root = await project({
-      'sheriff.json': JSON.stringify({ ignore: [pattern] }),
-      'api/.prettierignore': 'src/**/public\n',
-      'api/src/features/public/a.ts': 'export const  a=1\n',
-      'api/src/features/surveys/public/b.ts': 'export const  b=1\n',
-    });
-    const files = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
-    const bytes = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+    const bytes = () => Promise.all(ignoreFiles.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
     const before = await bytes();
     const { code, stdout } = await sync(root, '--write');
-    const message = ".prettierignore: src/**/public glob içeriyor; sync kapsamını kanıtlayamaz, sheriff.json ignore'a aynen taşınmalı";
-    expect([code === 1, stdout.includes(message)]).toEqual([isBlocked, isBlocked]);
-    if (isBlocked) expect(await bytes()).toEqual(before);
+    return { code, stdout, isUnchanged: JSON.stringify(await bytes()) === JSON.stringify(before) };
+  };
+
+  it.each([
+    [['src/legacy/file'], 'src/legacy'],
+    [['src/legacy/s*'], 'src/legacy'],
+    [['src/legacy/**'], 'src/legacy'],
+    [['public/**'], 'src/features/public'],
+    [['**/public/**'], 'src/features/public'],
+    [['public/**'], 'public'],
+    [['**/public/**'], 'public'],
+    [['public/**'], '/public'],
+    [['src/*/public/**'], 'src/**/public'],
+    [['**/public/**'], 'src/**/public'],
+    [['dist/'], 'dist'],
+    [[], 'src/gql'],
+    [[], 'src/routeTree.gen.ts'],
+    [[], 'bun.lock'],
+  ])('with sheriff.json ignore %j stops at the old line %s, which the generated file does not hold as written', async (ignore, line) => {
+    const { code, stdout, isUnchanged } = await blockedRun(ignore, line);
+    expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
+    expect(stdout).toContain(`.prettierignore: ${line} profilde yok; sheriff.json ignore'a taşınmalı`);
   });
 
-  it('drops a line a pattern of the profile covers whole, file or folder', async () => {
+  it.each(['!src/keep.ts', String.raw`src/\#main.ts`])('names %s as syntax sheriff.json cannot take, and stops', async (line) => {
+    const { code, stdout, isUnchanged } = await blockedRun([], line);
+    expect({ code, isUnchanged }).toEqual({ code: 1, isUnchanged: true });
+    expect(stdout).toContain(`.prettierignore: ${line} Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`);
+  });
+
+  it('drops only old lines the generated file holds as written, with CRLF line ends and inner spaces kept', async () => {
     const root = await project({
-      'sheriff.json': JSON.stringify({ ignore: ['src/legacy/**'] }),
-      'api/.prettierignore': 'src/gql\nsrc/routeTree.gen.ts\nsrc/legacy\n',
+      'sheriff.json': JSON.stringify({ ignore: ['src/**/public', 'docs/my notes.md'] }),
+      'api/.prettierignore': '# old\r\n\r\nsrc/**/public\r\ndocs/my notes.md\r\n**/gql/**\r\n',
+      'api/src/features/public/b.ts': 'export const b = 1;\n',
+      'api/docs/my notes.md': '# Notes\n',
     });
-    expect((await sync(root)).stdout).not.toContain('profilde yok');
+    const { stdout } = await sync(root);
+    expect(stdout).not.toContain('profilde yok');
+    expect(stdout).not.toContain('yazılmadı');
   });
 });
 
@@ -456,19 +432,6 @@ describe('sheriff sync plan fidelity', () => {
 });
 
 describe('sheriff sync block messages', () => {
-  it('does not block on .prettierignore lines the profile already covers or Prettier never formats, with CRLF line ends too', async () => {
-    const root = await project({ 'api/.prettierignore': 'src/gql\r\nsrc/routeTree.gen.ts\r\nbun.lock\r\n' });
-    const { stdout } = await sync(root);
-    expect(stdout).not.toContain('profilde yok');
-    expect(stdout).not.toContain('yazılmadı');
-  });
-
-  it('still blocks on a .prettierignore line of the app’s own', async () => {
-    const root = await project({ 'api/.prettierignore': 'src/legacy\r\n' });
-    const { stdout } = await sync(root);
-    expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
-  });
-
   it('points a rule turned off for the whole app at lintExceptions', async () => {
     const root = await project({ 'api/.oxlintrc.json': JSON.stringify({ rules: { 'react/incompatible-library': 'off' } }) });
     const { stdout } = await sync(root);

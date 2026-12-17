@@ -9,8 +9,7 @@ import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { appLock, lockedSpec } from '#src/source/bun-lock';
 import { specIn, specInGroups } from '#src/source/dependency-spec';
-import { isAnchoredPattern, isIgnoredPath } from '#src/source/ignore-match';
-import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { hasComments } from '#src/source/parse-jsonc';
 import { readConfigObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
@@ -107,35 +106,18 @@ function packageChanges(
   };
 }
 
-const WHOLE_TREE = '/**';
+// A negation or an escape: sheriff.json takes neither, so moving the line there is no way out.
+const UNSUPPORTED_LINE = /^!|\\/;
 
-// A pattern ending in `/**` takes everything under whatever its base names (`src/legacy/**`, `**/gql/**`), with the base tied to the app folder as the whole pattern was (`public/**` is the app's `/public`, not every `public`); no sample child is guessed, so a partial pattern (`src/legacy/s*`) never counts.
-function takesTree(path: string, pattern: string): boolean {
-  const base = pattern.endsWith(WHOLE_TREE) ? pattern.slice(0, -WHOLE_TREE.length) : '';
-  return base !== '' && isIgnoredPath(path, [isAnchoredPattern(base) ? base : `/${base}`]);
-}
-
-// A slashless old line leaves out its name at any depth, so only a pattern that reaches every depth (slashless, or `**/…`) can stand for it.
-const reachesEveryDepth = (pattern: string): boolean => !isAnchoredPattern(pattern) || pattern.startsWith('**/');
-
-// A glob (`*`, `?`, `[`), a negation or an escape: such an old line is a pattern itself, and only the same line written again keeps it whole.
-const GLOB_LINE = /[*?[\\]|^!/;
-
-// A plain old line, a literal path, loses nothing when Prettier is never given its file, when a pattern leaves out the path itself, or when one provably takes its whole tree, at every depth the line reaches.
-function isCovered(line: string, patterns: string[]): boolean {
-  const path = line.replace(/^\/|\/$/g, '');
-  const reaching = isAnchoredPattern(line) ? patterns : patterns.filter(reachesEveryDepth);
-  return NOT_FORMATTED.test(path) || isIgnoredPath(path, reaching) || reaching.some((pattern) => takesTree(path, pattern));
-}
-
-// An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently, and never guesses what a glob line covers.
+// An old line passes only when the generated file holds it as written; sync infers no cover, so any other line stops the write and is the app's to move.
 function ignoreBlocks(current: string | null, generated: string): string[] {
-  const patterns = generated.split('\n').filter((line) => !IGNORE_COMMENT.test(line));
-  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !patterns.includes(line));
-  return lines.flatMap((line) => {
-    if (GLOB_LINE.test(line)) return [`${PRETTIER_IGNORE}: ${line} glob içeriyor; sync kapsamını kanıtlayamaz, sheriff.json ignore'a aynen taşınmalı`];
-    return isCovered(line, patterns) ? [] : [`${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`];
-  });
+  const written = new Set(generated.split('\n'));
+  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !written.has(line));
+  return lines.map((line) =>
+    UNSUPPORTED_LINE.test(line)
+      ? `${PRETTIER_IGNORE}: ${line} Bu sözdizimi sheriff.json'da desteklenmiyor, dışlamayı desteklenen desenlerle elle düzenleyin`
+      : `${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`,
+  );
 }
 
 // A script sheriff did not write is the app's own; sync shows it beside the generated one and leaves the change to the app.
