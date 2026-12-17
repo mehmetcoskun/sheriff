@@ -1,4 +1,4 @@
-import { FORMAT_OPTION, OXLINT_BIN } from '#src/source/known-names';
+import { FORMAT_OPTION, LINTED_FILE, OXLINT_BIN } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
@@ -105,9 +105,10 @@ function ruleProblems(rule: string, facts: ExceptionFacts): string[] {
 
 // Why an exception cannot stand. The same answer decides the profile, the config step and sync, so an exception that fails here never turns a rule off anywhere.
 export function exceptionProblems(exception: LintException, facts: ExceptionFacts): string[] {
-  const files = exception.files
-    .filter((file) => !facts.files.has(file))
-    .map((file) => `istisna dosyası uygulamanın denetlenen dosyalarından biri değil: ${file}`);
+  const files = exception.files.flatMap((file) => {
+    if (!facts.files.has(file)) return [`istisna dosyası uygulamanın denetlenen dosyalarından biri değil: ${file}`];
+    return LINTED_FILE.test(file) ? [] : [`istisna dosyası lint edilmiyor (yalnız JS/TS/Astro): ${file}`];
+  });
   return [...ruleProblems(exception.rule, facts), ...files];
 }
 

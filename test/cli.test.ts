@@ -21,7 +21,7 @@ describe('sheriff CLI', () => {
   });
 
   it('reports a loosened app setting as a config failure and a sheriff.json exception as a note', async () => {
-    const exception = { app: 'web', rule: 'unicorn/no-null', files: ['src/a.ts'], reason: 'API null döndürüyor' };
+    const exception = { app: 'web', rule: 'eslint/no-console', files: ['src/a.ts'], reason: 'CLI çıktısı konsola yazılır' };
     const root = await makeProject({
       'web/package.json': JSON.stringify({ name: 'web' }),
       'web/src/a.ts': 'export const a = 1;\n',
@@ -38,7 +38,7 @@ describe('sheriff CLI', () => {
     const config = JSON.parse(stdout).results.web.config;
     expect(config.status).toBe('fail');
     expect(config.items).toContainEqual({ file: '.oxlintrc.json', text: 'gevşetilmiş kural: eslint/complexity' });
-    expect(config.notes).toEqual([{ file: 'sheriff.json', text: 'istisna: unicorn/no-null (src/a.ts): API null döndürüyor' }]);
+    expect(config.notes).toEqual([{ file: 'sheriff.json', text: 'istisna: eslint/no-console (src/a.ts): CLI çıktısı konsola yazılır' }]);
   });
 
   it('exits 2 with usage for an unknown flag or app name, without running checks', async () => {

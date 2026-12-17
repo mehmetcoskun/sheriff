@@ -347,6 +347,23 @@ describe('configStep lint exceptions', () => {
   });
 });
 
+describe('configStep exception messages (S2)', () => {
+  const reason = 'React Compiler kullanılmıyor';
+  const files = { 'src/a.tsx': 'export const a = 1;\n', 'docs/notes.md': '# Notes\n' };
+
+  it('lists only an exception that stands as a note; a broken one is red and nothing else', async () => {
+    const lintExceptions = [{ rule: 'foo/bar', files: ['src/a.tsx'], reason }];
+    const app = await sheriffApp(files, { hasReact: true, lintExceptions });
+    expect(await run(app)).toEqual({ texts: ["istisna kuralı profilde açık değil ya da oxlint'in yazımında değil (eklenti/ad): foo/bar"], notes: [] });
+  });
+
+  it('says a file the lint never reads cannot carry an exception', async () => {
+    const lintExceptions = [{ rule: 'react/incompatible-library', files: ['docs/notes.md'], reason }];
+    const app = await sheriffApp(files, { hasReact: true, lintExceptions });
+    expect((await run(app)).texts).toEqual(['istisna dosyası lint edilmiyor (yalnız JS/TS/Astro): docs/notes.md']);
+  });
+});
+
 describe('configStep tsconfig', () => {
   it('fails each referenced project whose effective noImplicitAny is off', async () => {
     const app = await sheriffApp({
