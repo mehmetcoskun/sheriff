@@ -17,7 +17,8 @@ const ENGLISH_WORDS = new Set(
 const TURKISH_SUFFIX = /\p{L}{2,}(yor|yorsa|mak|mek|maz|mez|ları|leri|arak|erek|abilir|ebilir|malı|meli|irse|ırsa|ursa|ürse|dikten|ması|mesi)$/u;
 // A quote opens and closes at a word boundary, so an apostrophe inside "don't" is not a quote.
 const QUOTED = /"[^"]*"|`[^`]*`|“[^”]*”|‘[^’]*’|(?<!\p{L})'[^']*'(?!\p{L})/gu;
-const TOKEN = /[\p{L}\p{N}_.$]+/gu;
+// An apostrophe between letters joins a suffix to its word: `Tailwind'in` and `Nest's` are one word each, never `in` or `s` on their own.
+const TOKEN = /[\p{L}\p{N}_.$]+(?:['’]\p{L}+)*/gu;
 // camelCase, dotted paths, snake_case, numbers and ALLCAPS are code, not language.
 const CODE_LIKE = /\p{Ll}\p{Lu}|[._$\p{N}]|^\p{Lu}{2,}$/u;
 const MIN_TURKISH_SCORE = 2;

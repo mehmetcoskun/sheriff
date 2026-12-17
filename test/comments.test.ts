@@ -97,3 +97,17 @@ describe('commentFindings directives', () => {
     expect(counts).toEqual(suppressions.map(() => ['bastırma yorumu yasak; kodu kurala uydur']));
   });
 });
+
+describe('commentFindings apostrophes (B5)', () => {
+  const textsOf = (line: string): string[] => commentFindings(parse('src/a.ts', [line, 'export const a = 1;'])).map((finding) => finding.text);
+
+  it("keeps a Turkish suffix after an apostrophe with its word, so `Tailwind'in` is not the English `in`", () => {
+    expect(textsOf('// "#121926" → "18 25 38": Tailwind\'in `rgb(var(--x) / alfa)` biçimi.')).toEqual(['yorum İngilizce olmalı']);
+    expect(textsOf("// API’de bu alan için Nest'e bağlanırız")).toEqual(['yorum İngilizce olmalı']);
+  });
+
+  it("passes English with possessives and contractions: Nest's, the user's, don't", () => {
+    expect(textsOf("// Nest's injector builds the user's service, so we don't create it here")).toEqual([]);
+    expect(textsOf("// Read the user's 'tr' locale from the header")).toEqual([]);
+  });
+});

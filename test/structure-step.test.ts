@@ -92,3 +92,19 @@ describe('structureStep Astro', () => {
     ]);
   });
 });
+
+describe('structureStep comments outside the source folders (B5)', () => {
+  it('checks comments in config files and scripts of every JS and TS kind, and nothing else there', async () => {
+    const dir = await makeProject({
+      'src/total.ts': 'export const total = 1;\n',
+      'tailwind.config.js': '// Tema renkleri burada tanımlanır\nmodule.exports = {};\n',
+      'codegen.ts': "// Şema dosyası backend'den okunur\nexport default { schema: '../backend' };\n",
+      'scripts/BadName.mjs': '// Reads the schema\nexport const x = (a1, a2, a3, a4, a5) => a1;\n',
+    });
+    const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir));
+    expect(findings.map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`)).toEqual([
+      'codegen.ts:1 yorum İngilizce olmalı',
+      'tailwind.config.js:1 yorum İngilizce olmalı',
+    ]);
+  });
+});

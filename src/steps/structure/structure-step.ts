@@ -3,7 +3,7 @@ import { ASTRO_FILE, readAstro } from '#src/source/astro-source';
 import { NO_SOURCE_DIRS, PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { parseSource, type ParsedSource } from '#src/source/parse-source';
 import { projectFiles, userIgnoredFiles } from '#src/source/project-files';
-import { sourceFiles } from '#src/source/source-files';
+import { SOURCE_FILE, sourceFiles } from '#src/source/source-files';
 import { codeIndex } from '#src/steps/i18n/code-index';
 import type { App, Finding, Step } from '#src/types';
 import { astroFindings } from './astro-files';
@@ -71,10 +71,13 @@ export const structureStep: Step = {
     };
     const index = codeIndex(sources, app.aliases, facts.resolve);
     const astro = await Promise.all(astroFiles.map((path) => readAstro(app.dir, path)));
+    // Comments are read in every JS and TS file of the app, config files and scripts outside the source folders included.
+    const outside = await Promise.all(inventory.filter((path) => SOURCE_FILE.test(path) && !files.includes(path)).map((path) => parseSource(app, path)));
     return {
       findings: [
         ...sources.flatMap((source) => sourceFindings(app, source, facts)),
         ...astro.flatMap((source) => astroFindings(source, app.aliases, facts.resolve)),
+        ...outside.flatMap(commentFindings),
         ...migrationAppFindings(app, inventory),
         ...nativeFolderFindings(app, inventory, await nativeEntries(app.dir)),
         ...(await jsonFileFindings(app.dir, inventory)),
