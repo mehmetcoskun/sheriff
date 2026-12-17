@@ -38,6 +38,12 @@ describe('sheriff.json#ignore read alike by the referee and the local tools', ()
   it.each([
     ['a slashless name met only in an inner folder', ['deep', 'sub/'], ['src/main.ts', 'src/deep/q.ts', 'src/sub/w.ts'], ['src/main.ts']],
     ['a root pattern naming the app’s folder, tied to it', ['api/gen'], ['src/main.ts', 'gen/a.ts', 'src/gen/b.ts'], ['src/gen/b.ts', 'src/main.ts']],
+    [
+      'the same folder pattern with a trailing slash, still tied to it',
+      ['api/gen/'],
+      ['src/main.ts', 'gen/a.ts', 'src/gen/b.ts'],
+      ['src/gen/b.ts', 'src/main.ts'],
+    ],
   ])('%s', async (_case, ignore, files, expected) => {
     const { referee, oxlint, prettier } = await parity(ignore, files);
     expect({ referee, oxlint, prettier }).toEqual({ referee: expected, oxlint: expected, prettier: expected });
