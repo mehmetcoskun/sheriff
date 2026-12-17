@@ -1,5 +1,5 @@
 import { existsSync, realpathSync } from 'node:fs';
-import { readFile, rename, rm, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { discoverApps } from '#src/apps/discover-apps';
 import { REV_PARSE, SHOW_TOPLEVEL } from '#src/source/git-args';
@@ -11,6 +11,7 @@ import { isUpToDate, syncPlan, type SyncPlan } from './sync-plan';
 export type SyncOptions = { isWrite: boolean; only: string | null };
 
 const DIFF_EXIT_CODE = 1;
+const PERMISSION_BITS = 0o777;
 
 // The bun running sheriff, so sync works where bun is not on PATH; the command shown names it plainly.
 const bunPath = (): string => (process.versions.bun ? process.execPath : BUN);
@@ -42,11 +43,17 @@ async function restore(saved: Snapshot): Promise<void> {
   await Promise.all(saved.map(({ path, text }) => (text === null ? rm(path, { force: true }) : writeFile(path, text))));
 }
 
-// Written beside the file and renamed over it, so a reader never sees half a file and the path itself is replaced.
+// Written beside the file with its permissions and renamed over it, so a reader never sees half a file; a failed rename leaves no temporary file behind.
 async function replaceFile(path: string, text: string): Promise<void> {
   const temporary = `${path}.sheriff-${process.pid}`;
-  await writeFile(temporary, text);
-  await rename(temporary, path);
+  const mode = existsSync(path) ? (await stat(path)).mode & PERMISSION_BITS : undefined;
+  try {
+    await writeFile(temporary, text, mode === undefined ? undefined : { mode });
+    if (mode !== undefined) await chmod(temporary, mode);
+    await rename(temporary, path);
+  } finally {
+    await rm(temporary, { force: true });
+  }
 }
 
 // The manifest through bun itself first, so package.json and bun.lock never disagree; a failed command puts both back as they were, and the settings files are written only once every command went through.

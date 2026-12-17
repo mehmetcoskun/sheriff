@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile, symlink, writeFile } from 'node:fs/promises';
+import { chmod, readFile, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sheriffVersion } from '#src/profile/tool-versions';
@@ -192,6 +192,18 @@ describe('sheriff sync and the app’s own ignore lines', () => {
       'api/.prettierignore': 'src/gql\nsrc/routeTree.gen.ts\nsrc/legacy\n',
     });
     expect((await sync(root)).stdout).not.toContain('profilde yok');
+  });
+});
+
+describe('sheriff sync and the files it leaves or rewrites', () => {
+  it('keeps a rewritten file’s permissions', async () => {
+    const root = await project({});
+    expect((await sync(root, '--write')).code).toBe(0);
+    const path = join(root, 'api', '.oxlintrc.json');
+    await writeFile(path, JSON.stringify(JSON.parse(await readFile(path, 'utf8'))));
+    await chmod(path, 0o600);
+    expect((await sync(root, '--write')).code).toBe(0);
+    expect((await stat(path)).mode & 0o777).toBe(0o600);
   });
 });
 
