@@ -73,28 +73,6 @@ describe('sheriff sync', () => {
     expect(stdout).toContain(`  $ bun add -d -E ${tools}\n`);
   });
 
-  it('rewrites its own exception override when sheriff.json widens, narrows or drops the exception', async () => {
-    const exception = (files: string[]) => JSON.stringify({ lintExceptions: [{ app: 'api', rule: 'eslint/no-console', files, reason: 'CLI çıktısı' }] });
-    const root = await project({ 'sheriff.json': exception(['src/main.ts']), 'api/src/cli.ts': 'export const cli = 1;\n' });
-    const exceptionFiles = async (): Promise<string[]> => {
-      const oxlint = JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8'));
-      return oxlint.overrides
-        .filter((override: { rules: object }) => 'eslint/no-console' in override.rules)
-        .flatMap((override: { files: string[] }) => override.files);
-    };
-    expect(await sync(root, '--write')).toMatchObject({ code: 0 });
-    expect(await exceptionFiles()).toEqual(['src/main.ts']);
-    for (const [text, files] of [
-      [exception(['src/main.ts', 'src/cli.ts']), ['src/main.ts', 'src/cli.ts']],
-      ['{}', []],
-    ] as const) {
-      await writeFile(join(root, 'sheriff.json'), text);
-      expect(await sync(root, '--write')).toMatchObject({ code: 0 });
-      expect(await exceptionFiles()).toEqual(files);
-    }
-    expect(await sync(root)).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });
-  });
-
   it('refuses an unknown flag or app', async () => {
     const root = await project({});
     expect(await sync(root, '--force')).toMatchObject({ code: 2 });
@@ -294,5 +272,41 @@ describe('sheriff sync Astro upgrade (S2)', () => {
     const own = { overrides: [{ files: '*.astro', options: { parser: 'astro', printWidth: 100 } }] };
     const blocked = await sync(await project({ ...files, 'api/.prettierrc.json': JSON.stringify(own) }));
     expect(blocked.stdout).toContain('.prettierrc.json: overrides: {"files":"*.astro","options":{"parser":"astro","printWidth":100}}');
+  });
+});
+
+describe('sheriff sync exception overrides (S2-Q2)', () => {
+  it('keeps the exception override sheriff.json still produces, in any file order, and blocks one it no longer produces (S2-Q2)', async () => {
+    const exception = (files: string[]) => JSON.stringify({ lintExceptions: [{ app: 'api', rule: 'eslint/no-console', files, reason: 'CLI çıktısı' }] });
+    const root = await project({ 'sheriff.json': exception(['src/main.ts', 'src/cli.ts']), 'api/src/cli.ts': 'export const cli = 1;\n' });
+    const oxlintPath = join(root, 'api', '.oxlintrc.json');
+    expect(await sync(root, '--write')).toMatchObject({ code: 0 });
+    const oxlint = JSON.parse(await readFile(oxlintPath, 'utf8'));
+    const reordered = oxlint.overrides.map((override: { files: string[]; rules: object }) =>
+      'eslint/no-console' in override.rules ? { ...override, files: [...override.files].reverse() } : override,
+    );
+    await writeFile(oxlintPath, JSON.stringify({ ...oxlint, overrides: reordered }));
+    expect(await sync(root, '--write')).toMatchObject({ code: 0 });
+    expect(await sync(root)).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });
+    for (const text of [exception(['src/main.ts']), exception(['src/main.ts', 'src/cli.ts', 'src/extra.ts']), '{}']) {
+      await writeFile(join(root, 'sheriff.json'), text);
+      const before = await readFile(oxlintPath, 'utf8');
+      const { code, stdout } = await sync(root, '--write');
+      expect(code).toBe(1);
+      expect(stdout).toContain(
+        ".oxlintrc.json: sheriff.json'ın üretmediği istisna override'ı: eslint/no-console (src/main.ts, src/cli.ts); korunacaksa gerekçesiyle sheriff.json#lintExceptions'a taşı, bilerek kaldırıldıysa yerel ayardan sil",
+      );
+      expect(await readFile(oxlintPath, 'utf8')).toBe(before);
+    }
+  });
+
+  it('never suggests an exception for a core rule turned off by a hand-written override (S2-Q2)', async () => {
+    const oxlint = { overrides: [{ files: ['src/main.ts'], rules: { 'typescript/no-explicit-any': 'off' } }] };
+    const root = await project({ 'api/.oxlintrc.json': JSON.stringify(oxlint) });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain(
+      '.oxlintrc.json: çekirdek kuralı kapatan override: typescript/no-explicit-any (src/main.ts); çekirdek kural istisna olamaz, yerel ayardan sil',
+    );
   });
 });

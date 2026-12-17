@@ -96,8 +96,12 @@ export async function exceptionFacts(app: App, profile: JsonObject): Promise<Exc
   return { activeRules: await activeRules(profile), files: new Set(await projectFiles(app)), dependencies: app.dependencies };
 }
 
+export function isCoreRule(rule: string): boolean {
+  return CORE_NAMES.has(rule.split('/').at(-1));
+}
+
 function ruleProblems(rule: string, facts: ExceptionFacts): string[] {
-  if (CORE_NAMES.has(rule.split('/').at(-1))) return [`çekirdek kural istisna olamaz: ${rule}`];
+  if (isCoreRule(rule)) return [`çekirdek kural istisna olamaz: ${rule}`];
   if (!facts.activeRules.has(rule)) return [`istisna kuralı profilde açık değil ya da oxlint'in yazımında değil (eklenti/ad): ${rule}`];
   const compiler = COMPILER_PACKAGES.find((name) => facts.dependencies.includes(name));
   return rule === INCOMPATIBLE_LIBRARY && compiler ? [`React Compiler kurulu (${compiler}); ${INCOMPATIBLE_LIBRARY} istisnası verilmez`] : [];

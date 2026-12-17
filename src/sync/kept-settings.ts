@@ -1,5 +1,6 @@
 import { canonical } from '#src/profile/canonical-json';
 import { isGeneratedPattern, LEGACY_ROUTE_OVERRIDE, sheriffProfileOf } from '#src/profile/legacy-oxlint';
+import { isCoreRule } from '#src/profile/lint-exceptions';
 import { ENTITY_OVERRIDE, OFF, type JsonObject } from '#src/profile/oxlint-profile';
 import { GENERATED_ASTRO_OVERRIDES } from '#src/profile/prettier-profile';
 import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, RULES, SCHEMA } from '#src/profile/setting-keys';
@@ -31,17 +32,37 @@ function isExceptionOverride(item: JsonValue): boolean {
   return isNamed && isRecord(rules) && Object.values(rules).length === 1 && Object.values(rules)[0] === OFF;
 }
 
-// Overrides the generator writes for some apps only, or wrote before: an exception's, the ORM entity one, the old router one and the Astro parser one; dropping any only turns a rule back on or changes the parser to the profile's.
-function isGeneratorOverride(item: JsonValue): boolean {
-  const generated = [ENTITY_OVERRIDE, LEGACY_ROUTE_OVERRIDE, ...GENERATED_ASTRO_OVERRIDES];
-  return isExceptionOverride(item) || generated.some((override) => canonical(item) === canonical(override));
+// Overrides the generator writes for some apps only, or wrote before: the ORM entity one, the old router one and the Astro parser one; dropping any only turns a rule back on or changes the parser to the profile's.
+function isFixedOverride(item: JsonValue): boolean {
+  return [ENTITY_OVERRIDE, LEGACY_ROUTE_OVERRIDE, ...GENERATED_ASTRO_OVERRIDES].some((override) => canonical(item) === canonical(override));
+}
+
+// An exception override compared by its rule and file set, so a reordered list is still the same exception.
+function exceptionKey(item: JsonValue): string {
+  if (!isRecord(item)) return '';
+  const files = Array.isArray(item['files']) ? item['files'].map(String).sort() : [];
+  return `${Object.keys(isRecord(item['rules']) ? item['rules'] : {}).join()}\u0000${files.join('\u0000')}`;
+}
+
+// An exception-shaped override that today's sheriff.json does not produce may be the app's own; sync never drops it unseen.
+function exceptionLoss(item: JsonValue): string {
+  const rules = isRecord(item) && isRecord(item['rules']) ? item['rules'] : {};
+  const files = isRecord(item) && Array.isArray(item['files']) ? item['files'].map(String) : [];
+  const [rule = ''] = Object.keys(rules);
+  if (isCoreRule(rule)) return `çekirdek kuralı kapatan override: ${rule} (${files.join(', ')}); çekirdek kural istisna olamaz, yerel ayardan sil`;
+  return `sheriff.json'ın üretmediği istisna override'ı: ${rule} (${files.join(', ')}); korunacaksa gerekçesiyle sheriff.json#lintExceptions'a taşı, bilerek kaldırıldıysa yerel ayardan sil`;
 }
 
 function listedLosses(key: string, current: JsonValue | undefined, generated: JsonValue | undefined): string[] {
   const own = new Set(oneOrMany(generated).map(canonical));
-  return oneOrMany(current)
-    .filter((item) => !own.has(canonical(item)) && !(key === OVERRIDES && isGeneratorOverride(item)))
-    .map((item) => `${key}: ${JSON.stringify(item)}`);
+  const produced = new Set(oneOrMany(generated).filter(isExceptionOverride).map(exceptionKey));
+  return oneOrMany(current).flatMap((item) => {
+    if (own.has(canonical(item))) return [];
+    if (key !== OVERRIDES) return [`${key}: ${JSON.stringify(item)}`];
+    if (isFixedOverride(item)) return [];
+    if (!isExceptionOverride(item)) return [`${key}: ${JSON.stringify(item)}`];
+    return produced.has(exceptionKey(item)) ? [] : [exceptionLoss(item)];
+  });
 }
 
 // What regenerating a settings file would lose: the app's own entries the generator never writes. Values of entries it does write are its own to set.
