@@ -28,7 +28,7 @@ function sorterFor(options) {
   return sorters.get(key);
 }
 
-// An HTML entity (`&amp;`, `&#39;`, `&#x27;`) or a backslash; a bare `&`, as in Tailwind's `[&>svg]:size-4`, is a class like any other.
+// An HTML entity (`&amp;`, `&#39;`, `&#x27;`) or a backslash; a bare ampersand, as in an arbitrary variant of Tailwind, is a class like any other.
 const ESCAPED = /&(#\d+|#x[\da-f]+|\w+);|\\/i;
 
 // A quoted `class="…"` whose text in the file is exactly its value; class:list, expressions and values with an entity or a backslash are left as written.

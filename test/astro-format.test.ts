@@ -29,6 +29,25 @@ const PAGE = [
   '',
 ].join('\n');
 const CLASS_VALUE = /class="([^"]*)"/g;
+// Tailwind's own scan of the app's files, then a fresh build per candidate: what each class found adds to the compiled CSS.
+const SCAN_SCRIPT = [
+  "import { readFileSync } from 'node:fs';",
+  "import { createRequire } from 'node:module';",
+  "import { Scanner } from '@tailwindcss/oxide';",
+  "import { compile } from 'tailwindcss';",
+  'const require = createRequire(import.meta.url);',
+  "const loadStylesheet = async (_id, base) => ({ path: require.resolve('tailwindcss/index.css'), base, content: readFileSync(require.resolve('tailwindcss/index.css'), 'utf8') });",
+  "const candidates = new Scanner({ sources: [{ base: process.cwd(), pattern: 'prettier-astro.mjs', negated: false }] }).scan();",
+  'const used = [];',
+  'for (const candidate of candidates) {',
+  '  const compiler = await compile("@import \'tailwindcss\';", { base: process.cwd(), loadStylesheet });',
+  '  const empty = compiler.build([]);',
+  '  if (compiler.build([candidate]) !== empty) used.push(candidate);',
+  '}',
+  'console.log(JSON.stringify(used));',
+  '',
+].join('\n');
+
 const INSTALL_TIMEOUT = 120_000;
 
 async function astroApp(files: Record<string, string> = {}) {
@@ -181,12 +200,6 @@ describe('Astro sorter plugin in the app', () => {
     INSTALL_TIMEOUT,
   );
 
-  it('holds no word Tailwind reads as a utility, so the app’s compiled CSS does not change for it', async () => {
-    const profile = await appProfile(await astroApp());
-    // Tailwind 4 scans every file of the app; `static` alone became `.static { position: static }` (checked against Tailwind 4.3.5).
-    expect(profile.astroSorter).not.toMatch(/(^|[^\w-])static([^\w-]|$)/);
-  });
-
   it('fails a missing or changed sorter in config, and needs none without Tailwind', async () => {
     const app = await astroApp();
     const profile = await appProfile(app);
@@ -200,4 +213,19 @@ describe('Astro sorter plugin in the app', () => {
     const plain = makeApp(app.dir, { hasReact: false, dependencies: ['astro'] });
     expect((await appProfile(plain)).astroSorter).toBeNull();
   });
+});
+
+describe('the sorter file read by Tailwind 4.3.5 as one of the app’s sources', () => {
+  it(
+    'gives Tailwind’s own scanner no class in the sorter file, so the app’s compiled CSS does not change for it',
+    async () => {
+      const app = await astroApp();
+      await writeFile(join(app.dir, 'prettier-astro.mjs'), (await appProfile(app)).astroSorter ?? '');
+      expect((await runCommand(['bun', 'add', '-d', '-E', 'tailwindcss@4.3.5', '@tailwindcss/oxide@4.3.5'], app.dir)).code).toBe(0);
+      await writeFile(join(app.dir, 'scan.mjs'), SCAN_SCRIPT);
+      const { stdout } = await runCommand(['bun', 'scan.mjs'], app.dir);
+      expect(JSON.parse(stdout)).toEqual([]);
+    },
+    INSTALL_TIMEOUT,
+  );
 });
