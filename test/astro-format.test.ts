@@ -87,6 +87,26 @@ describe('Astro formatting with Tailwind', () => {
     expect(await preprocess(unreadable, {})).toBe(unreadable);
   });
 
+  it('keeps one sorter per stylesheet in a process, so a utility one app defines is not read with another app’s', async () => {
+    const app = await astroApp({
+      'src/styles/plain.css': "@import 'tailwindcss';\n",
+      'src/styles/card.css': "@import 'tailwindcss';\n@utility card {\n  padding: 1rem;\n}\n",
+    });
+    const plugins = refereePrettier(app, await appProfile(app))['plugins'];
+    const sorter = (Array.isArray(plugins) ? plugins : []).find(
+      (plugin): plugin is string => typeof plugin === 'string' && plugin.endsWith('prettier-astro.mjs'),
+    );
+    const { parsers } = await import(sorter ?? 'missing-sorter');
+    const preprocess = parsers['astro-sorted'].preprocess;
+    const page = '<p class="flex card">y</p>\n';
+    const filepath = join(app.dir, 'src/pages/base.astro');
+    const sorted = async (stylesheet: string) => preprocess(page, { filepath, tailwindStylesheet: join(app.dir, stylesheet) });
+    expect([await sorted('src/styles/plain.css'), await sorted('src/styles/card.css')]).toEqual([
+      '<p class="card flex">y</p>\n',
+      '<p class="flex card">y</p>\n',
+    ]);
+  });
+
   it('fails an unsorted static class in the format step and passes the formatted page', async () => {
     const app = await astroApp({ 'src/components/icon.astro': '<i></i>\n' });
     const once = await formatted(app, PAGE);
