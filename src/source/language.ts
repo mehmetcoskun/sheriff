@@ -3,6 +3,7 @@ import { TURKISH_LETTER } from './known-names';
 // Function words carry a sentence; names and quoted screen text may be Turkish, the sentence around them must not.
 const TURKISH_WORDS = new Set(
   (
+    'yoktur vardır ' +
     've veya ya ile bir bu şu için değil yok var gibi olarak ama fakat çünkü eğer sonra önce daha kadar göre yani ki da de mi mı mu mü ' +
     'ise hem hiç en çok az artık henüz zaten sadece yalnız bile diye iken üzere rağmen dolayı beri yoksa olursa olan olmayan ne nasıl neden niye tekrar'
   ).split(' '),
@@ -32,7 +33,8 @@ const TURKISH_ENDINGS = new Set(
   (
     'de da te ta den dan ten tan deki daki teki taki e a ye ya i ı u ü yi yı yu yü in ın un ün nin nın nun nün ' +
     'le la yle yla ler lar dir dır dur dür tir tır tur tür leri ları lere lara si sı su sü sin sın sun sün sine sına suna süne ' +
-    'sini sını sunu sünü sinde sında sunda sünde sinden sından sundan sünden nda nde ndan nden'
+    'sini sını sunu sünü sinde sında sunda sünde sinden sından sundan sünden nda nde ndan nden ' +
+    'ndaki ndeki ındaki indeki undaki ündeki lerinde larında lerin ların lerine larına lerini larını lerden lardan lerdeki lardaki'
   ).split(' '),
 );
 const APOSTROPHE = /['’]/;
@@ -51,7 +53,9 @@ function isTurkishEnding(word: string): boolean {
   if (!APOSTROPHE.test(word)) return false;
   const stem = word.split(APOSTROPHE)[0] ?? '';
   const ending = word.split(APOSTROPHE).at(-1) ?? '';
-  const isVowelJoin = VOWEL.test(stem.at(-1) ?? '') && VOWEL.test(ending.at(0) ?? '');
+  // An all-caps name is read letter by letter (`UI'ı`, `AI'a`), so a vowel ending after it is still Turkish.
+  const isAcronym = /^\p{Lu}+$/u.test(stem);
+  const isVowelJoin = !isAcronym && VOWEL.test(stem.at(-1) ?? '') && VOWEL.test(ending.at(0) ?? '');
   return TURKISH_ENDINGS.has(ending.toLocaleLowerCase('tr')) && !isVowelJoin;
 }
 
@@ -63,7 +67,9 @@ function proseWords(text: string): string[] {
 function languageScore(text: string): LanguageScore {
   const words = proseWords(text);
   const lower = words.map((word) => word.toLocaleLowerCase('tr'));
-  const strongWords = lower.filter((word) => !WEAK_WORDS.has(word) && (TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word) || isTurkishEnding(word)));
+  const strongWords = lower.filter(
+    (word, index) => !WEAK_WORDS.has(word) && (TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word) || isTurkishEnding(words[index] ?? word)),
+  );
   const turkishLetters = words.filter((word) => TURKISH_LETTER.test(word) && !TURKISH_WORDS.has(word.toLocaleLowerCase('tr')));
   const strong = strongWords.length + turkishLetters.length;
   const weak = lower.filter((word) => WEAK_WORDS.has(word)).length;

@@ -167,3 +167,16 @@ describe('comment language: plain Turkish with a weak word (S3)', () => {
       expect([line, isRed(line)]).toEqual([line, false]);
   });
 });
+
+describe('comment language: endings after an acronym and stacked endings (S3)', () => {
+  const isRed = (line: string): boolean => commentFindings(parse('src/a.ts', [line, 'export const total = 1;'])).length > 0;
+
+  it('reads a Turkish ending after an all-caps name and a stacked ending as Turkish', () => {
+    for (const line of ["// UI'ı yeniler", "// AI'a sorulur", "// CI'a gönderilir", "// DM lead'lerinde form yoktur", "// Panel'ındaki ayar"])
+      expect([line, isRed(line)]).toEqual([line, true]);
+  });
+
+  it("still reads a vowel joined to a vowel after an ordinary name as no ending (Hawai'i)", () => {
+    expect(isRed("// Hawai'i and Shi'a are names")).toBe(false);
+  });
+});
