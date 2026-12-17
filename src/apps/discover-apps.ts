@@ -75,16 +75,23 @@ async function loadApp(root: string, folder: string, config: ProjectConfig): Pro
     aliases: await detectAliases(dir, manifest),
     ignore: appIgnore(folder, config.ignore),
     externalNames: config.externalNames,
+    nestedApps: [],
     lintExceptions: config.lintExceptions.filter((exception) => exception.app === folder).map(({ rule, files, reason }) => ({ rule, files, reason })),
     scripts: isRecord(manifest) ? stringsOf(manifest['scripts']) : {},
   };
+}
+
+// Another app's folder below this one, as a path from this app: `.` holds `web`, `apps` holds `apps/admin` as `admin`.
+function nestedFolders(folder: string, folders: string[]): string[] {
+  const prefix = folder === ROOT_FOLDER ? '' : `${folder}/`;
+  return folders.filter((other) => other !== folder && other !== ROOT_FOLDER && other.startsWith(prefix)).map((other) => other.slice(prefix.length));
 }
 
 export async function discoverApps(root: string): Promise<Discovery> {
   const config = await readProjectConfig(root);
   const listed = config.apps ? listedFolders(root, config.apps) : { present: await discoverFolders(root), missing: [] };
   const folders = await Promise.all(listed.present.map(async (folder) => ({ folder, app: await loadApp(root, folder, config) })));
-  const apps = folders.map(({ app }) => app);
+  const apps = folders.map(({ folder, app }) => ({ ...app, nestedApps: nestedFolders(folder, listed.present) }));
   const unmatched = await unmatchedIgnores(folders, config.ignore);
   const missing = listed.missing.map((folder) => ({ file: PROJECT_CONFIG_FILE, text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
   const orphans = config.lintExceptions

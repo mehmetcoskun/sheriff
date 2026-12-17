@@ -111,6 +111,7 @@ function repoApp(root: string): App {
     ignore: [],
     externalNames: [],
     lintExceptions: [],
+    nestedApps: [],
     scripts: {},
   };
 }

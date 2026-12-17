@@ -33,6 +33,8 @@ export type App = {
   // Names sheriff.json says mirror an outside protocol, such as a JSON field another system defines.
   externalNames: string[];
   lintExceptions: LintException[];
+  // Folders of other checked apps inside this one, relative to it; their files belong to them, not to this app.
+  nestedApps: string[];
   scripts: Record<string, string>;
 };
 

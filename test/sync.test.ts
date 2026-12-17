@@ -33,7 +33,7 @@ describe('sheriff sync', () => {
     expect(shown.code).toBe(1);
     expect(shown.stdout).toContain('  .prettierrc.json (yeni)');
     expect(shown.stdout).toContain('  .prettierrc.mjs silinir (yerine .prettierrc.json)');
-    expect(shown.stdout).toContain("  $ bun pm pkg set 'scripts.lint=oxlint --type-aware --deny-warnings src'");
+    expect(shown.stdout).toContain("  $ bun pm pkg set 'scripts.lint=oxlint --type-aware --deny-warnings .'");
     expect(existsSync(join(root, 'api', '.prettierrc.json'))).toBe(false);
 
     const written = await sync(root, '--write');
@@ -41,10 +41,10 @@ describe('sheriff sync', () => {
     expect(written.stdout).toContain('  ✓ yazıldı');
     expect(existsSync(join(root, 'api', '.prettierrc.mjs'))).toBe(false);
     const oxlint = JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8'));
-    expect(oxlint).toMatchObject({ env: { node: true }, ignorePatterns: ['**/gql/**', '**/*.gen.ts', '**/*.d.ts'] });
+    expect(oxlint).toMatchObject({ env: { node: true }, ignorePatterns: ['**/gql/**', '**/*.gen.ts', '**/*.d.ts', '**/*.vue', '**/*.svelte'] });
     expect(oxlint['extends']).toBeUndefined();
     const manifest = JSON.parse(await readFile(join(root, 'api', 'package.json'), 'utf8'));
-    expect(manifest.scripts).toEqual({ lint: 'oxlint --type-aware --deny-warnings src', format: 'prettier --write .' });
+    expect(manifest.scripts).toEqual({ lint: 'oxlint --type-aware --deny-warnings .', format: 'prettier --write .' });
 
     const again = await sync(root);
     expect(again).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });

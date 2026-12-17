@@ -58,5 +58,5 @@
     { "files": ["**/*.entity.ts"], "rules": { "import/no-cycle": "off" } }
   ],
   "env": { "node": true },
-  "ignorePatterns": ["**/gql/**", "**/*.gen.ts", "**/*.d.ts"]
+  "ignorePatterns": ["**/gql/**", "**/*.gen.ts", "**/*.d.ts", "**/*.vue", "**/*.svelte"]
 }

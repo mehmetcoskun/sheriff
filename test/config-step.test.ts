@@ -2,6 +2,7 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { dirname, join, matchesGlob } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
+import { runCommand } from '#src/source/run-command';
 import { TEST_CODE_FILE } from '#src/source/test-files';
 import { configStep } from '#src/steps/config/config-step';
 import type { App, StepOutcome } from '#src/types';
@@ -147,6 +148,16 @@ describe('configStep second sources and local tools', () => {
       "ikinci ayar kaynağı: .eslintignore; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
       "ikinci ayar kaynağı: src/.oxlintignore; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
     ]);
+  });
+
+  it('fails a file git tracks but the app ignores, which the local lint would skip while sheriff lints it', async () => {
+    const app = await sheriffApp({ '.gitignore': 'src/tmp.ts\n', 'src/tmp.ts': 'export const tmp = 1;\n' });
+    await runCommand(['git', 'add', '-f', 'app/src/tmp.ts'], dirname(app.dir));
+    expect((await run(app)).texts).toEqual([
+      "kapsam çelişkisi: git bu dosyayı izliyor ama ignore dışlıyor; yerel lint atlar, sheriff denetler. Dosyayı ignore listesinden çıkar ya da git'ten kaldır",
+    ]);
+    const clean = await sheriffApp({ '.gitignore': 'src/tmp.ts\n', 'src/tmp.ts': 'export const tmp = 1;\n' });
+    expect((await run(clean)).texts).toEqual([]);
   });
 
   it('fails a tool the app does not install and one its lockfile holds in another version', async () => {

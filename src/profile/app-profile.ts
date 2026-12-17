@@ -20,6 +20,8 @@ const ASTRO_PACKAGE = 'astro';
 // Without a configured folder every `routes` folder is a TanStack route root.
 const ANY_ROUTES = '**/routes/**';
 const ALL_FILES = '.';
+// oxlint reads these as well, but sheriff's lint does not; the app's own lint leaves them out too.
+const UNLINTED_KINDS = ['**/*.vue', '**/*.svelte'];
 
 // Everything an app carries so its own tools run as sheriff's do: the two settings, the ignore list, its tools and scripts.
 export type AppProfile = {
@@ -46,11 +48,12 @@ function routeGlob(router: Router | null): string | null {
 
 // A sheriff.json pattern written for another app's folder means nothing here; one whose first folder this app has, or a wildcard one, applies.
 function ownIgnores(app: App): string[] {
-  return app.ignore.filter((pattern) => {
+  const own = app.ignore.filter((pattern) => {
     if (GENERATED_IGNORE.includes(pattern)) return true;
     const [first = ''] = pattern.split('/');
     return GLOB.test(first) || existsSync(join(app.dir, first));
   });
+  return [...own, ...app.nestedApps.map((folder) => `${folder}/**`)];
 }
 
 async function readJson(path: string): Promise<JsonObject | null> {
@@ -75,9 +78,9 @@ async function tailwindPreference(app: App): Promise<TailwindPreference> {
   return preference;
 }
 
-function scriptsOf(app: App): Record<string, string> {
-  const dirs = app.sourceDirs.length > 0 ? app.sourceDirs.join(' ') : ALL_FILES;
-  return { lint: `${OXLINT_PACKAGE} --type-aware --deny-warnings ${dirs}`, format: `${PRETTIER_PACKAGE} --write .` };
+// Both tools read the whole app, as sheriff does; the setting and the ignore list keep out what sheriff keeps out.
+function scriptsOf(): Record<string, string> {
+  return { lint: `${OXLINT_PACKAGE} --type-aware --deny-warnings ${ALL_FILES}`, format: `${PRETTIER_PACKAGE} --write ${ALL_FILES}` };
 }
 
 // The one place an app's lint and format settings come from: sheriff checks with this profile, and `sheriff sync` writes it into the app.
@@ -88,7 +91,7 @@ export async function appProfile(app: App): Promise<AppProfile> {
   const tailwind = isTailwind ? await tailwindSetting(app, await tailwindPreference(app)) : { setting: null, problem: null };
   const prettierFacts = { hasAstro: app.dependencies.includes(ASTRO_PACKAGE), tailwind: tailwind.setting, isTailwind };
   const profile = app.hasReact ? REACT_PROFILE : NODE_PROFILE;
-  const facts: Omit<OxlintFacts, 'exceptions'> = { profile, routeGlob: routeGlob(router), ignorePatterns };
+  const facts: Omit<OxlintFacts, 'exceptions'> = { profile, routeGlob: routeGlob(router), ignorePatterns: [...ignorePatterns, ...UNLINTED_KINDS] };
   const checkedOxlint = oxlintProfile({ ...facts, exceptions: [] });
   const exceptionFactsOfApp = await exceptionFacts(app, checkedOxlint);
   const judged = app.lintExceptions.map((exception) => ({ exception, problems: exceptionProblems(exception, exceptionFactsOfApp) }));
@@ -103,7 +106,7 @@ export async function appProfile(app: App): Promise<AppProfile> {
     prettierIgnore: `${ignorePatterns.join('\n')}\n`,
     tools: toolRequirements(prettierFacts),
     typescript: (await hasTypeScript(app)) ? TYPESCRIPT_PACKAGE : null,
-    scripts: scriptsOf(app),
+    scripts: scriptsOf(),
     problems: tailwind.problem ? [tailwind.problem] : [],
   };
 }

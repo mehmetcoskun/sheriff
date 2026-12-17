@@ -1,6 +1,11 @@
+import { writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { manifestBin, packageBin } from '#src/source/package-bin';
+import { runCommand } from '#src/source/run-command';
 import { lintStep } from '#src/steps/tools/lint-step';
-import { makeApp, makeProject } from './fixture';
+import { typesStep } from '#src/steps/tools/types-step';
+import { findingsOf, linkTools, makeApp, makeProject, writeProfile } from './fixture';
 
 const PROJECT = {
   'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [] }, include: ['src'] }),
@@ -95,7 +100,7 @@ describe('lintStep file list', () => {
     }
   });
 
-  it('lints the frontmatter and scripts of an .astro file in the source folders, and leaves a clean one green', async () => {
+  it('lints the frontmatter and scripts of every .astro file, in or out of the source folders, and leaves a clean one green', async () => {
     const page = '---\nconst probe: any = 1;\n---\n<div>{probe}</div>\n<script>\n  debugger;\n</script>\n';
     const dir = await makeProject({
       ...PROJECT,
@@ -104,7 +109,9 @@ describe('lintStep file list', () => {
       'docs/out.astro': page,
     });
     const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
-    expect(Array.isArray(findings) ? findings.map((finding) => `${finding.file}:${String(finding.line)}`) : findings).toEqual([
+    expect(Array.isArray(findings) ? findings.map((finding) => `${finding.file}:${String(finding.line)}`).sort() : findings).toEqual([
+      'docs/out.astro:2',
+      'docs/out.astro:6',
       'src/page.astro:2',
       'src/page.astro:6',
     ]);
@@ -120,5 +127,74 @@ describe('lintStep exceptions', () => {
       'src/b.mjs: `debugger` statement is not allowed',
       'sheriff.json: gereksiz istisna: eslint/no-debugger src/c.mjs dosyasında çıkmıyor; listeden çıkar',
     ]);
+  });
+});
+
+describe('lintStep scope', () => {
+  const BAD = 'console.log(1);\nexport const bad: any = 1;\n';
+  const FILES = {
+    ...PROJECT,
+    'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [] }, include: ['**/*.ts'] }),
+    'vite.config.ts': BAD,
+    'scripts/out.ts': BAD,
+    'tests/unit.ts': BAD,
+    'e2e/login.ts': BAD,
+    'src/page.astro': `---\n${BAD}---\n<p>x</p>\n`,
+    'src/view.vue': '<script setup lang="ts">\nconsole.log(1);\n</script>\n',
+    'src/gql/graphql.ts': BAD,
+    'src/legacy/old.ts': BAD,
+    'web/package.json': '{}',
+    'web/src/a.ts': BAD,
+  };
+
+  async function localFindings(dir: string, script: string): Promise<string[]> {
+    const [, ...args] = script.split(' ');
+    const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
+    const { stdout } = await runCommand([packageBin('oxlint', 'bin/oxlint'), ...args, '--format', 'json'], dir, { env });
+    const diagnostics: { filename: string; code: string; labels: { span: { line: number } }[] }[] = JSON.parse(stdout).diagnostics;
+    return diagnostics.map((item) => `${item.filename}:${String(item.labels[0]?.span.line)}:${item.code}`).sort();
+  }
+
+  it("lints every JS, TS and .astro file of the app, outside src and test too, and finds what the app's own lint script finds", async () => {
+    const dir = await makeProject(FILES);
+    const app = makeApp(dir, { hasReact: false, ignore: ['**/gql/**', '**/legacy/**'], nestedApps: ['web'] });
+    await writeProfile(app);
+    const findings = await lintStep.run(app, dir);
+    const referee = (Array.isArray(findings) ? findings : [])
+      .map((finding) => `${finding.file}:${String(finding.line)}:${/\[(.+)\]$/.exec(finding.text)?.[1] ?? ''}`)
+      .sort();
+    const files = [...new Set(referee.map((entry) => entry.split(':')[0]))];
+    expect(files).toEqual(['e2e/login.ts', 'scripts/out.ts', 'src/page.astro', 'tests/unit.ts', 'vite.config.ts']);
+    const { appProfile } = await import('#src/profile/app-profile');
+    const script = (await appProfile(app)).scripts['lint'] ?? '';
+    expect(script).toBe('oxlint --type-aware --deny-warnings .');
+    expect(await localFindings(dir, script)).toEqual(referee);
+  });
+
+  it('keeps a nested app, generated code and sheriff.json ignores out, and lets the clean file pass', async () => {
+    const dir = await makeProject({ ...PROJECT, 'src/a.ts': 'export const a = 1;\n', 'web/package.json': '{}', 'web/src/b.ts': 'export const b: any = 1;\n' });
+    expect(await lintStep.run(makeApp(dir, { hasReact: false, nestedApps: ['web'] }), dir)).toEqual([]);
+  });
+
+  it('leaves a file outside every tsconfig project to the types step, then lints it with types once a project takes it in', async () => {
+    const options = { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [], noEmit: true, paths: { '@/*': ['./src/*'] } };
+    const tsconfig = (include: string[]): string => JSON.stringify({ compilerOptions: options, include });
+    const call = "import { job } from '@/job';\nexport function run(): void {\n  job();\n}\n";
+    const dir = await makeProject({
+      'tsconfig.json': tsconfig(['src']),
+      'src/job.ts': 'export async function job(): Promise<void> {}\n',
+      'scripts/alias.ts': call,
+    });
+    await linkTools(dir);
+    const app = makeApp(dir, { hasReact: false, aliases: [{ prefix: '@/', target: 'src' }] });
+    const texts = async (): Promise<string[]> => {
+      const all = [...findingsOf(await typesStep.run(app, dir)), ...findingsOf(await lintStep.run(app, dir))];
+      return all.map((finding) => `${finding.file}: ${finding.text.split(';')[0] ?? ''}`);
+    };
+    expect(await texts()).toEqual(['scripts/alias.ts: hiçbir tsconfig projesi bu dosyayı kapsamıyor']);
+    await writeFile(join(dir, 'tsconfig.json'), tsconfig(['src', 'scripts']));
+    expect((await texts()).join()).toContain('scripts/alias.ts: Promises must be awaited');
+    await writeFile(join(dir, 'scripts/alias.ts'), call.replace('  job();', '  void job();'));
+    expect(await texts()).toEqual([]);
   });
 });

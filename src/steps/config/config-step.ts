@@ -4,6 +4,7 @@ import type { App, Finding, Step } from '#src/types';
 import { localToolFindings } from './local-tools';
 import { oxlintConfigFindings } from './oxlint-config';
 import { prettierConfigFindings } from './prettier-config';
+import { scopeConflictFindings } from './scope-conflicts';
 import { secondSourceFindings } from './second-sources';
 import { toolConfigFindings } from './tool-config';
 import { tsconfigFindings } from './tsconfig-check';
@@ -28,6 +29,7 @@ export const configStep: Step = {
       oxlintConfigFindings(app, profile),
       prettierConfigFindings(app, profile),
       secondSourceFindings(app),
+      scopeConflictFindings(app),
       localToolFindings(app, root, profile),
       tsconfigFindings(app, root),
       toolConfigFindings(app),

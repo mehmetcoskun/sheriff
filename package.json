@@ -19,7 +19,7 @@
   "scripts": {
     "check": "bun src/cli.ts",
     "format": "prettier --write .",
-    "lint": "oxlint --type-aware --deny-warnings src test",
+    "lint": "oxlint --type-aware --deny-warnings .",
     "test": "vitest run",
     "typecheck": "tsc --noEmit"
   },

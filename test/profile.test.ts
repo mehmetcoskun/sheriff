@@ -103,8 +103,8 @@ describe('appProfile', () => {
     await mkdir(join(root, 'mobile', 'src'));
     const profile = await appProfile(app);
     expect(profile.prettier['tailwindConfig']).toBe('./tailwind.config.js');
-    expect(profile.oxlint['ignorePatterns']).toEqual(['**/gql/**', 'src/legacy/**']);
+    expect(profile.oxlint['ignorePatterns']).toEqual(['**/gql/**', 'src/legacy/**', '**/*.vue', '**/*.svelte']);
     expect(profile.prettierIgnore).toBe('**/gql/**\nsrc/legacy/**\n');
-    expect(profile.scripts).toEqual({ lint: 'oxlint --type-aware --deny-warnings src', format: 'prettier --write .' });
+    expect(profile.scripts).toEqual({ lint: 'oxlint --type-aware --deny-warnings .', format: 'prettier --write .' });
   });
 });

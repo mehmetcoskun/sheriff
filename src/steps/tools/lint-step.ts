@@ -13,7 +13,7 @@ import { inChunks, tail, unique } from './tool-output';
 
 const OXLINT_FORMAT = 'json';
 
-// oxlint reads the frontmatter and script blocks of an .astro file itself.
+// oxlint reads the frontmatter and script blocks of an .astro file itself; the generated setting leaves the other kinds it reads (Vue, Svelte) out, so the app's own lint reads the same files.
 const LINTED_FILE = /\.([cm]?[jt]sx?|astro)$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
 // TypeScript 7 dropped `baseUrl`, and `paths` written against it are refused with it; both go away the same way.
@@ -87,8 +87,8 @@ export const lintStep: Step = {
   isInstallNeeded: true,
   title: 'oxlint (tip bilgili, sheriff profili), 0 hata 0 uyarı',
   run: async (app) => {
-    const files = (await projectFiles(app)).filter((path) => LINTED_FILE.test(path) && app.sourceDirs.some((dir) => path.startsWith(`${dir}/`)));
-    if (files.length === 0) return [{ file: '', text: 'lint edilecek kaynak dosyası yok' }];
+    const files = (await projectFiles(app)).filter((path) => LINTED_FILE.test(path));
+    if (files.length === 0) return [{ file: '', text: 'lint edilecek dosya yok' }];
     const scratch = await scratchDir('sheriff-lint-');
     try {
       const profile = await appProfile(app);

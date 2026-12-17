@@ -9,6 +9,7 @@ import { runCommand } from './run-command';
 const SKIPPED_SEGMENT = 'node_modules';
 
 function isIgnored(app: App, path: string): boolean {
+  if (app.nestedApps.some((folder) => path.startsWith(`${folder}/`))) return true;
   return path.split('/').includes(SKIPPED_SEGMENT) || app.ignore.some((pattern) => matchesGlob(path, pattern));
 }
 
@@ -24,7 +25,7 @@ export async function gitFiles(dir: string): Promise<string[]> {
   return stdout.split(NUL).filter(Boolean);
 }
 
-// Every step checks the same files: what git tracks or would add, minus generated code and sheriff.json ignores. Paths are relative to the app.
+// Every step checks the same files: what git tracks or would add, minus generated code, sheriff.json ignores and nested apps. Paths are relative to the app.
 export async function projectFiles(app: App): Promise<string[]> {
   const files = await gitFiles(app.dir);
   // A file deleted from disk but still in the index is not something to check.
