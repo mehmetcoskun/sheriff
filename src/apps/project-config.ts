@@ -61,7 +61,8 @@ const UNSHARED_SYNTAX: [RegExp, string][] = [
   [/^!/, 'olumsuzlama (!)'],
   [/[{}]/, 'süslü parantez'],
   [/^#/, 'başta # (yorum)'],
-  [/\\/, String.raw`kaçış (\)`],
+  // A plain string: bun leaves the non-ASCII letters of a String.raw template as escapes.
+  [/\\/, 'kaçış (\\)'],
   // gitignore drops an unescaped trailing space, the referee would keep it.
   [/\s$/, 'sonda boşluk'],
 ];

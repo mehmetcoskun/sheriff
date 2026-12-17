@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest';
 import { discoverApps } from '#src/apps/discover-apps';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
-import { makeProject, writeProfile } from './fixture';
+import { CLI, makeProject, writeProfile } from './fixture';
 
 const SHERIFF_MODULES = join(import.meta.dirname, '..', 'node_modules');
 // Every file breaks a lint rule and the format, so each tool names exactly the files it reads.
@@ -60,7 +60,7 @@ describe('sheriff.json#ignore patterns the tools read differently', () => {
     ['!src/keep.ts', 'olumsuzlama (!)'],
     ['src/{keep,other}.ts', 'süslü parantez'],
     ['#main.ts', 'başta # (yorum)'],
-    [String.raw`src/\#main.ts`, String.raw`kaçış (\)`],
+    [String.raw`src/\#main.ts`, 'kaçış (\\)'],
     ['src/main.ts ', 'sonda boşluk'],
   ])('rejects %j and leaves it out, so the referee never empties the app', async (pattern, kind) => {
     const { texts, ignore } = await problems(['gen/**', pattern]);
@@ -78,5 +78,18 @@ describe('sheriff.json#ignore patterns the tools read differently', () => {
 
   it('accepts what the three tools read alike', async () => {
     expect((await problems(['src/main.ts', 'gen/', '*.local.ts', 'src/**/legacy'])).texts).toEqual([]);
+  });
+});
+
+describe('sheriff.json#ignore problems as the CLI prints them under bun', () => {
+  it('writes the escape rejection with its Turkish letters, never as \\u escapes', async () => {
+    const root = await makeProject({
+      'package.json': JSON.stringify({ name: 'root', private: true }),
+      'sheriff.json': JSON.stringify({ apps: ['api'], ignore: [String.raw`src/\#main.ts`] }),
+      'api/package.json': JSON.stringify({ name: 'api' }),
+      'api/src/main.ts': 'export const value = 1;\n',
+    });
+    const { stdout } = await runCommand(['bun', CLI, 'sync'], root);
+    expect(stdout).toContain('(kaçış (\\); oxlint, Prettier ve sheriff aynı okumuyor)');
   });
 });
