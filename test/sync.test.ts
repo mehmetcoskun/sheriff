@@ -142,11 +142,14 @@ describe('sheriff sync safety', () => {
     expect(stdout).toContain(`  $ bun add -d -E oxlint@${oxlint} typescript@${sheriffVersion('typescript')}\n`);
   });
 
-  it('drops the entity override it wrote before from an app without an ORM, and leaves sheriff its own runtime tools', async () => {
+  it('drops the entity and router overrides it wrote before, and leaves sheriff its own runtime tools', async () => {
     const entity = { files: ['**/*.entity.ts'], rules: { 'import/no-cycle': 'off' } };
-    const root = await project({ 'api/.oxlintrc.json': JSON.stringify({ overrides: [entity] }) });
+    const route = { files: ['**/routes/**'], rules: { 'unicorn/filename-case': 'off' } };
+    const root = await project({ 'api/.oxlintrc.json': JSON.stringify({ overrides: [entity, route] }) });
     expect(await sync(root, '--write')).toMatchObject({ code: 0 });
-    expect(JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8')).overrides).not.toContainEqual(entity);
+    const { overrides } = JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8'));
+    expect(overrides).not.toContainEqual(entity);
+    expect(overrides).not.toContainEqual(route);
     const own = await sync(join(import.meta.dirname, '..'));
     expect(own.stdout).not.toContain('bun remove');
   });

@@ -1,5 +1,5 @@
 import { canonical } from '#src/profile/canonical-json';
-import { isGeneratedPattern, sheriffProfileOf } from '#src/profile/legacy-oxlint';
+import { isGeneratedPattern, LEGACY_ROUTE_OVERRIDE, sheriffProfileOf } from '#src/profile/legacy-oxlint';
 import { ENTITY_OVERRIDE, OFF, type JsonObject } from '#src/profile/oxlint-profile';
 import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, SCHEMA } from '#src/profile/setting-keys';
 import { isRecord, oneOrMany, type JsonValue } from '#src/source/parse-jsonc';
@@ -27,9 +27,9 @@ function isExceptionOverride(item: JsonValue): boolean {
   return isNamed && isRecord(rules) && Object.values(rules).length === 1 && Object.values(rules)[0] === OFF;
 }
 
-// Overrides the generator writes for some apps only: an exception's, and the ORM entity one; dropping either only turns a rule back on.
+// Overrides the generator writes for some apps only, or wrote before: an exception's, the ORM entity one and the old router one; dropping any only turns a rule back on.
 function isGeneratorOverride(item: JsonValue): boolean {
-  return isExceptionOverride(item) || canonical(item) === canonical(ENTITY_OVERRIDE);
+  return isExceptionOverride(item) || [ENTITY_OVERRIDE, LEGACY_ROUTE_OVERRIDE].some((override) => canonical(item) === canonical(override));
 }
 
 function listedLosses(key: string, current: JsonValue | undefined, generated: JsonValue | undefined): string[] {

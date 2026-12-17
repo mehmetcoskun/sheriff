@@ -10,6 +10,9 @@ const GENERATED_FOLDERS = new Set(['gql']);
 const WILDCARD_SEGMENT = /^\*[\w*.]*$/;
 const PROFILES = new Set([REACT_PROFILE, NODE_PROFILE]);
 
+// The router override an earlier sheriff wrote for every `routes` folder; the generator now names the router's own folder.
+export const LEGACY_ROUTE_OVERRIDE = { files: ['**/routes/**'], rules: { 'unicorn/filename-case': 'off' } };
+
 export function isGeneratedPattern(pattern: string): boolean {
   const segments = pattern.split('/');
   const last = segments.at(-1) ?? '';
