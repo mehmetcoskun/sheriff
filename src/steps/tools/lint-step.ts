@@ -3,7 +3,7 @@ import { missingAstroTypes } from '#src/apps/astro-types';
 import { appProfile, type AppProfile } from '#src/profile/app-profile';
 import { diagnosticRule } from '#src/profile/lint-exceptions';
 import { refereeOxlint, writeSetting } from '#src/profile/referee-settings';
-import { FORMAT_OPTION, OXLINT_BIN, OXLINT_CONFIG, PROJECT_CONFIG_FILE } from '#src/source/known-names';
+import { FORMAT_OPTION, LINTED_FILE, OXLINT_BIN, OXLINT_CONFIG, PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { manifestBin, packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
@@ -15,7 +15,6 @@ import { inChunks, tail, unique } from './tool-output';
 const OXLINT_FORMAT = 'json';
 
 // oxlint reads the frontmatter and script blocks of an .astro file itself; the generated setting leaves the other kinds it reads (Vue, Svelte) out, so the app's own lint reads the same files.
-const LINTED_FILE = /\.([cm]?[jt]sx?|astro)$/;
 const TSCONFIG_ERROR = 'typescript(tsconfig-error)';
 // TypeScript 7 dropped `baseUrl`, and `paths` written against it are refused with it; both go away the same way.
 const BASE_URL_HELP = /baseUrl|Non-relative paths/;

@@ -32,6 +32,8 @@ export const GRANDPARENT = -2;
 // Files every app or repository is read through.
 export const MANIFEST_FILE = 'package.json';
 export const BUN_LOCK = 'bun.lock';
+// Files oxlint reads: JavaScript, TypeScript and Astro.
+export const LINTED_FILE = /\.([cm]?[jt]sx?|astro)$/;
 // Files Prettier is never asked to format: lockfiles and declaration files.
 export const NOT_FORMATTED = /(^|\/)(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$|\.d\.ts$/;
 // A character that makes a path a glob pattern.

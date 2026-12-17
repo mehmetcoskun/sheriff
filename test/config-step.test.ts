@@ -184,6 +184,15 @@ describe('configStep second sources and local tools', () => {
     expect((await run(clean)).texts).toEqual([]);
   });
 
+  it('names a scope conflict only for a file lint or Prettier reads, not a forced .gitkeep or image (S2)', async () => {
+    const app = await sheriffApp({ '.gitignore': 'logs/\n*.png\ndocs/\n', 'logs/.gitkeep': '', 'assets/logo.png': 'png', 'docs/notes.md': '# Notes\n' });
+    await runCommand(['git', 'add', '-f', 'app/logs/.gitkeep', 'app/assets/logo.png', 'app/docs/notes.md'], dirname(app.dir));
+    const outcome = await configStep.run(app, dirname(app.dir));
+    if (Array.isArray(outcome) || 'reason' in outcome) throw new Error('config step always returns findings with notes');
+    const conflicts = outcome.findings.filter((finding) => finding.text.startsWith('kapsam çelişkisi'));
+    expect(conflicts.map((finding) => finding.file)).toEqual(['docs/notes.md']);
+  });
+
   it('fails a tool the app does not install and one its lockfile holds in another version', async () => {
     const tools = pinnedTools();
     const { prettier: _prettier, ...rest } = tools;
