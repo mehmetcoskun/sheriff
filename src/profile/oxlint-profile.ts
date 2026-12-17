@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
 import { SHERIFF_ROOT } from '#src/source/sheriff-root';
 import type { LintException } from '#src/types';
+import { escapedPath } from './lint-exceptions';
 
 export type JsonObject = { [key: string]: JsonValue };
 
@@ -12,7 +13,7 @@ const SCHEMA = './node_modules/oxlint/configuration_schema.json';
 // Keys whose entries the extending file adds to; plugins and overrides keep the parent's entries first.
 const MERGED_OBJECTS = ['categories', 'rules', 'env', 'globals', 'settings'];
 const FILENAME_RULE = 'unicorn/filename-case';
-const OFF = 'off';
+export const OFF = 'off';
 
 // What the generator knows about an app's lint: its profile, the router folder that follows its own file names, what is generated and its exceptions.
 export type OxlintFacts = {
@@ -60,7 +61,7 @@ function routeOverride(glob: string | null): JsonObject[] {
 }
 
 function exceptionOverrides(exceptions: LintException[]): JsonObject[] {
-  return exceptions.map((exception) => ({ files: exception.files, rules: { [exception.rule]: OFF } }));
+  return exceptions.map((exception) => ({ files: exception.files.map(escapedPath), rules: { [exception.rule]: OFF } }));
 }
 
 // The app's whole oxlint setting, standing on its own: nothing is extended from node_modules.

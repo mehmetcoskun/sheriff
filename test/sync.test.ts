@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sheriffVersion } from '#src/profile/tool-versions';
@@ -71,6 +71,28 @@ describe('sheriff sync', () => {
     const { stdout } = await sync(root, 'api');
     const tools = TOOLS.map((name) => `${name}@${PINNED[name] ?? ''}`).join(' ');
     expect(stdout).toContain(`  $ bun add -d -E ${tools}\n`);
+  });
+
+  it('rewrites its own exception override when sheriff.json widens, narrows or drops the exception', async () => {
+    const exception = (files: string[]) => JSON.stringify({ lintExceptions: [{ app: 'api', rule: 'eslint/no-console', files, reason: 'CLI çıktısı' }] });
+    const root = await project({ 'sheriff.json': exception(['src/main.ts']), 'api/src/cli.ts': 'export const cli = 1;\n' });
+    const exceptionFiles = async (): Promise<string[]> => {
+      const oxlint = JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8'));
+      return oxlint.overrides
+        .filter((override: { rules: object }) => 'eslint/no-console' in override.rules)
+        .flatMap((override: { files: string[] }) => override.files);
+    };
+    expect(await sync(root, '--write')).toMatchObject({ code: 0 });
+    expect(await exceptionFiles()).toEqual(['src/main.ts']);
+    for (const [text, files] of [
+      [exception(['src/main.ts', 'src/cli.ts']), ['src/main.ts', 'src/cli.ts']],
+      ['{}', []],
+    ] as const) {
+      await writeFile(join(root, 'sheriff.json'), text);
+      expect(await sync(root, '--write')).toMatchObject({ code: 0 });
+      expect(await exceptionFiles()).toEqual(files);
+    }
+    expect(await sync(root)).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });
   });
 
   it('refuses an unknown flag or app', async () => {

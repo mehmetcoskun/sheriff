@@ -6,10 +6,10 @@ import { GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-na
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { hasTypeScript } from '#src/source/typescript-files';
-import type { App } from '#src/types';
-import { exceptionProblems } from './core-rules';
+import type { App, LintException } from '#src/types';
 import { readLegacyPrettier } from './legacy-prettier';
-import { NODE_PROFILE, oxlintProfile, REACT_PROFILE, type JsonObject } from './oxlint-profile';
+import { exceptionFacts, exceptionProblems } from './lint-exceptions';
+import { NODE_PROFILE, oxlintProfile, REACT_PROFILE, type JsonObject, type OxlintFacts } from './oxlint-profile';
 import { prettierProfile, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
 import { TAILWIND_PACKAGE, tailwindSetting, type TailwindPreference } from './tailwind-setting';
 import { OXLINT_PACKAGE, toolRequirements, type ToolRequirement } from './tool-versions';
@@ -24,6 +24,11 @@ const ALL_FILES = '.';
 // Everything an app carries so its own tools run as sheriff's do: the two settings, the ignore list, its tools and scripts.
 export type AppProfile = {
   oxlint: JsonObject;
+  // The same setting without the app's exceptions: sheriff lints with it and lets off only the findings an exception covers.
+  checkedOxlint: JsonObject;
+  // sheriff.json's exceptions for this app that hold, and why each of the others does not.
+  exceptions: LintException[];
+  exceptionProblems: { exception: LintException; problems: string[] }[];
   prettier: JsonObject;
   prettierIgnore: string;
   tools: ToolRequirement[];
@@ -83,10 +88,17 @@ export async function appProfile(app: App): Promise<AppProfile> {
   const tailwind = isTailwind ? await tailwindSetting(app, await tailwindPreference(app)) : { setting: null, problem: null };
   const prettierFacts = { hasAstro: app.dependencies.includes(ASTRO_PACKAGE), tailwind: tailwind.setting, isTailwind };
   const profile = app.hasReact ? REACT_PROFILE : NODE_PROFILE;
-  // An exception that could loosen a core rule never reaches the setting; the config step names it.
-  const exceptions = app.lintExceptions.filter((exception) => exceptionProblems(exception).length === 0);
+  const facts: Omit<OxlintFacts, 'exceptions'> = { profile, routeGlob: routeGlob(router), ignorePatterns };
+  const checkedOxlint = oxlintProfile({ ...facts, exceptions: [] });
+  const exceptionFactsOfApp = await exceptionFacts(app, checkedOxlint);
+  const judged = app.lintExceptions.map((exception) => ({ exception, problems: exceptionProblems(exception, exceptionFactsOfApp) }));
+  // An exception that cannot stand never reaches the setting; the config step names it.
+  const exceptions = judged.filter((entry) => entry.problems.length === 0).map((entry) => entry.exception);
   return {
-    oxlint: oxlintProfile({ profile, routeGlob: routeGlob(router), ignorePatterns, exceptions }),
+    oxlint: oxlintProfile({ ...facts, exceptions }),
+    checkedOxlint,
+    exceptions,
+    exceptionProblems: judged.filter((entry) => entry.problems.length > 0),
     prettier: prettierProfile(prettierFacts),
     prettierIgnore: `${ignorePatterns.join('\n')}\n`,
     tools: toolRequirements(prettierFacts),

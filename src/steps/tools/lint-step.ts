@@ -1,7 +1,8 @@
 import { rm } from 'node:fs/promises';
-import { appProfile } from '#src/profile/app-profile';
+import { appProfile, type AppProfile } from '#src/profile/app-profile';
+import { diagnosticRule } from '#src/profile/lint-exceptions';
 import { refereeOxlint, writeSetting } from '#src/profile/referee-settings';
-import { OXLINT_CONFIG } from '#src/source/known-names';
+import { FORMAT_OPTION, OXLINT_BIN, OXLINT_CONFIG, PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { manifestBin, packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
@@ -39,23 +40,45 @@ function diagnosticText(diagnostic: Record<string, JsonValue>): string {
   return `${textOf(diagnostic['message'])} [${code}]`;
 }
 
-function diagnosticFindings(stdout: string): Finding[] | null {
+// A finding with the rule it breaks, so an exception can be matched to it.
+type RuleFinding = Finding & { rule: string | null };
+
+function diagnosticFindings(stdout: string): RuleFinding[] | null {
   const { value, error } = parseJsoncChecked(stdout);
   if (error !== null || !isRecord(value) || !Array.isArray(value['diagnostics'])) return null;
-  return value['diagnostics']
-    .filter(isRecord)
-    .map((diagnostic) => ({ file: textOf(diagnostic['filename']), ...positionOf(diagnostic), text: diagnosticText(diagnostic) }));
+  return value['diagnostics'].filter(isRecord).map((diagnostic) => ({
+    file: textOf(diagnostic['filename']),
+    ...positionOf(diagnostic),
+    text: diagnosticText(diagnostic),
+    rule: diagnosticRule(textOf(diagnostic['url'])),
+  }));
 }
 
-async function lintChunk(app: App, config: string, files: string[]): Promise<Finding[]> {
+async function lintChunk(app: App, config: string, files: string[]): Promise<RuleFinding[]> {
   // `--no-ignore`: the file list is sheriff's, so an .eslintignore or .oxlintignore in the app cannot take a file out of it.
-  const argv = [packageBin('oxlint', 'bin/oxlint'), '-c', config, '--no-ignore', '--type-aware', '--deny-warnings', '--format', OXLINT_FORMAT, ...files];
+  const argv = [packageBin('oxlint', OXLINT_BIN), '-c', config, '--no-ignore', '--type-aware', '--deny-warnings', FORMAT_OPTION, OXLINT_FORMAT, ...files];
   const env = { OXLINT_TSGOLINT_PATH: manifestBin('oxlint-tsgolint', 'tsgolint') };
   const { code, stdout, output } = await runCommand(argv, app.dir, { env });
   const findings = diagnosticFindings(stdout);
   // A run that fails without a readable report is a tool error, never a pass.
-  if (findings === null || (code !== 0 && findings.length === 0)) return tail(output);
+  if (findings === null || (code !== 0 && findings.length === 0)) return tail(output).map((finding) => ({ ...finding, rule: null }));
   return findings;
+}
+
+// sheriff.json's exceptions let off their rule in their files only; a named file where the rule does not fire is red, so an exception never outlives its reason.
+function withExceptions(findings: RuleFinding[], profile: AppProfile): Finding[] {
+  const key = (rule: string | null, file: string): string => `${rule ?? ''}\u0000${file}`;
+  const exempt = new Set(profile.exceptions.flatMap((exception) => exception.files.map((file) => key(exception.rule, file))));
+  const used = new Set(findings.map((finding) => key(finding.rule, finding.file)).filter((name) => exempt.has(name)));
+  const kept = findings.filter((finding) => !exempt.has(key(finding.rule, finding.file))).map(({ rule: _rule, ...finding }) => finding);
+  // A broken run proves nothing about where a rule fires.
+  const exceptions = findings.some((finding) => finding.isToolError) ? [] : profile.exceptions;
+  const unneeded = exceptions.flatMap((exception) =>
+    exception.files
+      .filter((file) => !used.has(key(exception.rule, file)))
+      .map((file) => ({ file: PROJECT_CONFIG_FILE, text: `gereksiz istisna: ${exception.rule} ${file} dosyasında çıkmıyor; listeden çıkar` })),
+  );
+  return [...kept, ...unneeded];
 }
 
 // Sheriff runs its own oxlint with type information, with its own profile over its own file list, so neither the app's setting nor its script can narrow the check.
@@ -68,11 +91,12 @@ export const lintStep: Step = {
     if (files.length === 0) return [{ file: '', text: 'lint edilecek kaynak dosyası yok' }];
     const scratch = await scratchDir('sheriff-lint-');
     try {
-      const config = await writeSetting(scratch, OXLINT_CONFIG, refereeOxlint(app, await appProfile(app)));
-      const results: Finding[] = [];
+      const profile = await appProfile(app);
+      const config = await writeSetting(scratch, OXLINT_CONFIG, refereeOxlint(app, profile));
+      const results: RuleFinding[] = [];
       for (const chunk of inChunks(files)) results.push(...(await lintChunk(app, config, chunk)));
       // Project-wide diagnostics such as tsconfig errors repeat in every chunk.
-      return unique(results);
+      return unique(withExceptions(results, profile));
     } finally {
       await rm(scratch, { recursive: true, force: true });
     }

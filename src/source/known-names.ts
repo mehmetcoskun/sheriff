@@ -42,6 +42,8 @@ export const TSC = 'tsc';
 export const TYPESCRIPT_PACKAGE = 'typescript';
 export const EXPO_PACKAGE = 'expo';
 export const PRETTIER_PACKAGE = 'prettier';
+export const OXLINT_BIN = 'bin/oxlint';
+export const FORMAT_OPTION = '--format';
 export const GRAPHQL_PACKAGE = '@nestjs/graphql';
 // A `const` declaration's kind, as oxc writes it.
 export const CONST_KIND = 'const';

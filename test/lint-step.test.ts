@@ -52,13 +52,6 @@ describe('lintStep', () => {
     expect(findings).toEqual([expect.objectContaining({ file: 'src/a.ts', text: expect.stringContaining('no-explicit-any') })]);
   });
 
-  it('lets off a rule for exactly the files a sheriff.json exception names', async () => {
-    const dir = await makeProject({ ...PROJECT, 'src/a.mjs': 'debugger;\n', 'src/b.mjs': 'debugger;\n' });
-    const lintExceptions = [{ rule: 'eslint/no-debugger', files: ['src/a.mjs'], reason: 'hata ayıklama betiği' }];
-    const findings = await lintStep.run(makeApp(dir, { hasReact: false, lintExceptions }), dir);
-    expect(Array.isArray(findings) ? findings.map((finding) => finding.file) : findings).toEqual(['src/b.mjs']);
-  });
-
   it('allows import cycles among entity files only; a cycle through any other file is reported there', async () => {
     const dir = await makeProject({
       ...PROJECT,
@@ -114,6 +107,18 @@ describe('lintStep file list', () => {
     expect(Array.isArray(findings) ? findings.map((finding) => `${finding.file}:${String(finding.line)}`) : findings).toEqual([
       'src/page.astro:2',
       'src/page.astro:6',
+    ]);
+  });
+});
+
+describe('lintStep exceptions', () => {
+  it('lets off a rule for exactly the files a sheriff.json exception names, and fails a named file where the rule does not fire', async () => {
+    const dir = await makeProject({ ...PROJECT, 'src/a.mjs': 'debugger;\n', 'src/b.mjs': 'debugger;\n', 'src/c.mjs': 'export const c = 1;\n' });
+    const lintExceptions = [{ rule: 'eslint/no-debugger', files: ['src/a.mjs', 'src/c.mjs'], reason: 'hata ayıklama betiği' }];
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false, lintExceptions }), dir);
+    expect(Array.isArray(findings) ? findings.map((finding) => `${finding.file}: ${finding.text.split(' [')[0] ?? ''}`) : findings).toEqual([
+      'src/b.mjs: `debugger` statement is not allowed',
+      'sheriff.json: gereksiz istisna: eslint/no-debugger src/c.mjs dosyasında çıkmıyor; listeden çıkar',
     ]);
   });
 });

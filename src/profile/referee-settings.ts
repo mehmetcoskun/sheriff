@@ -30,10 +30,10 @@ function anchoredOverride(app: App, override: JsonValue): JsonValue {
   return { ...override, [FILES]: Array.isArray(files) ? files.map((glob) => anchored(app, glob)) : anchored(app, files ?? null) };
 }
 
-// The oxlint setting sheriff lints with: the profile, anchored to the app; the file list is sheriff's, so ignore patterns have nothing left to do.
+// The oxlint setting sheriff lints with: the profile without the app's exceptions, anchored to the app; the file list is sheriff's, so ignore patterns have nothing left to do.
 export function refereeOxlint(app: App, profile: AppProfile): JsonObject {
-  const { [SCHEMA]: _schema, [IGNORE_PATTERNS]: _ignored, ...rest } = profile.oxlint;
-  const overrides = profile.oxlint[OVERRIDES];
+  const { [SCHEMA]: _schema, [IGNORE_PATTERNS]: _ignored, ...rest } = profile.checkedOxlint;
+  const overrides = profile.checkedOxlint[OVERRIDES];
   return { ...rest, [OVERRIDES]: Array.isArray(overrides) ? overrides.map((override) => anchoredOverride(app, override)) : [] };
 }
 

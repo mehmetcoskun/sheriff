@@ -167,27 +167,50 @@ describe('configStep second sources and local tools', () => {
 });
 
 describe('configStep lint exceptions', () => {
-  it('writes a narrow exception into the profile and lists it with its reason', async () => {
-    const exception = { rule: 'react/incompatible-library', files: ['src/a.ts'], reason: 'React Compiler kullanılmıyor' };
-    const app = await sheriffApp({}, { lintExceptions: [exception] });
+  const REACT_FILES = { 'src/a.tsx': 'export const a = 1;\n', 'src/app/[id]/page.tsx': 'export const page = 1;\n' };
+  const reason = 'React Compiler kullanılmıyor';
+
+  it('writes a narrow exception into the profile, escapes a file name that reads as a pattern, and lists it with its reason', async () => {
+    const exception = { rule: 'react/incompatible-library', files: ['src/a.tsx', 'src/app/[id]/page.tsx'], reason };
+    const app = await sheriffApp(REACT_FILES, { hasReact: true, lintExceptions: [exception] });
     const overrides = listOf((await readObject(app, '.oxlintrc.json'))['overrides']);
-    expect(overrides.at(-1)).toEqual({ files: ['src/a.ts'], rules: { 'react/incompatible-library': 'off' } });
-    expect(await run(app)).toEqual({ texts: [], notes: ['istisna: react/incompatible-library (src/a.ts): React Compiler kullanılmıyor'] });
+    expect(overrides.at(-1)).toEqual({ files: ['src/a.tsx', String.raw`src/app/\[id\]/page.tsx`], rules: { 'react/incompatible-library': 'off' } });
+    expect(await run(app)).toEqual({ texts: [], notes: [`istisna: react/incompatible-library (src/a.tsx, src/app/[id]/page.tsx): ${reason}`] });
   });
 
-  it('fails an exception for a core rule, for a pattern or for a file that does not exist, and keeps it out of the profile', async () => {
-    const lintExceptions = [
-      { rule: 'complexity', files: ['src/a.ts'], reason: 'uzun' },
-      { rule: 'unicorn/no-null', files: ['src/**/*.ts', 'src/gone.ts'], reason: 'eski' },
+  it('fails a core rule however it is spelled, and a rule that is not written as oxlint names it or is not on in the profile', async () => {
+    const core = [
+      'no-explicit-any',
+      'typescript-eslint/no-explicit-any',
+      '@typescript-eslint/no-explicit-any',
+      'filename-case',
+      'eslint-plugin-unicorn/filename-case',
+      'import/no-cycle',
+      'eslint/max-params',
     ];
-    const app = await sheriffApp({}, { lintExceptions });
-    expect(listOf((await readObject(app, '.oxlintrc.json'))['overrides'])).toHaveLength(2);
+    const unknown = ['no-debugger', 'Eslint/No-Console', 'foo/bar', 'unicorn/no-null'];
+    const lintExceptions = [...core, ...unknown].map((rule) => ({ rule, files: ['src/a.tsx'], reason }));
+    const app = await sheriffApp(REACT_FILES, { hasReact: true, lintExceptions });
+    expect(listOf((await readObject(app, '.oxlintrc.json'))['overrides']).some((override) => JSON.stringify(override).includes('src/a.tsx'))).toBe(false);
     expect((await run(app)).texts).toEqual([
-      'çekirdek kural istisna olamaz: complexity',
-      'istisna dosyaları tek tek yazılır, desen olamaz: src/**/*.ts',
-      'istisna dosyası yok: src/**/*.ts',
-      'istisna dosyası yok: src/gone.ts',
+      ...core.map((rule) => `çekirdek kural istisna olamaz: ${rule}`),
+      ...unknown.map((rule) => `istisna kuralı profilde açık değil ya da oxlint'in yazımında değil (eklenti/ad): ${rule}`),
     ]);
+  });
+
+  it("fails a file that is not one of the app's checked files: a pattern, a folder, an absolute or outside path, a missing file", async () => {
+    const app = await sheriffApp(REACT_FILES, { hasReact: true, lintExceptions: [] });
+    const files = ['src/**/*.tsx', 'src', 'src/', join(app.dir, 'src/a.tsx'), '../app/src/a.tsx', 'src/gone.tsx'];
+    app.lintExceptions = [{ rule: 'react/incompatible-library', files, reason }];
+    await writeProfile(app);
+    expect(listOf((await readObject(app, '.oxlintrc.json'))['overrides']).some((override) => JSON.stringify(override).includes('incompatible'))).toBe(false);
+    expect((await run(app)).texts).toEqual(files.map((file) => `istisna dosyası uygulamanın denetlenen dosyalarından biri değil: ${file}`));
+  });
+
+  it('fails an incompatible-library exception when the app has React Compiler, where the rule is the point', async () => {
+    const lintExceptions = [{ rule: 'react/incompatible-library', files: ['src/a.tsx'], reason }];
+    const app = await sheriffApp(REACT_FILES, { hasReact: true, lintExceptions, dependencies: ['react', 'babel-plugin-react-compiler'] });
+    expect((await run(app)).texts).toEqual(['React Compiler kurulu (babel-plugin-react-compiler); react/incompatible-library istisnası verilmez']);
   });
 });
 
