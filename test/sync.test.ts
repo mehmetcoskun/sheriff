@@ -215,6 +215,17 @@ describe('sheriff sync and the files it leaves or rewrites', () => {
   });
 });
 
+describe('sheriff sync and TypeScript only in peerDependencies', () => {
+  it('adds the dev copy from the peer range, so the library is checked with a TypeScript its users may have', async () => {
+    const root = await project({
+      'api/package.json': JSON.stringify({ name: 'api', peerDependencies: { typescript: '^5' }, devDependencies: { ...PINNED } }),
+    });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain("$ bun add -d -E 'typescript@^5'");
+    expect(stdout).not.toContain('typescript@7');
+  });
+});
+
 describe('sheriff sync run from an app folder', () => {
   it('puts the lock of the workspace root back too when a bun command fails', async () => {
     const root = await project({

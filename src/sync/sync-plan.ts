@@ -41,6 +41,7 @@ function sheriffScripts(app: App): Record<string, string> {
   const folders = app.sourceDirs.length > 0 ? app.sourceDirs.join(' ') : '.';
   return { lint: `oxlint --type-aware --deny-warnings ${folders}`, format: 'prettier --write .' };
 }
+const PEER_GROUP = 'peerDependencies';
 // Groups a tool is moved out of: what the app installs for itself. A peer dependency is a promise to the app's users and stays.
 const INSTALLED_GROUPS = ['dependencies', 'optionalDependencies'];
 const IGNORE_COMMENT = /^\s*(#|$)/;
@@ -86,10 +87,10 @@ type Pinned = { name: string; version: string };
 function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[]; added: Pinned[] } {
   // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
   if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], added: [] };
-  // TypeScript keeps the version the app chose wherever it was declared; sheriff's tested version only when the app has none.
+  // A TypeScript missing from devDependencies keeps the version the app installs, else its peer range (what its users bring), else sheriff's tested one.
   const name = profile.typescript;
-  // Only a TypeScript missing from devDependencies is added, so a version is looked up only then.
-  const missing = name === null || specIn(manifest, DEV_GROUP, name) !== null ? [] : [{ name, version: installedSpec(manifest, name) ?? sheriffVersion(name) }];
+  const version = (found: string): string => installedSpec(manifest, found) ?? specIn(manifest, PEER_GROUP, found) ?? sheriffVersion(found);
+  const missing = name === null || specIn(manifest, DEV_GROUP, name) !== null ? [] : [{ name, version: version(name) }];
   const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
   const added = [...pinned, ...missing];
   return {
