@@ -237,3 +237,22 @@ describe('structureStep comment edge cases (S2)', () => {
     ]);
   });
 });
+
+describe('structureStep suppression where Prettier honours it (S3)', () => {
+  const lines = async (files: Record<string, string>): Promise<string[]> => {
+    const dir = await makeProject({ 'src/total.ts': 'export const total = 1;\n', ...files });
+    const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false }), dir));
+    return findings.map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
+  };
+  const BANNED = 'bastırma yorumu yasak; kodu kurala uydur';
+
+  it('fails a suppression in an HTML style or script block and after code on a CSS line', async () => {
+    expect(
+      await lines({
+        'src/page.html': '<style>\n  /* prettier-ignore */\n  b   {color:blue}\n</style>\n<script>\n  // prettier-ignore\n  const  a=1;\n</script>\n',
+        'src/a.css': 'a { color: red; } /* prettier-ignore */\nb   {color:blue}\n',
+        'src/b.css': 'a::after { content: "/* prettier-ignore */"; }\n',
+      }),
+    ).toEqual([`src/a.css:1 ${BANNED}`, `src/page.html:2 ${BANNED}`, `src/page.html:6 ${BANNED}`]);
+  });
+});

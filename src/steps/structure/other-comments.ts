@@ -11,18 +11,19 @@ import { commentFindings, SUPPRESSION_TEXT } from './comments';
 // Declaration files tools write for themselves; any other .d.ts is written by hand and its comments follow the rules.
 const GENERATED_DECLARATION = /(^|\/)(next-env|expo-env|nativewind-env|worker-configuration)\.d\.ts$|\.gen\.d\.ts$/;
 const ALL_DECLARATIONS = '**/*.d.ts';
-// Prettier's own suppression in the file kinds it formats besides code, as each kind writes a comment; Prettier reads it only where a comment starts a line.
-const SUPPRESSION_BY_KIND: [RegExp, RegExp][] = [
-  [/\.(css|scss|less)$/, /^\s*(\/\*|\/\/)\s*prettier-ignore/],
-  [/\.(html|md|mdx)$/, /^\s*(<!--|\{\/\*)\s*prettier-ignore/],
-  [/\.(ya?ml|graphql|gql)$/, /^\s*#\s*prettier-ignore/],
-  [/\.(json|jsonc|json5)$/, /^\s*(\/\/|\/\*)\s*prettier-ignore/],
-];
-// An Astro file's own comments are read as code and template; its style blocks only here.
-const ASTRO_STYLE_SUPPRESSION = /^\s*(\/\*|\/\/)\s*prettier-ignore/;
-const FENCE = /^\s*(```|~~~)/;
-const STYLE_OPEN = /<style[\s>]/;
-const STYLE_CLOSE = /<\/style>/;
+// Prettier's own suppression as each kind writes a comment. In CSS and in style or script blocks a comment may follow code on the line, so strings are taken out first; in markup and YAML a comment starts the line.
+const CODE_SUPPRESSION = /(\/\*|\/\/)\s*prettier-ignore/;
+const MARKUP_SUPPRESSION = /^\s*(<!--|\{\/\*)\s*prettier-ignore/;
+const HASH_SUPPRESSION = /^\s*#\s*prettier-ignore/;
+const QUOTED = /(["'])(?:\\.|(?!\1).)*\1/g;
+const CSS_FILE = /\.(css|scss|less|json|jsonc|json5)$/;
+const HASH_FILE = /\.(ya?ml|graphql|gql)$/;
+const MARKDOWN_FILE = /\.mdx?$/;
+const HTML_FILE = /\.html$/;
+const OLD_FENCE = /^\s*(```|~~~)/;
+const BLOCK_OPEN = /<(style|script)[\s>]/;
+
+type LineRule = RegExp | null;
 
 // Hand-written declaration files, which the shared file list leaves out with all generated code.
 export async function declarationCommentFindings(app: App, inventory: string[]): Promise<Finding[]> {
@@ -41,35 +42,42 @@ export async function declarationCommentFindings(app: App, inventory: string[]):
   return sources.flatMap(commentFindings);
 }
 
-// Which lines can hold a suppression: in Markdown not those inside a fenced code example, in Astro only those inside a style block.
-function readableLines(path: string, lines: string[]): boolean[] {
-  const isMarkdown = /\.mdx?$/.test(path);
-  const isAstro = ASTRO_FILE.test(path);
-  let isInside = false;
+function markdownRules(lines: string[]): LineRule[] {
+  let isFenced = false;
   return lines.map((line) => {
-    if (isMarkdown && FENCE.test(line)) isInside = !isInside;
-    else if (isMarkdown) return !isInside;
-    if (!isAstro) return false;
-    if (STYLE_OPEN.test(line)) isInside = true;
-    const isStyle = isInside;
-    if (STYLE_CLOSE.test(line)) isInside = false;
-    return isStyle;
+    if (OLD_FENCE.test(line)) isFenced = !isFenced;
+    else return isFenced ? null : MARKUP_SUPPRESSION;
+    return null;
   });
 }
 
-function suppressionOf(path: string): RegExp | null {
-  if (ASTRO_FILE.test(path)) return ASTRO_STYLE_SUPPRESSION;
-  return SUPPRESSION_BY_KIND.find(([kind]) => kind.test(path))?.[1] ?? null;
+// Inside a style or script block the comment is CSS or JS; outside, in HTML, it is markup, and in Astro the template's comments are read as code elsewhere.
+function blockRules(lines: string[], outside: LineRule): LineRule[] {
+  let block: string | null = null;
+  return lines.map((line) => {
+    block ??= BLOCK_OPEN.exec(line)?.[1] ?? null;
+    const rule = block === null ? outside : CODE_SUPPRESSION;
+    if (block !== null && line.includes(`</${block}>`)) block = null;
+    return rule;
+  });
 }
+
+function lineRules(path: string, lines: string[]): LineRule[] {
+  if (MARKDOWN_FILE.test(path)) return markdownRules(lines);
+  if (HTML_FILE.test(path)) return blockRules(lines, MARKUP_SUPPRESSION);
+  if (ASTRO_FILE.test(path)) return blockRules(lines, null);
+  if (CSS_FILE.test(path)) return lines.map(() => CODE_SUPPRESSION);
+  return lines.map(() => (HASH_FILE.test(path) ? HASH_SUPPRESSION : null));
+}
+
+const isSuppression = (line: string, rule: LineRule): boolean => rule !== null && rule.test(rule === CODE_SUPPRESSION ? line.replaceAll(QUOTED, '""') : line);
 
 // The suppression ban holds in every file the format step checks, not only in code.
 export async function formatSuppressionFindings(app: App, inventory: string[]): Promise<Finding[]> {
-  const files = inventory.filter((path) => suppressionOf(path) !== null);
+  const files = inventory.filter((path) => [CSS_FILE, HASH_FILE, MARKDOWN_FILE, HTML_FILE, ASTRO_FILE].some((kind) => kind.test(path)));
   const texts = await Promise.all(files.map(async (path) => ({ path, lines: (await readText(join(app.dir, path))).split('\n') })));
   return texts.flatMap(({ path, lines }) => {
-    const pattern = suppressionOf(path);
-    const isMarkdownOrAstro = /\.(mdx?|astro)$/.test(path);
-    const readable = isMarkdownOrAstro ? readableLines(path, lines) : lines.map(() => true);
-    return lines.flatMap((line, index) => (readable[index] && pattern?.test(line) ? [{ file: path, line: index + 1, text: SUPPRESSION_TEXT }] : []));
+    const rules = lineRules(path, lines);
+    return lines.flatMap((line, index) => (isSuppression(line, rules[index] ?? null) ? [{ file: path, line: index + 1, text: SUPPRESSION_TEXT }] : []));
   });
 }
