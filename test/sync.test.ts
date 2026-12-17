@@ -284,6 +284,16 @@ describe('sheriff sync and a package.json that is a symbolic link', () => {
     expect(await readFile(join(root, 'shared-package.json'), 'utf8')).toBe(before);
   });
 
+  it('blocks when its only change is the dev copy of a peer-only TypeScript', async () => {
+    const scripts = { lint: 'oxlint --type-aware --deny-warnings .', format: 'prettier --write .' };
+    const root = await linked({ scripts, peerDependencies: { typescript: '^5' }, devDependencies: { ...PINNED } });
+    const before = await readFile(join(root, 'shared-package.json'), 'utf8');
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain(BLOCK);
+    expect(await readFile(join(root, 'shared-package.json'), 'utf8')).toBe(before);
+  });
+
   it('says nothing of it when no bun command runs', async () => {
     const scripts = { lint: 'oxlint --type-aware --deny-warnings .', format: 'prettier --write .' };
     const root = await linked({ scripts, devDependencies: { ...PINNED, typescript: '6' } });
