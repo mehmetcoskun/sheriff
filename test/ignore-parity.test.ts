@@ -68,6 +68,13 @@ describe('sheriff.json#ignore patterns the tools read differently', () => {
     expect(ignore).toContain('gen/**');
   });
 
+  it('fails a pattern that names a file only in another letter case, which Prettier alone skips', async () => {
+    const { texts } = await problems(['src/Keep.ts'], ['src/main.ts', 'src/keep.ts']);
+    expect(texts).toEqual([
+      'ignore deseni dosyaya yalnız büyük-küçük harf farkıyla uyuyor: src/Keep.ts (api/src/keep.ts); Prettier harfe bakmaz, oxlint ve sheriff bakar, desen dosyanın yazımıyla yazılmalı',
+    ]);
+  });
+
   it('accepts what the three tools read alike', async () => {
     expect((await problems(['src/main.ts', 'gen/', '*.local.ts', 'src/**/legacy'])).texts).toEqual([]);
   });

@@ -7,7 +7,7 @@ import { readText } from '#src/source/read-text';
 import type { App, Finding } from '#src/types';
 import { detectAliases } from './aliases';
 import { discoverFolders, listedFolders, ROOT_FOLDER } from './app-folders';
-import { appIgnore, unmatchedIgnores } from './ignore-patterns';
+import { appIgnore, appPaths, caseOnlyIgnores, unmatchedIgnores } from './ignore-patterns';
 import { readProjectConfig, type ProjectConfig } from './project-config';
 import { detectRouter, type Router } from './router';
 
@@ -92,11 +92,13 @@ export async function discoverApps(root: string): Promise<Discovery> {
   const listed = config.apps ? listedFolders(root, config.apps) : { present: await discoverFolders(root), missing: [] };
   const folders = await Promise.all(listed.present.map(async (folder) => ({ folder, app: await loadApp(root, folder, config) })));
   const apps = folders.map(({ folder, app }) => ({ ...app, nestedApps: nestedFolders(folder, listed.present) }));
-  const unmatched = await unmatchedIgnores(folders, config.ignore);
+  const paths = await appPaths(folders, config.ignore);
+  const unmatched = unmatchedIgnores(paths, config.ignore);
+  const caseOnly = caseOnlyIgnores(paths, config.ignore);
   const missing = listed.missing.map((folder) => ({ file: PROJECT_CONFIG_FILE, text: `listede var, bulunamadı: ${folder} (klasör ya da package.json yok)` }));
   const orphans = config.lintExceptions
     .filter((exception) => !listed.present.includes(exception.app))
     .map((exception) => ({ file: PROJECT_CONFIG_FILE, text: `lintExceptions uygulaması bulunamadı: ${exception.app}` }));
   const none = apps.length === 0 ? [{ file: MANIFEST_FILE, text: 'uygulama bulunamadı (package.json taşıyan klasör yok)' }] : [];
-  return { apps, problems: [...config.problems, ...missing, ...orphans, ...none], notes: unmatched };
+  return { apps, problems: [...config.problems, ...caseOnly, ...missing, ...orphans, ...none], notes: unmatched };
 }
