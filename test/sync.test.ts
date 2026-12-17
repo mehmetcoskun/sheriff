@@ -172,6 +172,22 @@ describe('sheriff sync write safety (S2)', () => {
   });
 });
 
+describe('sheriff sync run from an app folder', () => {
+  it('puts the lock of the workspace root back too when a bun command fails', async () => {
+    const root = await project({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['api'] }),
+      'api/package.json': JSON.stringify({ name: 'api', dependencies: { oxlint: PINNED['oxlint'] } }),
+    });
+    const files = ['package.json', 'bun.lock', 'api/package.json', 'api/bun.lock'];
+    const before = await Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+    const env = { BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9/', BUN_INSTALL_CACHE_DIR: join(root, '.bun-cache') };
+    const { code, stdout } = await runCommand(['bun', CLI, 'sync', '--write'], join(root, 'api'), { env });
+    expect(code).toBe(1);
+    expect(stdout).toContain('package.json ve bun.lock geri yazıldı');
+    expect(await Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)))).toEqual(before);
+  });
+});
+
 describe('sheriff sync plan fidelity (S2)', () => {
   const manifest = (fields: Record<string, unknown>) => JSON.stringify({ name: 'api', ...fields });
 

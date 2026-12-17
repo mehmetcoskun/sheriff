@@ -1,8 +1,9 @@
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import { readFile, rename, rm, writeFile } from 'node:fs/promises';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join } from 'node:path';
 import { discoverApps } from '#src/apps/discover-apps';
-import { BUN, BUN_LOCK, MANIFEST_FILE } from '#src/source/known-names';
+import { REV_PARSE, SHOW_TOPLEVEL } from '#src/source/git-args';
+import { BUN, BUN_LOCK, GIT, MANIFEST_FILE } from '#src/source/known-names';
 import { runCommand } from '#src/source/run-command';
 import { bunCommands, describePlan } from './sync-describe';
 import { isUpToDate, syncPlan, type SyncPlan } from './sync-plan';
@@ -16,12 +17,19 @@ const bunPath = (): string => (process.versions.bun ? process.execPath : BUN);
 
 type Snapshot = { path: string; text: string | null }[];
 
-// The files bun rewrites: the app's manifest, its own lock, and the lock of every folder up to the root, where a workspace keeps one.
-function bunFiles(dir: string, root: string): string[] {
+// The top of the repository the app is in; outside one, the folder sync was started from.
+async function repositoryTop(dir: string, root: string): Promise<string> {
+  const { code, stdout } = await runCommand([GIT, REV_PARSE, SHOW_TOPLEVEL], dir);
+  return realpathSync(code === 0 ? stdout.trim() : root);
+}
+
+// The files bun rewrites: the app's manifest, its own lock, and the lock of every folder up to the repository's top, where a workspace keeps one even when sync runs in the app's folder.
+async function bunFiles(dir: string, root: string): Promise<string[]> {
+  const top = await repositoryTop(dir, root);
   const locks: string[] = [];
   for (let folder = dir; ; folder = dirname(folder)) {
     locks.push(join(folder, BUN_LOCK));
-    if (relative(root, folder) === '' || folder === dirname(folder)) break;
+    if (realpathSync(folder) === top || folder === dirname(folder)) break;
   }
   return [join(dir, MANIFEST_FILE), ...locks];
 }
@@ -44,7 +52,7 @@ async function replaceFile(path: string, text: string): Promise<void> {
 // The manifest through bun itself first, so package.json and bun.lock never disagree; a failed command puts both back as they were, and the settings files are written only once every command went through.
 async function apply(plan: SyncPlan, root: string): Promise<string[]> {
   const dir = plan.app.dir;
-  const saved = await snapshot(bunFiles(dir, root));
+  const saved = await snapshot(await bunFiles(dir, root));
   for (const command of bunCommands(plan)) {
     const { code, output } = await runCommand([bunPath(), ...command.slice(1)], dir);
     if (code === 0) continue;

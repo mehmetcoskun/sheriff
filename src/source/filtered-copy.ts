@@ -1,7 +1,7 @@
 import { constants, existsSync } from 'node:fs';
 import { copyFile, mkdir, realpath, rm } from 'node:fs/promises';
 import { dirname, join, relative } from 'node:path';
-import { CACHED, EXCLUDE_STANDARD, LS_FILES, OTHERS, REV_PARSE } from './git-args';
+import { CACHED, EXCLUDE_STANDARD, LS_FILES, OTHERS, REV_PARSE, SHOW_TOPLEVEL } from './git-args';
 import { git, linkIgnored } from './index-snapshot';
 import { NUL } from './known-names';
 import { scratchDir } from './scratch-dir';
@@ -19,7 +19,7 @@ async function copyAll(top: string, copy: string, left: Set<string>): Promise<vo
 // A tool that finds files on its own and cannot be told to skip some runs on a copy of the repository without them; `left` is relative to the app.
 export async function withoutFiles<Result>(appDir: string, left: string[], run: (dir: string) => Promise<Result>): Promise<Result> {
   if (left.length === 0) return run(appDir);
-  const top = await git([REV_PARSE, '--show-toplevel'], appDir);
+  const top = await git([REV_PARSE, SHOW_TOPLEVEL], appDir);
   const appPath = relative(await realpath(top), await realpath(appDir));
   const copy = await scratchDir('sheriff-copy-');
   try {
