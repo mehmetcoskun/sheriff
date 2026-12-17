@@ -1,8 +1,10 @@
+import { rm } from 'node:fs/promises';
 import { FORMAT_OPTION, LINTED_FILE, OXLINT_BIN } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { isRecord, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
+import { scratchDir } from '#src/source/scratch-dir';
 import type { App, LintException } from '#src/types';
 import type { JsonObject } from './oxlint-profile';
 
@@ -55,7 +57,11 @@ export function diagnosticRule(url: string): string | null {
 let knownRules: Promise<KnownRule[]> | null = null;
 
 async function readKnownRules(): Promise<KnownRule[]> {
-  const { code, stdout, output } = await runCommand([packageBin('oxlint', OXLINT_BIN), '--rules', FORMAT_OPTION, 'json'], import.meta.dirname);
+  // Even with --rules oxlint walks its working folder: under a git-ignored node_modules it finds no files and stops, in the temp folder it reads everything; an empty folder of its own answers at once.
+  const dir = await scratchDir('sheriff-rules-');
+  const { code, stdout, output } = await runCommand([packageBin('oxlint', OXLINT_BIN), '--rules', FORMAT_OPTION, 'json'], dir).finally(() =>
+    rm(dir, { recursive: true, force: true }),
+  );
   const { value, error } = parseJsoncChecked(stdout);
   if (code !== 0 || error !== null || !Array.isArray(value)) throw new Error(`oxlint kural listesi okunamadı: ${output.trim()}`);
   return value.filter(isRecord).flatMap((rule) => {

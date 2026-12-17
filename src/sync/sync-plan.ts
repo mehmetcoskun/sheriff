@@ -86,12 +86,10 @@ function packageChanges(manifest: JsonObject | null, profile: AppProfile): { mov
   // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
   if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], added: [] };
   // TypeScript keeps the version the app chose wherever it was declared; sheriff's tested version only when the app has none.
-  const typescript =
-    profile.typescript === null
-      ? []
-      : [{ name: profile.typescript, version: installedSpec(manifest, profile.typescript) ?? sheriffVersion(profile.typescript) }];
+  const name = profile.typescript;
+  // Only a TypeScript missing from devDependencies is added, so a version is looked up only then.
+  const missing = name === null || specIn(manifest, DEV_GROUP, name) !== null ? [] : [{ name, version: installedSpec(manifest, name) ?? sheriffVersion(name) }];
   const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
-  const missing = typescript.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) === null);
   const added = [...pinned, ...missing];
   return {
     moved: added.filter((tool) => installedSpec(manifest, tool.name) !== null).map((tool) => tool.name),
