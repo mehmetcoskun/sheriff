@@ -1,8 +1,13 @@
+import { rm } from 'node:fs/promises';
 import { devNull } from 'node:os';
+import { appProfile, PRETTIER_CONFIG } from '#src/profile/app-profile';
+import { refereePrettier, writeSetting } from '#src/profile/referee-settings';
+import { CONFIG_OPTION } from '#src/profile/setting-keys';
 import { BUN, PRETTIER_PACKAGE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
+import { scratchDir } from '#src/source/scratch-dir';
 import type { Finding, Step } from '#src/types';
 import { inChunks, matches, tail } from './tool-output';
 
@@ -18,9 +23,20 @@ function unparsedFindings(output: string, files: string[]): Finding[] {
   });
 }
 
-async function checkChunk(dir: string, files: string[]): Promise<Finding[]> {
-  // An app's own .prettierignore could hide files and its .editorconfig could change indentation; sheriff's settings and file list decide alone.
-  const argv = [BUN, packageBin(PRETTIER_PACKAGE, 'bin/prettier.cjs'), '--check', '--ignore-unknown', '--no-editorconfig', '--ignore-path', devNull, ...files];
+async function checkChunk(dir: string, config: string, files: string[]): Promise<Finding[]> {
+  // An app's own setting, .prettierignore or .editorconfig could change the result; sheriff's profile and file list decide alone.
+  const argv = [
+    BUN,
+    packageBin(PRETTIER_PACKAGE, 'bin/prettier.cjs'),
+    '--check',
+    '--ignore-unknown',
+    '--no-editorconfig',
+    '--ignore-path',
+    devNull,
+    CONFIG_OPTION,
+    config,
+    ...files,
+  ];
   const { code, output } = await runCommand(argv, dir);
   if (code === 0) return [];
   const unformatted = matches(output, PRETTIER_WARNING, (match) => ({ file: match[1] ?? '', text: 'prettier biçiminde değil' }));
@@ -32,12 +48,18 @@ async function checkChunk(dir: string, files: string[]): Promise<Finding[]> {
 export const formatStep: Step = {
   key: 'format',
   isInstallNeeded: true,
-  title: 'Prettier biçimi (satır 160), uygulamanın tüm dosyaları',
+  title: 'Prettier biçimi (sheriff profili), uygulamanın tüm dosyaları',
   run: async (app) => {
     const files = (await projectFiles(app)).filter((path) => !NOT_FORMATTED.test(path));
     if (files.length === 0) return [{ file: '', text: 'biçimi denetlenecek dosya yok (hepsi ignore edilmiş ya da git dışı)' }];
-    const results: Finding[] = [];
-    for (const chunk of inChunks(files)) results.push(...(await checkChunk(app.dir, chunk)));
-    return results;
+    const scratch = await scratchDir('sheriff-format-');
+    try {
+      const config = await writeSetting(scratch, PRETTIER_CONFIG, refereePrettier(app, await appProfile(app)));
+      const results: Finding[] = [];
+      for (const chunk of inChunks(files)) results.push(...(await checkChunk(app.dir, config, chunk)));
+      return results;
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   },
 };

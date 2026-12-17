@@ -1,11 +1,8 @@
-import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { lintStep } from '#src/steps/tools/lint-step';
 import { makeApp, makeProject } from './fixture';
 
-const NODE_PROFILE_PATH = join(import.meta.dirname, '..', 'oxlint.node.json');
 const PROJECT = {
-  '.oxlintrc.json': JSON.stringify({ extends: [NODE_PROFILE_PATH] }),
   'tsconfig.json': JSON.stringify({ compilerOptions: { strict: true, module: 'Preserve', moduleResolution: 'bundler', types: [] }, include: ['src'] }),
 };
 
@@ -48,9 +45,18 @@ describe('lintStep', () => {
     expect(findings).toEqual([expect.objectContaining({ file: 'src/c.mjs', text: expect.stringContaining('no-debugger') })]);
   });
 
-  it('does not lint with defaults when .oxlintrc.json is missing, leaving the red to the config step', async () => {
-    const dir = await makeProject({ 'src/a.ts': 'export const a = 1;\n' });
-    expect(await lintStep.run(makeApp(dir), dir)).toEqual({ reason: '.oxlintrc.json yok (config adımında kırmızı)' });
+  it("lints with sheriff's profile, so the app's own setting can neither turn a rule off nor ignore a file", async () => {
+    const loose = { rules: { 'typescript/no-explicit-any': 'off', 'eslint/no-debugger': 'off' }, ignorePatterns: ['src/**'] };
+    const dir = await makeProject({ ...PROJECT, '.oxlintrc.json': JSON.stringify(loose), 'src/a.ts': 'export const value: any = 1;\n' });
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
+    expect(findings).toEqual([expect.objectContaining({ file: 'src/a.ts', text: expect.stringContaining('no-explicit-any') })]);
+  });
+
+  it('lets off a rule for exactly the files a sheriff.json exception names', async () => {
+    const dir = await makeProject({ ...PROJECT, 'src/a.mjs': 'debugger;\n', 'src/b.mjs': 'debugger;\n' });
+    const lintExceptions = [{ rule: 'eslint/no-debugger', files: ['src/a.mjs'], reason: 'hata ayıklama betiği' }];
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false, lintExceptions }), dir);
+    expect(Array.isArray(findings) ? findings.map((finding) => finding.file) : findings).toEqual(['src/b.mjs']);
   });
 
   it('allows import cycles among entity files only; a cycle through any other file is reported there', async () => {

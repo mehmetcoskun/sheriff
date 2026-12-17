@@ -69,6 +69,14 @@ describe('formatStep', () => {
     expect(await formatStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/b.ts', text: 'prettier biçiminde değil' }]);
   });
 
+  it("formats with sheriff's profile, so the app's own setting changes nothing and imports are sorted", async () => {
+    const loose = { '.prettierrc.json': '{ "printWidth": 40, "semi": false, "singleQuote": false }\n' };
+    const long = "export const message = 'a line that is longer than forty characters';\n";
+    const unsorted = "import { b } from './b';\nimport { join } from 'node:path';\n\nexport const a = join(b);\n";
+    const dir = await makeProject({ ...loose, 'src/long.ts': long, 'src/unsorted.ts': unsorted });
+    expect(await formatStep.run(makeApp(dir), dir)).toEqual([{ file: 'src/unsorted.ts', text: 'prettier biçiminde değil' }]);
+  });
+
   it('ignores an .editorconfig that would change indentation', async () => {
     const dir = await makeProject({ ...CONFIG, '.editorconfig': '[*]\nindent_style = tab\n', 'src/a.ts': 'export function a(): number {\n  return 1;\n}\n' });
     expect(await formatStep.run(makeApp(dir), dir)).toEqual([]);

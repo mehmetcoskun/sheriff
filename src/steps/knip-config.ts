@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { CONFIG_OPTION } from '#src/profile/setting-keys';
 import { BUN, MANIFEST_FILE } from '#src/source/known-names';
 import { isRecord, parseFileChecked, parseJsoncChecked, type JsonValue } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
@@ -121,5 +122,5 @@ export async function knipSetup(appDir: string, manifest: JsonValue, scratch: st
   }
   const path = join(scratch, 'knip.json');
   await writeFile(path, JSON.stringify(merged(own?.config ?? {}, defaults)));
-  return { args: ['--config', path], findings, notes };
+  return { args: [CONFIG_OPTION, path], findings, notes };
 }
