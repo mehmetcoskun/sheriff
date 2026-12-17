@@ -29,6 +29,8 @@ export type SyncPlan = {
   // Tools declared in another group than devDependencies; bun moves a package only when it is removed first.
   moved: string[];
   packages: string[];
+  // A package only in peerDependencies: `bun add -d` rewrites the peer entry in place, so its dev copy is set in the manifest and installed.
+  peerCopies: [string, string][];
   scripts: [string, string][];
   // A pinned tool the app had in a newer version: shown, never a block.
   downgrades: string[];
@@ -84,18 +86,23 @@ function installedSpec(manifest: JsonObject | null, name: string): string | null
 // Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
 type Pinned = { name: string; version: string };
 
-function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[]; added: Pinned[] } {
+function packageChanges(
+  manifest: JsonObject | null,
+  profile: AppProfile,
+): { moved: string[]; packages: string[]; peerCopies: [string, string][]; added: Pinned[] } {
   // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
-  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], added: [] };
+  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], peerCopies: [], added: [] };
   // A TypeScript missing from devDependencies keeps the version the app installs, else its peer range (what its users bring), else sheriff's tested one.
   const name = profile.typescript;
   const version = (found: string): string => installedSpec(manifest, found) ?? specIn(manifest, PEER_GROUP, found) ?? sheriffVersion(found);
   const missing = name === null || specIn(manifest, DEV_GROUP, name) !== null ? [] : [{ name, version: version(name) }];
   const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
   const added = [...pinned, ...missing];
+  const isPeerOnly = (tool: Pinned): boolean => installedSpec(manifest, tool.name) === null && specIn(manifest, PEER_GROUP, tool.name) !== null;
   return {
     moved: added.filter((tool) => installedSpec(manifest, tool.name) !== null).map((tool) => tool.name),
-    packages: added.map((tool) => `${tool.name}@${tool.version}`),
+    packages: added.filter((tool) => !isPeerOnly(tool)).map((tool) => `${tool.name}@${tool.version}`),
+    peerCopies: added.filter(isPeerOnly).map((tool) => [tool.name, tool.version]),
     added,
   };
 }
@@ -192,7 +199,7 @@ export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
   const scripts = scriptChanges(app, profile);
   const unreadable = [...oxlintFile.blocked, ...prettierFile.blocked];
   const files = wanted.filter((change) => change.current !== change.next);
-  const isBunRun = packages.packages.length > 0 || packages.moved.length > 0 || scripts.scripts.length > 0;
+  const isBunRun = packages.packages.length > 0 || packages.moved.length > 0 || packages.peerCopies.length > 0 || scripts.scripts.length > 0;
   // The sorter sync wrote goes once the profile needs none (the app dropped Tailwind); a file of that name without sync's first line is the app's own.
   const sorter = profile.astroSorter === null ? await read(ASTRO_SORTER_FILE) : null;
   const removals = [...legacy.removals, ...(sorter?.startsWith(ASTRO_SORTER_HEADER) ? [ASTRO_SORTER_FILE] : [])];
@@ -203,6 +210,7 @@ export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
     removals,
     moved: packages.moved,
     packages: packages.packages,
+    peerCopies: packages.peerCopies,
     scripts: scripts.scripts,
     downgrades: await downgradeLines(app, root, manifest, packages.added),
     blocked: [
@@ -225,6 +233,7 @@ export function isUpToDate(plan: SyncPlan): boolean {
     plan.removals.length === 0 &&
     plan.moved.length === 0 &&
     plan.packages.length === 0 &&
+    plan.peerCopies.length === 0 &&
     plan.scripts.length === 0 &&
     plan.blocked.length === 0
   );

@@ -242,8 +242,12 @@ describe('sheriff sync and TypeScript only in peerDependencies', () => {
       'api/package.json': JSON.stringify({ name: 'api', peerDependencies: { typescript: '^5' }, devDependencies: { ...PINNED } }),
     });
     const { stdout } = await sync(root);
-    expect(stdout).toContain("$ bun add -d -E 'typescript@^5'");
-    expect(stdout).not.toContain('typescript@7');
+    expect(stdout).toContain("$ bun pm pkg set 'devDependencies.typescript=^5'\n  $ bun install\n");
+    expect(stdout).not.toContain('typescript@');
+    expect((await sync(root, '--write')).code).toBe(0);
+    const manifest = JSON.parse(await readFile(join(root, 'api/package.json'), 'utf8'));
+    expect([manifest.devDependencies.typescript, manifest.peerDependencies.typescript]).toEqual(['^5', '^5']);
+    expect((await sync(root)).stdout).toBe('api\n  ✓ güncel\n');
   });
 });
 
@@ -328,12 +332,13 @@ describe('sheriff sync plan fidelity', () => {
     expect(shown.stdout).not.toContain('typescript@');
   });
 
-  it('moves a tool out of dependencies but never out of peerDependencies', async () => {
+  it('moves a tool out of dependencies but never out of peerDependencies, where its dev copy is set beside the peer range', async () => {
     const { prettier: _prettier, ...others } = PINNED;
     const root = await project({ 'api/package.json': manifest({ peerDependencies: { prettier: '^3' }, devDependencies: { ...others, typescript: '6' } }) });
     const { stdout } = await sync(root);
-    expect(stdout).toContain(`prettier@${PINNED['prettier']}`);
+    expect(stdout).toContain(`  $ bun pm pkg set devDependencies.prettier=${PINNED['prettier']}\n  $ bun install\n`);
     expect(stdout).not.toContain('bun remove');
+    expect(stdout).not.toContain('bun add');
   });
 });
 
