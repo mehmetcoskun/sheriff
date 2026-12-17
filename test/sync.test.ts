@@ -291,6 +291,28 @@ describe('sheriff sync and a package.json that is a symbolic link', () => {
   });
 });
 
+describe('sheriff sync and a tool in dependencies and peerDependencies at once', () => {
+  it('moves the tool into devDependencies and writes the peer range back, which bun remove takes with it', async () => {
+    const { prettier, ...others } = PINNED;
+    const root = await project({
+      'api/package.json': JSON.stringify({
+        name: 'api',
+        dependencies: { prettier },
+        peerDependencies: { prettier: '^3' },
+        devDependencies: { ...others, typescript: '6' },
+      }),
+    });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain(
+      `  $ bun remove prettier\n  $ bun add -d -E prettier@${prettier}\n  $ bun pm pkg set 'peerDependencies.prettier=^3'\n  $ bun install\n`,
+    );
+    expect((await sync(root, '--write')).code).toBe(0);
+    const manifest = JSON.parse(await readFile(join(root, 'api/package.json'), 'utf8'));
+    expect([manifest.dependencies?.prettier, manifest.devDependencies.prettier, manifest.peerDependencies?.prettier]).toEqual([undefined, prettier, '^3']);
+    expect((await sync(root)).stdout).toBe('api\n  ✓ güncel\n');
+  });
+});
+
 describe('sheriff sync and TypeScript only in peerDependencies', () => {
   it('adds the dev copy from the peer range, so the library is checked with a TypeScript its users may have', async () => {
     const root = await project({

@@ -44,17 +44,20 @@ function scriptCommand([name, command]: [string, string]): string[] {
   return [BUN, 'pm', 'pkg', 'set', `scripts.${name}=${command}`];
 }
 
-// The dev copy of a peer-only package goes into the manifest by hand, then one install brings it in.
-function peerCopyCommands(plan: SyncPlan): string[][] {
-  if (plan.peerCopies.length === 0) return [];
-  return [...plan.peerCopies.map(([name, range]) => [BUN, 'pm', 'pkg', 'set', `devDependencies.${name}=${range}`]), [BUN, 'install']];
+// The dev copy of a peer-only package, and the peer range of a moved one, go into the manifest by hand; then one install brings the lock in line.
+function manifestCommands(plan: SyncPlan): string[][] {
+  const sets = [
+    ...plan.peerCopies.map(([name, range]) => [BUN, 'pm', 'pkg', 'set', `devDependencies.${name}=${range}`]),
+    ...plan.peerRestores.map(([name, range]) => [BUN, 'pm', 'pkg', 'set', `peerDependencies.${name}=${range}`]),
+  ];
+  return sets.length === 0 ? [] : [...sets, [BUN, 'install']];
 }
 
 export function bunCommands(plan: SyncPlan): string[][] {
   return [
     ...(plan.moved.length > 0 ? [removeCommand(plan)] : []),
     ...(plan.packages.length > 0 ? [addCommand(plan)] : []),
-    ...peerCopyCommands(plan),
+    ...manifestCommands(plan),
     ...plan.scripts.map(scriptCommand),
   ];
 }

@@ -30,6 +30,8 @@ export type SyncPlan = {
   packages: string[];
   // A package only in peerDependencies: `bun add -d` rewrites the peer entry in place, so its dev copy is set in the manifest and installed.
   peerCopies: [string, string][];
+  // A moved tool also in peerDependencies: `bun remove` takes the peer entry with it, so its range is written back.
+  peerRestores: [string, string][];
   scripts: [string, string][];
   // A pinned tool the app had in a newer version: shown, never a block.
   downgrades: string[];
@@ -85,12 +87,11 @@ function installedSpec(manifest: JsonObject | null, name: string): string | null
 // Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
 type Pinned = { name: string; version: string };
 
-function packageChanges(
-  manifest: JsonObject | null,
-  profile: AppProfile,
-): { moved: string[]; packages: string[]; peerCopies: [string, string][]; added: Pinned[] } {
+type PackageChanges = Pick<SyncPlan, 'moved' | 'packages' | 'peerCopies' | 'peerRestores'> & { added: Pinned[] };
+
+function packageChanges(manifest: JsonObject | null, profile: AppProfile): PackageChanges {
   // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
-  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], peerCopies: [], added: [] };
+  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [], peerCopies: [], peerRestores: [], added: [] };
   // A TypeScript missing from devDependencies keeps the version the app installs, else its peer range (what its users bring), else sheriff's tested one.
   const name = profile.typescript;
   const version = (found: string): string => installedSpec(manifest, found) ?? specIn(manifest, PEER_GROUP, found) ?? sheriffVersion(found);
@@ -98,8 +99,13 @@ function packageChanges(
   const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
   const added = [...pinned, ...missing];
   const isPeerOnly = (tool: Pinned): boolean => installedSpec(manifest, tool.name) === null && specIn(manifest, PEER_GROUP, tool.name) !== null;
+  const moved = added.filter((tool) => installedSpec(manifest, tool.name) !== null).map((tool) => tool.name);
   return {
-    moved: added.filter((tool) => installedSpec(manifest, tool.name) !== null).map((tool) => tool.name),
+    moved,
+    peerRestores: moved.flatMap((tool): [string, string][] => {
+      const range = specIn(manifest, PEER_GROUP, tool);
+      return range === null ? [] : [[tool, range]];
+    }),
     packages: added.filter((tool) => !isPeerOnly(tool)).map((tool) => `${tool.name}@${tool.version}`),
     peerCopies: added.filter(isPeerOnly).map((tool) => [tool.name, tool.version]),
     added,
@@ -206,6 +212,7 @@ export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
     moved: packages.moved,
     packages: packages.packages,
     peerCopies: packages.peerCopies,
+    peerRestores: packages.peerRestores,
     scripts: scripts.scripts,
     downgrades: await downgradeLines(app, root, manifest, packages.added),
     blocked: [
