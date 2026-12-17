@@ -58,6 +58,12 @@ async function restore(saved: Snapshot): Promise<void> {
   await Promise.all(saved.map(({ path, text }) => (text === null ? rm(path, { force: true }) : writeFile(path, text))));
 }
 
+// The saved files that are not, byte for byte, what they were (a lock that was not there counts when it is there now).
+async function differing(saved: Snapshot): Promise<string[]> {
+  const now = await snapshot(saved.map(({ path }) => path));
+  return saved.filter(({ text }, index) => now[index]?.text !== text).map(({ path }) => path);
+}
+
 // Written beside the file with its permissions and renamed over it, so a reader never sees half a file; a failed rename leaves no temporary file behind.
 async function replaceFile(path: string, text: string): Promise<void> {
   const temporary = `${path}.sheriff-${process.pid}`;
@@ -78,10 +84,16 @@ async function apply(plan: SyncPlan, root: string): Promise<string[]> {
   for (const command of bunCommands(plan)) {
     const { code, output } = await runCommand([bunPath(), ...command.slice(1)], dir);
     if (code === 0) continue;
-    await restore(saved);
-    // node_modules follows the restored lock when the packages are at hand; when they are not, the lock still says what to install.
-    await runCommand([bunPath(), 'install'], dir);
-    return [`${command.join(' ')}: ${output.trim().split('\n').at(-1) ?? ''}`, `${MANIFEST_FILE} ve ${BUN_LOCK} geri yazıldı; ayar dosyalarına dokunulmadı`];
+    try {
+      await restore(saved);
+      // node_modules follows the restored manifest when the packages are at hand; that install may write a lock again, so the saved files go back once more after it.
+      await runCommand([bunPath(), 'install'], dir);
+    } finally {
+      await restore(saved);
+    }
+    const left = await differing(saved);
+    const outcome = left.length === 0 ? `${MANIFEST_FILE} ve ${BUN_LOCK} geri yazıldı` : `geri yazılamadı: ${left.join(', ')}`;
+    return [`${command.join(' ')}: ${output.trim().split('\n').at(-1) ?? ''}`, `${outcome}; ayar dosyalarına dokunulmadı`];
   }
   await Promise.all(plan.files.map((change) => replaceFile(join(dir, change.file), change.next)));
   await Promise.all(plan.removals.map((file) => rm(join(dir, file))));

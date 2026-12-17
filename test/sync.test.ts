@@ -407,6 +407,32 @@ describe('sheriff sync over an app that is its own git repository', () => {
   });
 });
 
+describe('sheriff sync when the recovery install itself rewrites the lock', () => {
+  it.each([
+    ['the root', '', true],
+    ['the root', '', false],
+    ['the app folder', 'api', true],
+    ['the app folder', 'api', false],
+  ])('run from %s (folder %j, lock at first: %s), leaves manifest and every lock byte for byte as they were', async (_where, start, hasLock) => {
+    const root = await project({
+      'package.json': JSON.stringify({ name: 'root', private: true, workspaces: ['api', 'lib'] }),
+      'api/package.json': JSON.stringify({ name: 'api' }),
+      'lib/package.json': JSON.stringify({ name: 'lib', version: '1.0.0' }),
+    });
+    await runCommand(['git', 'init', '-q'], join(root, 'api'));
+    const env = { BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9/', BUN_INSTALL_CACHE_DIR: join(root, '.bun-cache') };
+    if (hasLock) expect((await runCommand(['bun', 'install'], root, { env })).code).toBe(0);
+    await writeFile(join(root, 'api/package.json'), JSON.stringify({ name: 'api', dependencies: { lib: 'workspace:*' } }));
+    const files = ['package.json', 'bun.lock', 'api/package.json', 'api/bun.lock'];
+    const read = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+    const before = await read();
+    const { code, stdout } = await runCommand(['bun', CLI, 'sync', '--write'], join(root, start), { env });
+    expect(code).toBe(1);
+    expect(stdout).toContain('package.json ve bun.lock geri yazıldı');
+    expect(await read()).toEqual(before);
+  });
+});
+
 describe('sheriff sync plan fidelity', () => {
   const manifest = (fields: Record<string, unknown>) => JSON.stringify({ name: 'api', ...fields });
 
