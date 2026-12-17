@@ -133,6 +133,7 @@ describe('comment language edge cases', () => {
       '// var hoisting quirk',
       "// Hawai'i and Shi'a are names",
       '// see https://example.com/bu-ve-su-icin-yapilir for details',
+      '// www.example.com/en-fazla-kabul',
     ])
       expect([line, isRed(line)]).toEqual([line, false]);
   });
@@ -161,6 +162,26 @@ describe('comment language: plain Turkish with a weak word', () => {
       '// Yeni mesajda en alta inilir.',
     ])
       expect([line, isRed(line)]).toEqual([line, true]);
+  });
+
+  it.each([
+    ['fazla', '// en fazla 3 deneme'],
+    ['kabul', '// bos deger de kabul'],
+    ['eder', '// sunucu de log eder'],
+    ['olur', '// en kolay yol olur'],
+    ['burada', '// burada sayac var'],
+    ['orada', '// orada sayac var'],
+    ['tek', '// tek sayac var'],
+    ['yeni', '// yeni sayac var'],
+    ['alta', '// en alta kaydir'],
+    ['-ilir', '// en son verilir'],
+    ['-ulur', '// en son kurulur'],
+    ['-acak', '// en son yapacak'],
+    ['-ecek', '// en son gelecek'],
+    ['-meyen', '// en son gelmeyen'],
+    ['-mayan', '// en son yapmayan'],
+  ])('reads the body %s beside a weak word as Turkish', (_body, line) => {
+    expect(isRed(line)).toBe(true);
   });
 
   it('still reads English with a weak word and no Turkish body as English', () => {
