@@ -6,7 +6,7 @@ import type { JsonObject } from '#src/profile/oxlint-profile';
 import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
-import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
 import { readConfigObject, readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
@@ -35,6 +35,8 @@ const SHERIFF_SCRIPTS: Record<string, RegExp> = {
   lint: /^oxlint --type-aware --deny-warnings (\.|\w[\w-]*(\/\w[\w-]*)*( \w[\w-]*(\/\w[\w-]*)*)*)$/,
   format: /^prettier --write \.$/,
 };
+// Groups a tool is moved out of: what the app installs for itself. A peer dependency is a promise to the app's users and stays.
+const INSTALLED_GROUPS = ['dependencies', 'optionalDependencies'];
 const IGNORE_COMMENT = /^\s*(#|$)/;
 
 async function readIfPresent(path: string): Promise<string | null> {
@@ -72,20 +74,24 @@ function specIn(manifest: JsonObject | null, group: string, name: string): strin
   return typeof spec === 'string' ? spec : null;
 }
 
-function otherGroupOf(manifest: JsonObject | null, name: string): boolean {
-  return DEPENDENCY_GROUPS.some((group) => group !== DEV_GROUP && specIn(manifest, group, name) !== null);
+function installedSpec(manifest: JsonObject | null, name: string): string | null {
+  return INSTALLED_GROUPS.map((group) => specIn(manifest, group, name)).find((spec) => spec !== null) ?? null;
 }
 
 // Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
 function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[] } {
   // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
   if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [] };
-  const typescript = profile.typescript === null ? [] : [{ name: profile.typescript, version: sheriffVersion(profile.typescript) }];
+  // TypeScript keeps the version the app chose wherever it was declared; sheriff's tested version only when the app has none.
+  const typescript =
+    profile.typescript === null
+      ? []
+      : [{ name: profile.typescript, version: installedSpec(manifest, profile.typescript) ?? sheriffVersion(profile.typescript) }];
   const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
   const missing = typescript.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) === null);
   const added = [...pinned, ...missing];
   return {
-    moved: added.filter((tool) => otherGroupOf(manifest, tool.name)).map((tool) => tool.name),
+    moved: added.filter((tool) => installedSpec(manifest, tool.name) !== null).map((tool) => tool.name),
     packages: added.map((tool) => `${tool.name}@${tool.version}`),
   };
 }

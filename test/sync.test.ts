@@ -219,6 +219,25 @@ describe('sheriff sync plan fidelity (S2)', () => {
       expect(stdout).not.toContain("sheriff'in değil");
     },
   );
+
+  it('moves TypeScript out of dependencies with the version the app chose, and leaves a peer dependency alone', async () => {
+    const root = await project({ 'api/package.json': manifest({ dependencies: { typescript: '5.9.3' }, devDependencies: PINNED }) });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain('  $ bun remove typescript');
+    expect(stdout).toContain('  $ bun add -d -E typescript@5.9.3');
+    const peer = await project({ 'api/package.json': manifest({ peerDependencies: { typescript: '>=5' }, devDependencies: { ...PINNED, typescript: '6' } }) });
+    const shown = await sync(peer);
+    expect(shown.stdout).not.toContain('bun remove');
+    expect(shown.stdout).not.toContain('typescript@');
+  });
+
+  it('moves a tool out of dependencies but never out of peerDependencies', async () => {
+    const { prettier: _prettier, ...others } = PINNED;
+    const root = await project({ 'api/package.json': manifest({ peerDependencies: { prettier: '^3' }, devDependencies: { ...others, typescript: '6' } }) });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain(`prettier@${PINNED['prettier']}`);
+    expect(stdout).not.toContain('bun remove');
+  });
 });
 
 describe('sheriff sync Astro upgrade (S2)', () => {
