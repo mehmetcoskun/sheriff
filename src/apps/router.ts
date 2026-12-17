@@ -1,5 +1,7 @@
 import { existsSync } from 'node:fs';
+import { readdir } from 'node:fs/promises';
 import { join, normalize } from 'node:path';
+import { readText } from '#src/source/read-text';
 import { readJsonObject } from '#src/steps/config/read-json';
 
 export type RouterKind = 'tanstack' | 'expo';
@@ -12,12 +14,21 @@ const TANSTACK_CONFIG = 'tsr.config.json';
 const EXPO_ROOTS = ['src/app', 'app'];
 
 const TRAILING_SEPARATORS = /\/+$/;
+const VITE_CONFIG = /^vite\.config\.[cm]?[jt]s$/;
+const VITE_ROUTES = /routesDirectory\s*:\s*['"`]([^'"`$]+)['"`]/;
+
+// The Vite plugin's option written as a plain string; one computed in code cannot be read and leaves the folder unknown.
+async function viteRoutes(dir: string): Promise<string | null> {
+  const config = (await readdir(dir)).find((name) => VITE_CONFIG.test(name));
+  return config ? (VITE_ROUTES.exec(await readText(join(dir, config)))?.[1] ?? null) : null;
+}
 
 async function tanstackRoot(dir: string): Promise<string | null> {
   const config = await readJsonObject(join(dir, TANSTACK_CONFIG));
-  const routes = config?.['routesDirectory'];
+  const fromConfig = config?.['routesDirectory'];
+  const routes = typeof fromConfig === 'string' ? fromConfig : await viteRoutes(dir);
   // `src/screens/` and `./src/screens` name the same folder as `src/screens`.
-  return typeof routes === 'string' ? normalize(routes).replace(TRAILING_SEPARATORS, '') : null;
+  return routes === null ? null : normalize(routes).replace(TRAILING_SEPARATORS, '');
 }
 
 // The router is known from the dependency; its folder from the router's own convention or config.

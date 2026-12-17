@@ -17,8 +17,10 @@ import { OXLINT_PACKAGE, toolRequirements, type ToolRequirement } from './tool-v
 export const PRETTIER_CONFIG = '.prettierrc.json';
 export const PRETTIER_IGNORE = '.prettierignore';
 const ASTRO_PACKAGE = 'astro';
-// Without a configured folder every `routes` folder is a TanStack route root.
-const ANY_ROUTES = '**/routes/**';
+// TanStack's own default routesDirectory, when neither tsr.config.json nor the Vite plugin names another.
+const DEFAULT_ROUTES = 'src/routes';
+// The ORMs whose entity files import each other by design.
+const ORM_PACKAGES = ['typeorm', '@mikro-orm/core'];
 const ALL_FILES = '.';
 // oxlint reads these as well, but sheriff's lint does not; the app's own lint leaves them out too.
 const UNLINTED_KINDS = ['**/*.vue', '**/*.svelte'];
@@ -43,7 +45,7 @@ export type AppProfile = {
 
 function routeGlob(router: Router | null): string | null {
   if (!router) return null;
-  return router.root === null ? ANY_ROUTES : `${router.root}/**`;
+  return `${router.root ?? DEFAULT_ROUTES}/**`;
 }
 
 // A sheriff.json pattern written for another app's folder means nothing here; one whose first folder this app has, or a wildcard one, applies.
@@ -91,7 +93,12 @@ export async function appProfile(app: App): Promise<AppProfile> {
   const tailwind = isTailwind ? await tailwindSetting(app, await tailwindPreference(app)) : { setting: null, problem: null };
   const prettierFacts = { hasAstro: app.dependencies.includes(ASTRO_PACKAGE), tailwind: tailwind.setting, isTailwind };
   const profile = app.hasReact ? REACT_PROFILE : NODE_PROFILE;
-  const facts: Omit<OxlintFacts, 'exceptions'> = { profile, routeGlob: routeGlob(router), ignorePatterns: [...ignorePatterns, ...UNLINTED_KINDS] };
+  const facts: Omit<OxlintFacts, 'exceptions'> = {
+    profile,
+    routeGlob: routeGlob(router),
+    ignorePatterns: [...ignorePatterns, ...UNLINTED_KINDS],
+    hasEntities: ORM_PACKAGES.some((name) => app.dependencies.includes(name)),
+  };
   const checkedOxlint = oxlintProfile({ ...facts, exceptions: [] });
   const exceptionFactsOfApp = await exceptionFacts(app, checkedOxlint);
   const judged = app.lintExceptions.map((exception) => ({ exception, problems: exceptionProblems(exception, exceptionFactsOfApp) }));

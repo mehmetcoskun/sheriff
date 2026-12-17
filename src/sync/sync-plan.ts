@@ -6,7 +6,7 @@ import type { JsonObject } from '#src/profile/oxlint-profile';
 import { TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
-import { DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG } from '#src/source/known-names';
+import { DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
 import { readText } from '#src/source/read-text';
 import { readConfigObject, readJsonObject } from '#src/steps/config/read-json';
@@ -75,6 +75,8 @@ function otherGroupOf(manifest: JsonObject | null, name: string): boolean {
 
 // Tools are pinned to the version sheriff checks with, in devDependencies; TypeScript is the app's own when present, and sheriff's tested version when missing.
 function packageChanges(manifest: JsonObject | null, profile: AppProfile): { moved: string[]; packages: string[] } {
+  // Sheriff itself runs these tools for every app, so in its own manifest they are runtime dependencies.
+  if (manifest?.['name'] === SHERIFF_PACKAGE) return { moved: [], packages: [] };
   const typescript = profile.typescript === null ? [] : [{ name: profile.typescript, version: sheriffVersion(profile.typescript) }];
   const pinned = profile.tools.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) !== tool.version);
   const missing = typescript.filter((tool) => specIn(manifest, DEV_GROUP, tool.name) === null);

@@ -142,6 +142,15 @@ describe('sheriff sync safety', () => {
     expect(stdout).toContain(`  $ bun add -d -E oxlint@${oxlint} typescript@${sheriffVersion('typescript')}\n`);
   });
 
+  it('drops the entity override it wrote before from an app without an ORM, and leaves sheriff its own runtime tools', async () => {
+    const entity = { files: ['**/*.entity.ts'], rules: { 'import/no-cycle': 'off' } };
+    const root = await project({ 'api/.oxlintrc.json': JSON.stringify({ overrides: [entity] }) });
+    expect(await sync(root, '--write')).toMatchObject({ code: 0 });
+    expect(JSON.parse(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8')).overrides).not.toContainEqual(entity);
+    const own = await sync(join(import.meta.dirname, '..'));
+    expect(own.stdout).not.toContain('bun remove');
+  });
+
   it('runs bun before it writes a file, so a failed install leaves the settings as they were', async () => {
     const root = await project({ 'api/package.json': JSON.stringify({ name: 'api', devDependencies: { typescript: '6' } }) });
     const env = { BUN_CONFIG_REGISTRY: 'http://127.0.0.1:9/', BUN_INSTALL_CACHE_DIR: join(root, '.bun-cache') };

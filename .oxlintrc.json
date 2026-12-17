@@ -54,8 +54,7 @@
         "**/__tests__/**"
       ],
       "rules": { "eslint/max-lines": ["error", { "max": 600, "skipBlankLines": true, "skipComments": true }] }
-    },
-    { "files": ["**/*.entity.ts"], "rules": { "import/no-cycle": "off" } }
+    }
   ],
   "env": { "node": true },
   "ignorePatterns": ["**/gql/**", "**/*.gen.ts", "**/*.d.ts", "**/*.vue", "**/*.svelte"]

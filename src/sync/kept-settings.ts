@@ -1,6 +1,6 @@
 import { canonical } from '#src/profile/canonical-json';
 import { isGeneratedPattern, sheriffProfileOf } from '#src/profile/legacy-oxlint';
-import { OFF, type JsonObject } from '#src/profile/oxlint-profile';
+import { ENTITY_OVERRIDE, OFF, type JsonObject } from '#src/profile/oxlint-profile';
 import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, SCHEMA } from '#src/profile/setting-keys';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
 
@@ -32,10 +32,15 @@ function isExceptionOverride(item: JsonValue): boolean {
   return isNamed && isRecord(rules) && Object.values(rules).length === 1 && Object.values(rules)[0] === OFF;
 }
 
+// Overrides the generator writes for some apps only: an exception's, and the ORM entity one; dropping either only turns a rule back on.
+function isGeneratorOverride(item: JsonValue): boolean {
+  return isExceptionOverride(item) || canonical(item) === canonical(ENTITY_OVERRIDE);
+}
+
 function listedLosses(key: string, current: JsonValue | undefined, generated: JsonValue | undefined): string[] {
   const own = new Set(listOf(generated).map(canonical));
   return listOf(current)
-    .filter((item) => !own.has(canonical(item)) && !(key === OVERRIDES && isExceptionOverride(item)))
+    .filter((item) => !own.has(canonical(item)) && !(key === OVERRIDES && isGeneratorOverride(item)))
     .map((item) => `${key}: ${JSON.stringify(item)}`);
 }
 

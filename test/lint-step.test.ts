@@ -57,7 +57,7 @@ describe('lintStep', () => {
     expect(findings).toEqual([expect.objectContaining({ file: 'src/a.ts', text: expect.stringContaining('no-explicit-any') })]);
   });
 
-  it('allows import cycles among entity files only; a cycle through any other file is reported there', async () => {
+  it('allows import cycles among the entity files of an ORM app only; a cycle through any other file is reported there', async () => {
     const dir = await makeProject({
       ...PROJECT,
       'src/order.entity.ts': "import { Line } from './line.entity';\nexport class Order {\n  lines: Line[] = [];\n}\n",
@@ -65,7 +65,7 @@ describe('lintStep', () => {
       'src/user.entity.ts': "import { hash } from './hash';\nexport class User {\n  secret = hash('x');\n}\n",
       'src/hash.ts': "import { User } from './user.entity';\nexport const hash = (value: string): string => `${value}${String(User.name)}`;\n",
     });
-    const findings = await lintStep.run(makeApp(dir, { hasReact: false }), dir);
+    const findings = await lintStep.run(makeApp(dir, { hasReact: false, dependencies: ['typeorm'] }), dir);
     expect(findings).toEqual([expect.objectContaining({ file: 'src/hash.ts', line: 1, text: expect.stringContaining('no-cycle') })]);
   });
 
