@@ -3,6 +3,7 @@ import { devNull } from 'node:os';
 import { appProfile, PRETTIER_CONFIG } from '#src/profile/app-profile';
 import { refereePrettier, writeSetting } from '#src/profile/referee-settings';
 import { CONFIG_OPTION } from '#src/profile/setting-keys';
+import { ASTRO_FILE } from '#src/source/astro-source';
 import { BUN, PRETTIER_PACKAGE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { projectFiles } from '#src/source/project-files';
@@ -23,13 +24,18 @@ function unparsedFindings(output: string, files: string[]): Finding[] {
   });
 }
 
+// Astro files are read with the Astro parser by name, never skipped as unknown: an app without the parser gets a tool error, not a pass.
+const ASTRO_OPTIONS = ['--parser', 'astro'];
+const OTHER_OPTIONS = ['--ignore-unknown'];
+
 async function checkChunk(dir: string, config: string, files: string[]): Promise<Finding[]> {
+  const options = files.some((file) => ASTRO_FILE.test(file)) ? ASTRO_OPTIONS : OTHER_OPTIONS;
   // An app's own setting, .prettierignore or .editorconfig could change the result; sheriff's profile and file list decide alone.
   const argv = [
     BUN,
     packageBin(PRETTIER_PACKAGE, 'bin/prettier.cjs'),
     '--check',
-    '--ignore-unknown',
+    ...options,
     '--no-editorconfig',
     '--ignore-path',
     devNull,
@@ -56,7 +62,9 @@ export const formatStep: Step = {
     try {
       const config = await writeSetting(scratch, PRETTIER_CONFIG, refereePrettier(app, await appProfile(app)));
       const results: Finding[] = [];
-      for (const chunk of inChunks(files)) results.push(...(await checkChunk(app.dir, config, chunk)));
+      const astro = files.filter((file) => ASTRO_FILE.test(file));
+      const others = files.filter((file) => !ASTRO_FILE.test(file));
+      for (const chunk of [...inChunks(others), ...inChunks(astro)]) results.push(...(await checkChunk(app.dir, config, chunk)));
       return results;
     } finally {
       await rm(scratch, { recursive: true, force: true });

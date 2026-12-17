@@ -82,3 +82,22 @@ describe('formatStep', () => {
     expect(await formatStep.run(makeApp(dir), dir)).toEqual([]);
   });
 });
+
+describe('formatStep Astro', () => {
+  const page = "---\nimport { title } from './title';\n---\n\n<h1>{title}</h1>\n";
+
+  it('formats Astro files with the Astro parser and fails one that is not formatted', async () => {
+    const dir = await makeProject({
+      'src/pages/index.astro': page,
+      'src/pages/about.astro': '<h1   >About</h1>\n',
+      'src/pages/title.ts': "export const title = 'x';\n",
+    });
+    expect(await formatStep.run(makeApp(dir, { dependencies: ['astro'] }), dir)).toEqual([{ file: 'src/pages/about.astro', text: 'prettier biçiminde değil' }]);
+  });
+
+  it('gives a tool error, not a pass, when the app does not bring the Astro parser', async () => {
+    const dir = await makeProject({ 'src/pages/index.astro': page });
+    const findings = await formatStep.run(makeApp(dir), dir);
+    expect(findings).toEqual([expect.objectContaining({ isToolError: true, text: expect.stringContaining('astro') })]);
+  });
+});

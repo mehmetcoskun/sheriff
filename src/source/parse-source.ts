@@ -58,8 +58,14 @@ export function sourceModeOf(app: { dependencies: string[] }): SourceMode {
   return { isJsx: app.dependencies.some((name) => JSX_PACKAGES.has(name)) };
 }
 
-export function parseText(path: string, text: string, mode: SourceMode = PLAIN): ParsedSource {
-  const result = parseSync(path, text, mode.isJsx && SCRIPT_FILE.test(path) ? { lang: 'jsx' } : {});
+// `lang` names the language when the path's extension does not, as for a code block of an Astro file.
+function languageOf(path: string, mode: SourceMode, lang?: 'ts'): { lang?: 'ts' | 'jsx' } {
+  if (lang) return { lang };
+  return mode.isJsx && SCRIPT_FILE.test(path) ? { lang: 'jsx' } : {};
+}
+
+export function parseText(path: string, text: string, mode: SourceMode = PLAIN, lang?: 'ts'): ParsedSource {
+  const result = parseSync(path, text, languageOf(path, mode, lang));
   const lineOf = lineLookup(text);
   const errors = result.errors.map((error) => ({ message: error.message, offset: error.labels[0]?.start ?? 0 }));
   return { path, text, program: result.program, comments: result.comments, module: result.module, lineOf, at: positionLookup(text, lineOf), errors };

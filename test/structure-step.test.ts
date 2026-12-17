@@ -44,3 +44,51 @@ describe('structureStep', () => {
     expect(findingsOf(await structureStep.run(makeApp(dir, { sourceDirs: [] }), dir))[0]?.text).toBe('denetlenen kaynak dosya yok (kaynak klasörü yok)');
   });
 });
+
+describe('structureStep Astro', () => {
+  const run = async (files: Record<string, string>): Promise<string[]> => {
+    const dir = await makeProject(files);
+    const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false, dependencies: ['astro'] }), dir));
+    return findings.map((finding) => `${finding.file}:${String(finding.line)}:${String(finding.column)} ${finding.text}`);
+  };
+
+  it('checks imports and comments in the frontmatter and in script blocks, at their place in the .astro file', async () => {
+    const page = [
+      '---',
+      '// Başlık bileşeni burada duruyor',
+      "import Card from '../../components/card.astro';",
+      '---',
+      '<Card />',
+      '<script>',
+      '  // eslint-disable-next-line no-console',
+      "  import { start } from '../../lib/start';",
+      '  start();',
+      '</script>',
+      '<script type="application/ld+json">{"name": "x"}</script>',
+    ].join('\n');
+    const climb = 'üst klasöre çıkan import yerine kök takma adı (tsconfig paths ya da package.json imports, ör. @/*) tanımlanıp kullanılmalı';
+    expect(await run({ 'src/pages/blog/index.astro': `${page}\n` })).toEqual([
+      `src/pages/blog/index.astro:3:1 ${climb}: ../../components/card.astro`,
+      'src/pages/blog/index.astro:2:1 yorum İngilizce olmalı',
+      `src/pages/blog/index.astro:8:3 ${climb}: ../../lib/start`,
+      'src/pages/blog/index.astro:7:3 bastırma yorumu yasak; kodu kurala uydur',
+    ]);
+  });
+
+  it('checks template comments with the same rules and passes a clean page', async () => {
+    const page = '---\nconst title = "x";\n---\n<!-- prettier-ignore -->\n<h1>{title}</h1>\n<!--\n  Bu başlık sayfanın en üstünde\n-->\n';
+    expect(await run({ 'src/pages/index.astro': page })).toEqual([
+      'src/pages/index.astro:4:1 bastırma yorumu yasak; kodu kurala uydur',
+      'src/pages/index.astro:6:1 çok satırlı yorum yerine kısa tek satır yazılmalı',
+      'src/pages/index.astro:6:1 yorum İngilizce olmalı',
+    ]);
+    const clean = "---\n// Page title, shared with the layout\nimport { title } from './title';\n---\n<!-- hero -->\n<h1>{title}</h1>\n";
+    expect(await run({ 'src/pages/index.astro': clean, 'src/pages/title.ts': "export const title = 'x';\n" })).toEqual([]);
+  });
+
+  it('reports what the Astro compiler cannot read, where it points', async () => {
+    expect(await run({ 'src/pages/index.astro': '---\nconst a = ;\n---\n<h1>{a}</h1>\n' })).toEqual([
+      'src/pages/index.astro:2:11 Astro okuyamıyor: Unexpected token',
+    ]);
+  });
+});

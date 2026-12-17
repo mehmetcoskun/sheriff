@@ -24,6 +24,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@astrojs/compiler-rs": "0.5.3",
     "@ianvs/prettier-plugin-sort-imports": "4.7.1",
     "jsonc-parser": "^3.3.1",
     "knip": "^6.55.0",
