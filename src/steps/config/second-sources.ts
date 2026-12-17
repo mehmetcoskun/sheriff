@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { PRETTIER_CONFIG } from '#src/profile/app-profile';
 import { DIRECTORY, EXCLUDE_STANDARD, IGNORED, LS_FILES, OTHERS } from '#src/source/git-args';
@@ -18,12 +19,12 @@ function isSettingSource(name: string): boolean {
   return PRETTIER_SOURCE.test(name) || OXLINT_SOURCE.test(name) || LINT_IGNORE.test(name);
 }
 
-// The files the app's own tools read: git's list, plus a file git ignores one by one in a folder it does not, since the tools skip ignored folders but such a setting still steers them.
+// The files the app's own tools read: git's list, plus a file git ignores one by one in a folder it does not, since the tools skip ignored folders but such a setting still steers them; a tracked file already deleted steers nothing.
 async function settingCandidates(app: App): Promise<string[]> {
   const { stdout } = await runCommand([GIT, LS_FILES, '-z', OTHERS, IGNORED, EXCLUDE_STANDARD, DIRECTORY, '--', '.'], app.dir);
   const ignored = stdout.split(NUL).filter((path) => path !== '' && !path.endsWith('/'));
   return [...(await gitFiles(app.dir)), ...ignored].filter(
-    (path) => !path.split('/').includes(NODE_MODULES) && !app.nestedApps.some((folder) => path.startsWith(`${folder}/`)),
+    (path) => !path.split('/').includes(NODE_MODULES) && !app.nestedApps.some((folder) => path.startsWith(`${folder}/`)) && existsSync(join(app.dir, path)),
   );
 }
 

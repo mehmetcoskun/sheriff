@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, matchesGlob } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { isRecord, parseJsonc, type JsonValue } from '#src/source/parse-jsonc';
@@ -156,6 +156,14 @@ describe('configStep second sources and local tools', () => {
       "ikinci ayar kaynağı: src/legacy/.prettierrc; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
       "ikinci ayar kaynağı: package.json#prettier; ayar yalnız .prettierrc.json ve .oxlintrc.json'de",
     ]);
+  });
+
+  it('does not count a setting git still tracks but the working tree has already deleted, as sync leaves it before the commit', async () => {
+    const app = await sheriffApp({ '.prettierrc.mjs': 'export default {};\n' });
+    await runCommand(['git', 'add', '-A'], app.dir);
+    expect((await run(app)).texts).toContain("ikinci ayar kaynağı: .prettierrc.mjs; ayar yalnız .prettierrc.json ve .oxlintrc.json'de");
+    await rm(join(app.dir, '.prettierrc.mjs'));
+    expect((await run(app)).texts).not.toContain("ikinci ayar kaynağı: .prettierrc.mjs; ayar yalnız .prettierrc.json ve .oxlintrc.json'de");
   });
 
   it('fails an .eslintignore or .oxlintignore, which would narrow the local lint, at any depth', async () => {
