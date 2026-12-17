@@ -7,10 +7,12 @@ import { GENERATED_IGNORE } from './project-config';
 
 export type AppFolder = { folder: string; app: App };
 
-// sheriff.json sits at the root, so `web/src/legacy/**` is read as written from there when it names the app's own folder.
+// sheriff.json sits at the root, so `web/src/legacy/**` is read as written from there when it names the app's own folder; what is left stays tied to that folder (`web/gen` is the app's `/gen`, not every `gen`).
 function forApp(folder: string, pattern: string): string {
   const prefix = `${folder}/`;
-  return folder !== ROOT_FOLDER && pattern.startsWith(prefix) ? pattern.slice(prefix.length) : pattern;
+  if (folder === ROOT_FOLDER || !pattern.startsWith(prefix)) return pattern;
+  const rest = pattern.slice(prefix.length);
+  return rest.replace(/\/+$/, '').includes('/') ? rest : `/${rest}`;
 }
 
 export function appIgnore(folder: string, patterns: string[]): string[] {
