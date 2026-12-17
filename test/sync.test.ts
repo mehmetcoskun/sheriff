@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chmod, readFile, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sheriffVersion } from '#src/profile/tool-versions';
@@ -204,6 +204,14 @@ describe('sheriff sync and the files it leaves or rewrites', () => {
     await chmod(path, 0o600);
     expect((await sync(root, '--write')).code).toBe(0);
     expect((await stat(path)).mode & 0o777).toBe(0o600);
+  });
+
+  it('says nothing of a symbolic link whose file is already what sync would write', async () => {
+    const root = await project({});
+    expect((await sync(root, '--write')).code).toBe(0);
+    await rename(join(root, 'api', '.prettierrc.json'), join(root, 'shared.json'));
+    await symlink('../shared.json', join(root, 'api', '.prettierrc.json'));
+    expect(await sync(root)).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });
   });
 });
 

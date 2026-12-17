@@ -129,9 +129,8 @@ function scriptChanges(app: App, profile: AppProfile): { scripts: [string, strin
   return { scripts: changed.filter(isOwn), blocked };
 }
 
-// A managed file that is a symbolic link points at a file other apps may share; sync never writes through it.
-function linkBlocks(app: App): string[] {
-  const managed = [OXLINT_CONFIG, PRETTIER_CONFIG, PRETTIER_IGNORE, ASTRO_SORTER_FILE, LEGACY_PRETTIER_CONFIG, MANIFEST_FILE, BUN_LOCK];
+// A file sync would write that is a symbolic link points at a file other apps may share; sync never writes through it, and one already up to date is left alone.
+function linkBlocks(app: App, written: string[]): string[] {
   const isLink = (file: string): boolean => {
     try {
       return lstatSync(join(app.dir, file)).isSymbolicLink();
@@ -139,7 +138,7 @@ function linkBlocks(app: App): string[] {
       return false;
     }
   };
-  return managed.filter(isLink).map((file) => `${file} sembolik bağlantı; sync bağlantının hedefine yazmaz, dosyayı elle gerçek dosyaya çevir`);
+  return written.filter(isLink).map((file) => `${file} sembolik bağlantı; sync bağlantının hedefine yazmaz, dosyayı elle gerçek dosyaya çevir`);
 }
 
 // The version the app has today, where there is proof of one: the lock's resolved version, or without a lock an exact version in the manifest; a range or an alias proves nothing.
@@ -191,16 +190,19 @@ export async function syncPlan(app: App, root: string): Promise<SyncPlan> {
   const packages = packageChanges(manifest, profile);
   const scripts = scriptChanges(app, profile);
   const unreadable = [...oxlintFile.blocked, ...prettierFile.blocked];
+  const files = wanted.filter((change) => change.current !== change.next);
+  const isBunRun = packages.packages.length > 0 || packages.moved.length > 0 || scripts.scripts.length > 0;
+  const written = [...files.map((change) => change.file), ...legacy.removals, ...(isBunRun ? [MANIFEST_FILE, BUN_LOCK] : [])];
   return {
     app,
-    files: wanted.filter((change) => change.current !== change.next),
+    files,
     removals: legacy.removals,
     moved: packages.moved,
     packages: packages.packages,
     scripts: scripts.scripts,
     downgrades: await downgradeLines(app, root, manifest, packages.added),
     blocked: [
-      ...linkBlocks(app),
+      ...linkBlocks(app, written),
       ...manifestBlocks,
       ...profile.problems,
       ...unreadable,
