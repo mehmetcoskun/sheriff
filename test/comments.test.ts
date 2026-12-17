@@ -106,6 +106,13 @@ describe('commentFindings apostrophes (B5)', () => {
     expect(textsOf("// API’de bu alan için Nest'e bağlanırız")).toEqual(['yorum İngilizce olmalı']);
   });
 
+  it('reads a Turkish case ending after an apostrophe as a Turkish sign, as it was before the word was joined', () => {
+    for (const line of ["// API'de hata", "// Prisma'da sorgu", "// SSR'da render", "// cookie'de token"])
+      expect(textsOf(line)).toEqual(['yorum İngilizce olmalı']);
+    expect(textsOf("// Don't change Tailwind's settings.")).toEqual([]);
+    expect(textsOf('// A de facto list: a, e, i and u')).toEqual([]);
+  });
+
   it("passes English with possessives and contractions: Nest's, the user's, don't", () => {
     expect(textsOf("// Nest's injector builds the user's service, so we don't create it here")).toEqual([]);
     expect(textsOf("// Read the user's 'tr' locale from the header")).toEqual([]);

@@ -22,6 +22,14 @@ const TOKEN = /[\p{L}\p{N}_.$]+(?:['’]\p{L}+)*/gu;
 // camelCase, dotted paths, snake_case, numbers and ALLCAPS are code, not language.
 const CODE_LIKE = /\p{Ll}\p{Lu}|[._$\p{N}]|^\p{Lu}{2,}$/u;
 const MIN_TURKISH_SCORE = 2;
+// The case and possessive endings Turkish joins to a name with an apostrophe (`API'de`, `Nest'e`, `Tailwind'in`); English endings (`'s`, `'t`, `'re`, `'ll`) are no sign.
+const TURKISH_ENDINGS = new Set(
+  (
+    'de da te ta den dan ten tan deki daki teki taki e a ye ya i ı u ü yi yı yu yü in ın un ün nin nın nun nün ' +
+    'le la yle yla ler lar dir dır dur dür tir tır tur tür'
+  ).split(' '),
+);
+const APOSTROPHE = /['’]/;
 
 type LanguageScore = { turkish: number; english: number; words: number };
 
@@ -36,7 +44,8 @@ function proseWords(text: string): string[] {
 function languageScore(text: string): LanguageScore {
   const words = proseWords(text);
   const lower = words.map((word) => word.toLocaleLowerCase('tr'));
-  const turkishWords = lower.filter((word) => TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word));
+  const isTurkishEnding = (word: string): boolean => APOSTROPHE.test(word) && TURKISH_ENDINGS.has(word.split(APOSTROPHE).at(-1) ?? '');
+  const turkishWords = lower.filter((word) => TURKISH_WORDS.has(word) || TURKISH_SUFFIX.test(word) || isTurkishEnding(word));
   const turkishLetters = words.filter((word) => TURKISH_LETTER.test(word) && !TURKISH_WORDS.has(word.toLocaleLowerCase('tr')));
   const english = lower.filter((word) => ENGLISH_WORDS.has(word)).length;
   return { turkish: turkishWords.length + turkishLetters.length, english, words: words.length };
