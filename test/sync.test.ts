@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { chmod, readFile, rename, stat, symlink, writeFile } from 'node:fs/promises';
+import { chmod, readFile, rename, rm, stat, symlink, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { appProfile } from '#src/profile/app-profile';
@@ -233,6 +233,31 @@ describe('sheriff sync and the files it leaves or rewrites', () => {
     await rename(join(root, 'api', '.prettierrc.json'), join(root, 'shared.json'));
     await symlink('../shared.json', join(root, 'api', '.prettierrc.json'));
     expect(await sync(root)).toMatchObject({ code: 0, stdout: 'api\n  ✓ güncel\n' });
+  });
+});
+
+describe('sheriff sync and a package.json that is a symbolic link', () => {
+  const linked = async (manifest: Record<string, unknown>) => {
+    const root = await project({ 'shared-package.json': JSON.stringify({ name: 'api', ...manifest }) });
+    await rm(join(root, 'api', 'package.json'), { force: true });
+    await symlink('../shared-package.json', join(root, 'api', 'package.json'));
+    return root;
+  };
+  const BLOCK = 'package.json sembolik bağlantı; sync bağlantının hedefine yazmaz';
+
+  it('blocks when bun would rewrite it, and leaves the target as it was', async () => {
+    const root = await linked({ dependencies: { oxlint: PINNED['oxlint'] } });
+    const before = await readFile(join(root, 'shared-package.json'), 'utf8');
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain(BLOCK);
+    expect(await readFile(join(root, 'shared-package.json'), 'utf8')).toBe(before);
+  });
+
+  it('says nothing of it when no bun command runs', async () => {
+    const scripts = { lint: 'oxlint --type-aware --deny-warnings .', format: 'prettier --write .' };
+    const root = await linked({ scripts, devDependencies: { ...PINNED, typescript: '6' } });
+    expect((await sync(root)).stdout).not.toContain(BLOCK);
   });
 });
 
