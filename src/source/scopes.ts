@@ -99,11 +99,17 @@ function hoistedVar(node: unknown, name: string): Declared | null {
   return null;
 }
 
-// A function's parameters, then its own name when it is an expression (`function walk() { walk… }`), then a `var` anywhere in its body.
-function inFunction(scope: AstNode, name: string): Declared | null {
+// What a parameter's default value sees of its function: the parameters and the function expression's own name, never a `var` of the body.
+function inParams(scope: AstNode, name: string): Declared | null {
   const params = field(scope, 'params');
   if (Array.isArray(params) && params.some((param: unknown) => bindsName(param, name))) return { declaration: scope, statement: scope };
-  if (scope.type === 'FunctionExpression' && nameOf(field(scope, 'id')) === name) return { declaration: scope, statement: scope };
+  return scope.type === 'FunctionExpression' && nameOf(field(scope, 'id')) === name ? { declaration: scope, statement: scope } : null;
+}
+
+// A function's parameters, then its own name when it is an expression (`function walk() { walk… }`), then a `var` anywhere in its body.
+function inFunction(scope: AstNode, name: string): Declared | null {
+  const own = inParams(scope, name);
+  if (own) return own;
   const body = field(scope, 'body');
   return isNode(body) && body.type === 'BlockStatement' ? hoistedVar(field(body, 'body'), name) : null;
 }
@@ -124,7 +130,10 @@ function findInScope(scope: AstNode, name: string): Declared | null {
 export function bindingOf(name: string, ancestors: AstNode[]): Binding | null {
   for (let index = ancestors.length - 1; index >= 0; index -= 1) {
     const scope = ancestors[index];
-    const found = scope ? scopeDeclaration(scope, name) : null;
+    if (!scope) continue;
+    const params = field(scope, 'params');
+    const isFromParams = Array.isArray(params) && params.includes(ancestors[index + 1]);
+    const found = isFromParams ? inParams(scope, name) : scopeDeclaration(scope, name);
     if (found) return { ...found, scopes: ancestors.slice(0, index + 1) };
   }
   return null;

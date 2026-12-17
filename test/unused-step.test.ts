@@ -150,6 +150,10 @@ describe('unusedStep CommonJS member reads by context and scope (S2)', () => {
       'a pattern default value',
       ['export const fill = (values: number[]) => {', '  let first = 0;', '  [first = palette.dark] = values;', '  return first;', '};'],
     ],
+    [
+      'a parameter default beside a var of the same name in the body',
+      ['export function read(value = palette.dark) {', '  var palette = 1;', '  return [value, palette];', '}'],
+    ],
   ])('counts %s as reading dark', async (_form, lines) => {
     expect(await darkFindings(lines)).toBe(0);
   });
