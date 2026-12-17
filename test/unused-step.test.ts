@@ -162,3 +162,15 @@ describe('unusedStep CommonJS member reads by context and scope (S2)', () => {
     ).toBe(1);
   });
 });
+
+describe('unusedStep Expo app without update settings (S2)', () => {
+  it('does not ask for expo-updates when app.json leaves updates unset', async () => {
+    const dir = await makeProject({
+      'package.json': JSON.stringify({ name: 'mobile', main: 'expo-router/entry', dependencies: { expo: '~54.0.0', 'expo-router': '~6.0.0' } }),
+      'app.json': JSON.stringify({ expo: { name: 'mobile', slug: 'mobile', plugins: ['expo-router'] } }),
+      'src/app/index.tsx': 'export default function Home() {\n  return null;\n}\n',
+    });
+    const outcome = await unusedStep.run(makeApp(dir, { hasReact: true, dependencies: ['expo', 'expo-router'] }), dir);
+    expect(findingsOf(outcome).filter((finding) => finding.text.includes('expo-updates'))).toEqual([]);
+  });
+});
