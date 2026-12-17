@@ -4,7 +4,7 @@ Bir projenin "temiz" tanımını tek komutta denetler. Proje kökünden çalış
 
 Bir uygulamada denetlenecek dosyalar: git'te izlenen ya da izlenmeyen ama yok sayılmayan dosyalar, üretilmiş kod ve `sheriff.json#ignore` desenleri hariç. Bu liste bütün adımlarda ortaktır.
 
-Denetimlerin tamamı sheriff'in kendi bağımlılıklarıyla çalışır: oxlint ve tip bilgili motoru, Prettier ve eklentileri, knip, oxc-parser. Uygulamanın kendi `lint` betiğine bakılmaz. Tip denetimi ve testler uygulamanın kendi `typescript`, `vitest` ya da `jest` kurulumuyla çalışır.
+Denetimlerin tamamı sheriff'in kendi bağımlılıklarıyla çalışır: oxlint ve tip bilgili motoru, Prettier ve eklentileri, knip, oxc-parser, Astro derleyicisi. Lint ve biçim sheriff'in profilini açıkça kullanır: profil her koşuda üretilip geçici bir dosyaya yazılır ve araca verilir, dosya listesini sheriff belirler; uygulamanın kendi ayarı, ignore dosyası ya da `lint` betiği denetimi daraltamaz. Aynı profil `sheriff sync` ile uygulamaya da yazılır, böylece uygulamanın kendi `bun run lint` / `bun run format` komutları sheriff'le aynı sonucu verir. Tip denetimi ve testler uygulamanın kendi `typescript`, `vitest` ya da `jest` kurulumuyla çalışır.
 
 ## Ne denetler
 
@@ -14,20 +14,21 @@ Her uygulama için:
   - `package.json` ile `bun.lock` uyumlu (paketler `bun add` / `bun remove` ile değişmiş) ve yalnız `bun.lock` var.
   - `dependencies` ve `devDependencies`'teki her paket uygulamadan proje köküne kadar bir `node_modules` içinde, okunabilir ve semver aralığına uyan sürümle bulunmalı. Ön sürüm (`1.5.0-beta.1`) yalnız aralık aynı sürümün bir ön sürümünü adlandırıyorsa uyar (semver'in kendi kuralı). `workspace:`, `github:`, `file:` gibi semver dışı aralıklarda yalnız paketin varlığına bakılır, `version` alanı aranmaz. Okunamayan `package.json` eksik listesinde hata koduyla yazılır (`ad (package.json okunamadı: EACCES)`); semver aralıklı paketin `version` alanı yoksa `ad (bozuk kurulum)`. Uymayan varsa packages adımına "bağımlılıklar kurulu değil: bun install (eksik: …)" bulgusu eklenir (öteki paket bulgularının yanına); kurulum gerektiren adımlar (`config`, `types`, `lint`, `format`, `booleans`, `unused`, `tests`) `na` olur.
   - Bun kayıt deposuna gitmek isterse sonuç "bun.lock doğrulanamadı" olur, uyuşmazlık sayılmaz.
-- `config`: ayarlar sheriff profilinde.
-  - `.oxlintrc.json` yalnız sheriff'in React ya da Node profilini genişletir.
-  - Çekirdek kurallar (any, `!`, `as`, iç içe üçlü, dosya 300 / fonksiyon 80 satır, karmaşıklık 15, iç içe 3, döngüsel import, dosya adı, ts-ignore) hiçbir override ile gevşetilemez. Uygulamaya özgü öteki istisnalar raporda not olarak listelenir.
-  - Sheriff'in kendi denetlediği kurallar (`max-params`, `id-length`, `no-magic-numbers`) oxlint ayarında olamaz.
-  - Prettier ayarı yalnız `sheriff/prettier` ya da `sheriff/prettier-tailwind`.
+- `config`: uygulamanın ayarları sheriff'in ürettiği profille aynı (`sheriff sync --write` üretir).
+  - `.oxlintrc.json` ve `.prettierrc.json` profille ayrıştırılmış içerik olarak karşılaştırılır: boşluk ve anahtar sırası önemsiz, dizi sırası ve kural seçenekleri önemli. Fark adıyla söylenir: `extends` (ayar bağımsız ve tam olmalı), eksik ya da gevşetilmiş kural (`gevşetilmiş kural: …`), profilden farklı ya da profilde olmayan kural, kuralı kapatan yerel override, eksik override, öteki anahtarlar.
+  - Profilde uygulamaya göre değişen yalnız şunlar: React ya da Node kural seti (`hasReact`), router klasörü için `filename-case` override'ı, `sheriff.json#lintExceptions` istisnaları, üretilmiş kod ve o uygulamaya düşen `sheriff.json#ignore` desenleri (`ignorePatterns`), Prettier eklentileri (Astro uygulamasında `prettier-plugin-astro` ve `*.astro` için `parser: astro`; Tailwind uygulamasında `prettier-plugin-tailwindcss`) ve Tailwind yolu: Tailwind 4'te `tailwindcss` içe aktaran stil dosyası (`tailwindStylesheet`), Tailwind 3'te `tailwind.config.*` (`tailwindConfig`). Aday birden çoksa ayarda yazılı olan korunur; hiçbiri yazılı değilse ya da aday yoksa kırmızı. Expo uygulamasında `tailwindConfig: './tailwind.config.js'`.
+  - İkinci ayar kaynağı kırmızı: uygulamada ya da alt klasörlerinde başka `.prettierrc*`, `prettier.config.*`, `.oxlintrc*`, `oxlint.config.*` ya da `package.json#prettier` (eski `.prettierrc.mjs` dahil).
+  - Yerel araçlar: profilin araçları (`oxlint`, `oxlint-tsgolint`, `prettier`, eklentiler) ve TypeScript dosyası olan uygulamada `typescript` uygulamanın `package.json`'unda bildirilmeli (`yerel paket eksik`); `bun.lock`'taki araç sürümü sheriff'in sabitlediğinden farklıysa `kilitte farklı araç sürümü`. TypeScript'in sürümü uygulamanın seçimidir.
+  - Çekirdek kurallar (any, `!`, `as`, iç içe üçlü, dosya 300 / fonksiyon 80 satır, karmaşıklık 15, iç içe 3, döngüsel import, dosya adı, ts-ignore) ve sheriff'in kendi denetlediği kurallar (`max-params`, `id-length`, `no-magic-numbers`) için istisna yazılamaz.
   - tsconfig'te `noImplicitAny` ve `strictNullChecks` açık.
   - eslint ve `expo lint` yok (ayar dosyası, paket ya da betik).
   - Expo uygulaması geliştirme derlemesiyle çalışır (KK 10): `expo-dev-client` bağımlılığı şart; `ios`/`android` betikleri varsa `expo run:ios`/`expo run:android` olmalı (betik kabuk komutu olarak okunur: baştaki ortam atamaları `APP_VARIANT=dev`, çalıştırıcılar `npx`/`bunx`/`bun x`/`pnpm dlx`/`pnpm exec`/`yarn` ve seçenekleri, `&&` ile önceki komutlar ve ek seçenekler serbest; `echo expo run:ios` derleme değildir).
   - Expo uygulamasında test yalnız jest + `jest-expo` preset (`package.json#jest` ya da jest ayar dosyası); `@testing-library/react-native` ve `vitest` paketi, `maestro/` ya da `.maestro/` klasörü kırmızı.
-  - knip, jscpd ve Prettier eklentileri (`prettier-plugin-*`, `@kapsam/prettier-plugin-*`, `@prettier/plugin-*`) uygulamaya kurulmaz (knip ve eklentileri sheriff getirir, kopya kodu sheriff kendisi arar).
+  - knip ve jscpd uygulamaya kurulmaz (knip'i sheriff getirir, kopya kodu sheriff kendisi arar). Prettier eklentileri ise profilin parçasıdır, `sheriff sync` sabit sürümle kurar.
 - `types`: tsconfig projelerinin her biri uygulamanın kendi `tsc`'siyle. Hiçbir projeye girmeyen kaynak dosya kırmızı.
-- `lint`: oxlint, tip bilgili, `--deny-warnings`.
-- `format`: Prettier `--check`, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierignore` ve `.editorconfig` dosyaları okunmaz.
-- `structure`: oxc-parser AST'si üzerinden.
+- `lint`: oxlint, tip bilgili, `--deny-warnings`, sheriff'in profiliyle (override desenleri uygulamanın gerçek yoluna bağlanır); uygulamanın `.oxlintrc.json`'u okunmaz.
+- `format`: Prettier `--check`, sheriff'in profiliyle ve eklentilerin sheriff'teki kopyasıyla, ortak dosya listesinin tamamı (kod dışı dosyalar dahil); kilit dosyaları ve `.d.ts` hariç. Uygulamanın `.prettierrc.json`, `.prettierignore` ve `.editorconfig` dosyaları okunmaz. `.astro` dosyaları ayrı çalıştırılır ve açıkça `--parser astro` ile okunur: Astro eklentisi profilde yoksa (uygulamanın `astro` bağımlılığı yoksa) dosya atlanmaz, araç hatası olur.
+- `structure`: oxc-parser AST'si üzerinden. `.astro` dosyaları Astro derleyicisiyle (`@astrojs/compiler-rs`) okunur: frontmatter ve her `<script>` bloğu kendi modülü olarak import ve yorum kurallarından geçer (bulgular `.astro` dosyasındaki satır:sütunda), şablon yorumları (`<!-- … -->`) yorum kurallarından geçer, derleyicinin okuyamadığı yer `Astro okuyamıyor` ile kırmızı; JSON `<script>` blokları kod değildir.
   - **Bozuk JSON:** her dosya kendi aracının okuduğu biçimde okunur. JSONC (yorum ve sondaki virgül serbest, başka hiçbir gevşeklik yok; jsonc-parser ile): `.jsonc`, `tsconfig*.json`/`jsconfig*.json` (`tsconfig.build.prod.json` gibi çok noktalı adlar dahil), `.oxlintrc.json`, `turbo.json`, `biome.json`, `knip.json`, `.eslintrc.json`, `sheriff.json`, `.vscode/*.json`, `.devcontainer/devcontainer.json`. Geri kalan her `.json` (`package.json`, çeviri dosyaları, `.devcontainer/package.json`) katı JSON: yorum, sondaki virgül, tek tırnak, tırnaksız anahtar, `undefined`, boş öğe yok. Config adımı, sheriff.json, knip ayarı ve çeviri dosyaları aynı tanımla okunur. Okunamayan dosya nedeniyle dosya:satırda kırmızı (ayarı okuyan araç sessizce boş saymasın).
   - **Sözdizimi hatası:** ayrıştırıcının toparlanarak okuduğu her hata, gösterdiği dosya:satır:sütunda kırmızı (öteki denetimler o dosyada yazarın kastettiği kodu değil bir tahmini okur).
   - **Adlar:**
@@ -42,16 +43,19 @@ Her uygulama için:
     - Önerilen yol: hedef aynı klasörün içindeyse düz göreli yol (`./a/../b` → `./b`), değilse hedefi kapsayan kök takma adı (`../api` → `@/api`); hiçbir takma ad kapsamıyorsa bunu söyler.
     - Aynı klasör takma adla yazılmaz (`./` kullanılır). Takma ad gerçek dosyaya çözülür; alt klasörün `index` dosyası aynı klasör sayılmaz. Alt klasöre `./alt/dosya` serbest.
   - **Yorum:**
-    - Çok satırlı yorum yok; yorumlar İngilizce.
+    - Çok satırlı yorum yok; yorumlar İngilizce. Yorumlar uygulamanın bütün JS/TS dosyalarında taranır (kaynak klasörü dışındaki `tailwind.config.js`, `codegen.ts`, `vitest.config.ts`, betikler dahil; üretilmiş kod hariç). Harfler arasındaki kesme işareti (`'` ve `’`) eki sözcüğüne katar: `Tailwind'in` tek sözcüktür, İngilizce `in` sayılmaz; `Nest's`, `don't` da tek sözcüktür.
     - Bastırma yönergeleri (`eslint-disable`, `oxlint-disable`, `prettier-ignore`, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `jscpd:ignore`) yok.
-  - **Parametre:** En çok 4; TypeScript'in `this` parametresi sayılmaz. `@nestjs/*` paketinden bir dekoratörle işaretli sınıfın kurucusu muaf (Nest bağımlılıkları kendisi verir).
+  - **Parametre:** En çok 4; TypeScript'in `this` parametresi sayılmaz. Üç dar istisna (KK 10):
+    - `@nestjs/*` paketinden bir dekoratörle işaretli sınıfın kurucusu (Nest bağımlılıkları kendisi verir).
+    - Paket arayüzünün imzası: sınıfın `implements` ettiği arayüzün aynı adlı üyesi yalnız `node_modules` içinde bildirilmişse ve uygulamanın tip denetleyicisi metodun tipinin o üyeye atanabildiğini doğrularsa, metot sözleşmenin kapsadığı kadar parametre alabilir. Sözleşmeden fazla parametre, rest parametresi, rest alan sözleşme, yerel arayüz, `extends` ve sırf `implements` yazılması istisna sağlamaz. Her istisna metodun yerinde not olarak görünür (`istisna: exchangeAuthorizationCode 5 parametre; imzayı @modelcontextprotocol/sdk arayüzü belirliyor`). TypeScript projesi ya da paketi yoksa kanıt aranmaz, bulgu kalır.
+    - GraphQL sorgusu: `@nestjs/graphql`'den (takma adla ya da namespace üzerinden) gelen `@Resolver` sınıfında `@Query` ile bağlı ve bütün parametreleri adlandırılmış `@Args('ad', …)` olan metot (argüman listesi API'nin kendisidir). Karışık imza, adsız `@Args()`, yerel dekoratör, `@Mutation`, controller ve servis istisna değildir.
   - **Sihirli sayı:** -1, 0, 1, 2 dışındaki her sayı adı olan bir sabitte durur. Muaf: değişkenin doğrudan başlangıç değeri, modül düzeyindeki UPPER_SNAKE sabitin değeri (sayı ya da nesne/dizi tablosu; tuttuğu fonksiyonun içindeki sayılar değil), `readonly` sınıf alanı, enum, tip konumu ve global `parseInt` / `Number.parseInt` tabanı (aynı adlı yerel fonksiyonunki değil). JSX ve stil değerleri de sayıdır.
   - **Boş test:** test dosyasında gövdesi yalnız `expect(…).toBeDefined()` olan `it` / `test` kırmızı: tek ifade ya da tek `return`, parantez ve `await` içinde, `.resolves` / `.rejects` üzerinden de. Test çağrısı zincir olarak çözülür: `only`, `skip`, `concurrent`, `each(…)(…)`, `skipIf(…)(…)` gibi değiştiriciler ve içe aktarılan takma ad (`import { it as spec }`) dahil; seçenek nesnesi ya da sondaki süre gövdeyi kaydırmaz. `test.helper(…)` ya da yerel `it` parametresi test sayılmaz.
   - **Migration yok (KK 25):** şema varlıklardan `synchronize` ile gelir. Her uygulamada `.sql` dosyası kırmızı. Kodda typeorm import'una çözülen (takma ad, `orm.MigrationInterface`) `MigrationInterface` uygulayan sınıf; `new DataSource(…)`, `TypeOrmModule.forRoot/forRootAsync` (`useFactory` ifade gövdesi ya da bloktaki `return`'leri) ya da typeorm/`@nestjs/typeorm` import'una çözülen `DataSourceOptions`/`TypeOrmModuleOptions` tipli (ad üzerinde, `satisfies` ya da `as` ile) ayarda kanıtlanmış dolu `migrations` alanı veya `migrationsRun: true` kırmızı. Ayar ve değerleri dosyalar arasında, hiçbir yerde yazılmayan sabitler ve yaymalar üzerinden izlenir (`const off = false` kapalıdır); izlenemeyen değer, yayma ya da dönüş hüküm almaz. ORM/DB bağımlılığı (typeorm, prisma, drizzle, sequelize, knex, kysely, @mikro-orm/*) olan uygulamada ayrıca `migrations/` klasöründeki dosyalar (uygulama kökü dahil) ve `migration:*` adlı ya da bir migration aracını çalıştıran betik (`typeorm migration:*`, `prisma migrate`, `drizzle-kit migrate|generate`, `knex migrate:*`, `sequelize db:migrate`, `mikro-orm migration:*`; betik kabuğun okuduğu gibi sözcüklere ayrılır: tırnak ve kaçış içindeki `;`/`&&` ayırıcı değildir; ortam ataması ve çalıştırıcılar — `bunx`, `npx` (`-p paket` dahil), `npm exec --`, `bun x`, `pnpm dlx`, `yarn dlx`, `node`, `tsx` — atlanır, `sh -c '…'` içi de okunur) kırmızı. Boş ya da kapalı ayar (`[] as const`, `false`), TypeORM'a bağlanmayan `migrations` anahtarı, istemci durum sürüm geçişi ve komut olmayan metin (`echo migration:demo`) serbest.
   - **Tekrar eden sabit:** aynı UPPER_SNAKE adlı modül düzeyi `const` aynı uygulamanın iki kaynak dosyasında kanıtlanmış aynı değerle tanımlıysa kopya kırmızı (KK 9: birden çok dosyada kullanılan sabit ortak dosyada durur; görünüm ayarı `ICON_SIZE` da dahil). Bulgu kopyaya düşer: asıl tanım `constants` adlı dosyadaki (`mcp.constants.ts`), yoksa `export` edilen, yoksa yol sırasında ilk olandır. Değer yalnız literal, literal dizi/nesne, regex, bunlar üzerindeki işlem ve hiçbir yerde yazılmayan sabit üzerinden kanıtlanır: `1_000` = `1000`, `'a'` = `"a"`, `x as const` = `x`, boşluk fark etmez; string içeriği korunur (`'a  b'` ≠ `'a b'`); iki dosyanın kendi `SECONDS = 30` / `15`'i farklıdır. Çağrı, `new`, fonksiyon, çalışma anı okuması (`process.env`, `import.meta`, `window`) ya da okunamayan yayma içeren değer ve yerinde değiştirilen sabit (`CACHE.set(…)`, `STATE.count += 1`, başka bir adla değiştirilen dahil: `const other = KEY`, `const list = KEYS.list`, `const { list } = KEYS`, sonradan `other = KEY`; yalnız kopyası `[...KEY]` değiştirilen değişmemiş sayılır) hüküm almaz. Test kodu (test dosyaları ve `test/` altındaki yardımcılar) muaf: test beklenen değeri bağımsız yazar. Aynı ad farklı değerle, camelCase ya da fonksiyon içindeki sabit ve `.d.ts` sayılmaz.
   - **Yerel derleme klasörü:** Expo uygulamasında (`expo` bağımlılığı) `ios/` veya `android/` kırmızı; Expo'suz (bare) React Native kendi native projesini git'te tutar, aranmaz (KK 10: yerel derleme çıktısı git'e girmez): git'in izlediği dosyalar ya da klasörün kendisi alt modül veya bağlantı olarak izleniyorsa "git'te izleniyor", izlenmiyor ama hiçbir ignore dışlamıyorsa ".gitignore'da değil". Git deposu dışında envanterdeki dosyalar izleniyor sayılır. Klasör başına bir bulgu.
   - **Tekrar eden sorgu:** paketten gelen sorgu hook'u (`useQuery`, `useSuspenseQuery`, `useInfiniteQuery`, Apollo `useLazyQuery` …; takma adla da) iki ayrı çağrıda birebir aynı, tamamen statik `queryKey` (her öğe sabitler üzerinden tek bir literale iner) ya da aynı GraphQL belge sabitini aynı statik değişkenlerle gönderiyorsa sonraki çağrı kırmızı. Belge yalnız gönderildiği yerde okunur: hook'un ilk argümanı (Apollo `useQuery(DOC, { variables })`), `query`/`document` seçeneği (urql) ya da `queryFn` içinde yalnız tanınan gönderim noktaları, her biri kendi değişkenleriyle (`request`/`rawRequest(DOC, vars)`, `client.query`/`mutate({ query: DOC, variables })`, fetch gövdesinde `JSON.stringify({ query, variables })`, `withRetry(request(DOC, vars))`); belgeyi okuyan başka çağrı (`getOperationName(DOC)`, `console.debug(DOC)`) gönderim değildir; belgeyi yalnız içe aktarılan `print` taşır (`graphql`/`graphql-tag`/Apollo, ad ya da ad alanı ile: `print(DOC)`, `graphql.print(DOC)`), bilinmeyen sarmalayıcıdan geçen belge ve başka çağrıya değişkensiz verilen çağrı hüküm almaz; belge kimliği bildirildiği yerdir (iki fonksiyonun kendi `QUERY` sabiti iki belgedir); `meta`, `select` ve öteki seçenekler sayılmaz. Seçenek nesnesi ve `queryFn` sabit üzerinden (başka dosyada da) okunur. Ortak kök (`['customers', id]` ile `['customers', 'count']`) ve uygulamanın kendi `useQuery` adlı fonksiyonu sayılmaz.
-  - **Tek harfli ad:** değişken, parametre, fonksiyon, sınıf, tip, interface, enum, catch bağı, kendi seçilmiş import adı ve tip parametresi (`<T>` dahil) tek harf olamaz. Serbest: sayan `for (;;)` döngüsünün başlığındaki sayaç (`for…of` öğesi ve `for…in` anahtarı sayaç değildir, kırmızı); dizi geri çağrısının sıra parametresi olarak `i`/`j`; kütüphanenin kendi adıyla gelen import (`import { z } from 'zod'`); nesne özellik adları; çeviri fonksiyonu `t` (`useTranslation()`/`i18n.t`'den ya da `(key: string) => string` biçimli çeviri tipiyle, takma ad zinciri dahil); kendi kapsamında okunmayan `_`.
+  - **Tek harfli ad:** değişken, parametre, fonksiyon, sınıf, tip, interface, enum, catch bağı, kendi seçilmiş import adı ve tip parametresi (`<T>` dahil) tek harf olamaz. Serbest: sayan `for (;;)` döngüsünün başlığındaki sayaç (`for…of` öğesi ve `for…in` anahtarı sayaç değildir, kırmızı); dizi geri çağrısının sıra parametresi olarak `i`/`j`; kütüphanenin kendi adıyla gelen import (`import { z } from 'zod'`); nesne özellik adları; çeviri fonksiyonu `t` (`useTranslation()`/`i18n.t`'den ya da `(key: string) => string` biçimli çeviri tipiyle); kendi kapsamında okunmayan `_`. Çeviri tipi uygulamanın her dosyasında izlenir: göreli yol, tsconfig `paths` ve `package.json#imports` takma adları (`@/`, `#/`), yeniden adlandırılmış import (`import { Translate as Tr }`), yeniden dışa aktarım (`export … from`, `export * from`), takma ad zinciri; nesne tipinin `t` üyesi de (`({ t }: StepContext)`, arayüz dahil; `const { t }: Context = …`; tipi yazılı parametreden `const { t } = context`). Paketten gelen `TFunction` çeviricidir; aynı adlı ilgisiz tip, aynı adlı yerel arayüz ya da tipi yazılmamış değer değildir; döngü durur.
 - `booleans`: evet/hayır değeri taşıyan her ad `is`, `has` ya da `can` ile başlar (sabitlerde `IS_`, `HAS_`, `CAN_`; baştaki `_` yok sayılır). Tip, uygulamanın TypeScript denetleyicisiyle bulunur.
   - Muaf: kütüphane tipine aynı adla aktarılan değer, kütüphane tipini uygulayan üye, bileşen props tipinde HTML boolean nitelik adları ve `asChild` (props tipi, bileşenin ilk parametresinin ya da `FC<Props>` gibi kendi tipinin tip denetleyicisinde çözüldüğü bildirim; aynı adlı başka tip muaf olmaz, `import type { Props as Data }` gibi takma adlar izlenir; bileşen JSX ya da React'ın `createElement`'ini çağıran fonksiyondur), `_` önekli ve okunmayan parametre, `sheriff.json#externalNames`.
   - Hiçbir tsconfig projesinde olmayan dosyalar notlarda listelenir.
@@ -88,12 +92,25 @@ Testlerde dosya sınırı 600 satır ve sihirli sayı serbest. Fonksiyon 80 sat�
 ## sheriff.json (isteğe bağlı, kökte)
 
 ```json
-{ "apps": ["backend", "frontend"], "ignore": ["**/legacy/**"], "externalNames": ["fromMe"] }
+{
+  "apps": ["backend", "frontend"],
+  "ignore": ["**/legacy/**"],
+  "externalNames": ["fromMe"],
+  "lintExceptions": [
+    {
+      "app": "frontend",
+      "rule": "react/incompatible-library",
+      "files": ["src/components/ui/data-table.tsx"],
+      "reason": "React Compiler kullanılmıyor"
+    }
+  ]
+}
 ```
 
 - `apps`: uygulama listesi. Listede olup bulunamayan klasör kırmızıdır.
 - `ignore`: ek dışlama desenleri; her uygulamanın klasörüne göre (`src/legacy/**`) ya da köke göre, uygulama klasörüyle başlayarak (`web/src/legacy/**`) yazılır. Hiçbir uygulamada hiçbir dosyaya uymayan desen kırmızı değil, `discovery` adımında not olarak görünür (büyük olasılıkla yazım hatası ya da yanlış taban). Çeviri dosyaları da bu listeden okunur.
 - `externalNames`: dış bir protokolün alanını yerel tiple yansıtan evet/hayır adları (ör. WhatsApp'ın `fromMe`). Yalnız tip üyesi ve sınıf alanı olarak muaftır; aynı adlı yerel değişken ya da parametre muaf değildir (`isFromMe` gibi adlandırılır, alanı adıyla okuyan kısa yazımlı yapı bozma `{ fromMe }` serbest). Raporda istisna olarak görünür.
+- `lintExceptions`: bir oxlint kuralının belirli dosyalarda kapatılması; uygulamanın kendi ayarına istisna yazılamaz (ayar profille aynı olmalı), istisna buradan profile `overrides` olarak girer. Her öğe `app`, `rule`, tek tek yazılmış `files` ve `reason` taşır. Çekirdek ya da sheriff'in kendi denetlediği kural, desenli dosya (`*`, `**`, `{}` …) ve olmayan dosya kırmızıdır, profile hiç girmez. Geçerli istisna `config` adımında gerekçesiyle not olarak görünür. Genel kapatma (bütün dosyalar) yoktur.
 - Her uygulamada en az bir denetlenen kaynak dosya kalmalı; `ignore` ile dışlanan dosya sayısı yapı adımının notlarında görünür.
 
 ## Kurulum
@@ -132,31 +149,11 @@ bun add -d github:mehmetcoskun/sheriff
    bun run --cwd frontend test:e2e
    ```
 
-3. Her uygulamada tek satırlık `.oxlintrc.json`. React uygulamasında `oxlint.react.json`, öteki uygulamalarda `oxlint.node.json` genişletilir; ortak `oxlint.base.json` ikisinin içindedir ve tek başına kabul edilmez:
+3. Her uygulamanın lint ve biçim ayarları `sheriff sync` ile üretilir (bkz. Kullanım): bağımsız ve tam `.oxlintrc.json` (`extends` yok), `.prettierrc.json`, `.prettierignore`; araçlar (`oxlint`, `oxlint-tsgolint`, `prettier` ve eklentiler) sheriff'in sabitlediği sürümle `bun add -d -E` ile, `lint` ve `format` betikleri `bun pm pkg set` ile. Uygulamaya özgü lint istisnası `sheriff.json#lintExceptions`'ta yazılır.
 
-   ```json
-   { "extends": ["../node_modules/sheriff/oxlint.react.json"] }
-   ```
+4. Her uygulamada `tsconfig.json` (`noImplicitAny` ve `strictNullChecks` açık; `strict: true` yeter); tip bilgili lint TypeScript 7 tabanlı olduğundan `baseUrl` yazılmaz, `paths` girdileri `./` ile başlar.
 
-   Uygulamaya özgü ayarlar (üretilmiş dosyalar için `ignorePatterns`, belirli dosyalara `overrides`) aynı dosyada `extends` yanına yazılır. Çekirdek kurallar gevşetilemez.
-
-4. Her uygulamada `.prettierrc.mjs`:
-
-   ```js
-   export { default } from 'sheriff/prettier';
-   ```
-
-   Tailwind kullanan uygulamada:
-
-   ```js
-   import tailwind from 'sheriff/prettier-tailwind';
-
-   export default { ...tailwind, tailwindStylesheet: './src/styles/theme.css' };
-   ```
-
-5. Her uygulamada `tsconfig.json` (`noImplicitAny` ve `strictNullChecks` açık; `strict: true` yeter); tip bilgili lint TypeScript 7 tabanlı olduğundan `baseUrl` yazılmaz, `paths` girdileri `./` ile başlar.
-
-`typecheck`, `lint` ve `test` betiği gerekmez: sheriff tsc, oxlint ve vitest/jest'i kendisi çalıştırır; uygulamada bu betikler varsa okunmaz. Prettier eklentileri, knip ve jscpd uygulamalara kurulmaz (KK 55); kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
+`typecheck` ve `test` betiği gerekmez: sheriff tsc, oxlint, Prettier ve vitest/jest'i kendisi çalıştırır; uygulamadaki betikler denetimde okunmaz. `lint` ve `format` betiklerini `sheriff sync` yazar, yerelde sheriff'le aynı sonucu versinler diye. knip ve jscpd uygulamalara kurulmaz; kurulursa kırmızıdır. Uygulamada `knip.json` gerekmez.
 
 ## Kullanım
 
@@ -166,7 +163,11 @@ bun run check frontend   # tek uygulama
 bun run check --quiet    # yalnız kırmızı adımlar (pre-commit)
 bun run check --json     # Karne için tek JSON rapor; ilerleme stderr'de KARNE_STEP satırları
 bun run check --hook     # kanca kipi (git kancasında kendiliğinden açılır)
+bunx sheriff sync            # her uygulamada üretilen ayarla farkı, kurulacak paketleri ve betikleri gösterir
+bunx sheriff sync --write    # uygular; bunx sheriff sync frontend --write tek uygulama
 ```
+
+**`sheriff sync`:** varsayılan kip yalnız gösterir (git farkı, `$ bun add -d -E …`, `$ bun pm pkg set 'scripts.…'`) ve bekleyen değişiklik varsa çıkış kodu 1'dir; `--write` dosyaları Prettier'in JSON biçimiyle yazar, eski `.prettierrc.mjs`'i siler, betikleri ve paketleri kurar. İki kez çalıştırmak aynı sonucu verir (ikinci çalıştırma "✓ güncel"). Sync bir ayarı sessizce silmez: üreticinin bilmediği yerel ayar (eski `rules`, yabancı `extends`, üretilmemiş ignore deseni, eski Prettier ayarında fazladan anahtar, ikinci Prettier ayarı) varsa o uygulamaya hiçbir şey yazılmaz ve ayar adıyla söylenir; önce elle kaldırılır ya da `sheriff.json#lintExceptions`'a taşınır. `.prettierignore` her zaman üretilen listeyle değiştirilir (sheriff bu dosyayı okumaz).
 
 Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `dosya:satır:sütun` biçimindedir; kopya bulguları yalnız satır taşır (kopya bütün satırlardan oluşur); dosyanın bütününe ait bulgular (dosya ve klasör adı, bileşen/hook dosyası, paket, ayar dosyası, commit) yalnız dosya yolu ya da commit kısa kimliği taşır.
 
@@ -186,14 +187,14 @@ Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `d
 Ayar yazmadan geçerli olan, kuralın amacından gelen muafiyetler:
 
 - **Üretilmiş ve dışlanan kod:** git'in yok saydığı dosyalar, üretilmiş kod (`gql/` klasörleri, `*.gen.ts`, `.d.ts`), `sheriff.json#ignore` desenleri; uçtan uca testler (`*.e2e-spec.*`) birim test adımına girmez.
-- **Parametre sayısı:** TypeScript'in `this` parametresi ve `@nestjs/*` dekoratörlü sınıfın kurucusu.
+- **Parametre sayısı:** TypeScript'in `this` parametresi, `@nestjs/*` dekoratörlü sınıfın kurucusu, tip denetleyicisiyle kanıtlanan paket arayüzü imzası ve `@nestjs/graphql` `@Resolver` sınıfında bütün parametreleri adlı `@Args` olan `@Query` metodu (bkz. `structure` / Parametre).
 - **Evet/hayır adı:** kütüphane tipine aynı adla verilen değer, kütüphane tipini uygulayan üye, bileşen props'undaki HTML boolean nitelikleri ve `asChild`, `sheriff.json#externalNames`.
 - **Tekrar eden sabit:** test kodu (test dosyaları ve `test/` altındaki yardımcılar), camelCase ve fonksiyon içindeki sabitler.
 - **Çoğul biçim:** sayıdan sonra adı çekimlenmeyen dillerde (`tr`, `az`, `hu`, `kk`, `ky`, `uz`, `tk`) düz anahtar yeter.
 - **JSON:** okuyan aracı yorum ve sondaki virgül kabul eden dosyalar JSONC okunur (bkz. `structure` / Bozuk JSON).
 - **Paketler:** çalışma anında yüklenen paket projenin knip ayarında `ignoreDependencies` ile yazılır; raporda istisna olarak görünür.
 
-Uygulamaya özgü istisnalar (oxlint `overrides`, `ignorePatterns`) raporda not (ℹ) olarak her zaman görünür.
+Uygulamaya özgü lint istisnaları (`sheriff.json#lintExceptions`) ve kanıtlanan paket arayüzü istisnaları raporda not (ℹ) olarak her zaman görünür.
 
 ## Denetlenmeyenler (elle bakılır)
 
@@ -228,6 +229,9 @@ Sheriff kanıtlayamadığı şeye kırmızı demez: değeri yeniden atanan ya da
 - **Tekrar eden sabitin kapsamı:** yalnız UPPER_SNAKE adlı, modül düzeyi `const` sayılır; camelCase sabit (`const defaultPageSize = 25`) ve fonksiyon içindeki sabit sayılmaz.
 - **Uygulamalar arası tekrar:** kopya kod da tekrar eden sabit de uygulama içinde aranır; iki uygulamanın aynı `SECOND_MS`'i ya da aynı dosyası yakalanmaz.
 - **Yerel tip takma adı:** `type Options = DataSourceOptions` ile yazılan TypeORM ayarı tanınmaz (`import { DataSourceOptions as Options }` tanınır).
+- **Astro:** `.astro` dosyalarında yalnız import, yorum ve biçim denetlenir; ad, bileşen, sayı, tek harf ve kopya kurallarına girmez, tip bilgili lint okumaz. Fresh bir klonda Astro'nun ürettiği tipler (`.astro/`, `astro sync`) yoksa içerik koleksiyonu tipleri `any` gibi okunur ve tip bilgili lint kırmızı verir; bu kodun değil üretim adımının eksiğidir.
+- **Paket arayüzü imzası:** kanıt uygulamanın TypeScript'iyle aranır; TypeScript projesi ya da paketi olmayan uygulamada istisna uygulanmaz (bulgu kalır, notta yazar). Yalnız `implements` edilen arayüz okunur; aynı sözleşmeyi bir fonksiyon tipine ya da nesneye veren yazım istisna değildir.
+- **Çeviri tipinin izlenmesi:** `t`'nin tipi yalnız yazılı tipten okunur; çıkarımla gelen tip (`const { t } = makeContext()`) ve tipi yazılmamış değer izlenmez, `t` kırmızı kalır.
 - **İzlenemeyen çeviri seçeneği:** `t('items', opts)` gibi okunamayan seçenekle yapılan çağrıda düz anahtar ya da herhangi bir çoğul biçim yeter; çoğul biçimlerin tamlığı denetlenmez.
 - **Tekrar eden yazının kapsamı:** `strings` yalnız TypeScript dosyalarını okur; `.js`/`.jsx` dosyaları hiç okunmaz (not da yazılmaz), hiçbir tsconfig projesinde olmayan TypeScript dosyası notta listelenir. Aynı anlamı kanıtlanamayan yazı sayılmaz: tek ad ya da noktalı ad yolu (`'POST'`, `'sale.lines'`), takma adla sütuna erişen SQL, boyut/renk, decorator argümanındaki boşluksuz ad; bunlar gerçekten tekrar etse de yeşil kalır. Tekrar eden uzun sınıf listesi (KK 44) bu sürümde denetlenmez: sınıf listesi her konumda `strings`'ten muaftır.
 
@@ -240,3 +244,5 @@ Sheriff kanıtlayamadığı şeye kırmızı demez: değeri yeniden atanan ya da
 - **Testler:** koşucunun JSON raporundan çalışan/geçen/kalan/atlanan sayısı not olarak görünür; test dosyası olmayan uygulama nedenli na.
 - **Sağlamlık:** dış araçlar çekirdek sayısıyla sınırlı kuyrukta, okumalar sınırlı, araç başına 10 dakika zaman aşımı; araç hatası tek bulgu ve kısa günlük, raporun her biçiminde ⚠ ile ayrı durum.
 - **Okuma:** JSONC jsonc-parser ile ve tek dosya listesinden; React, React Native ve Expo uygulamalarında `.js` dosyaları JSX ile okunur.
+- **Tek profil ve `sheriff sync`:** uygulamanın lint ve biçim ayarı sheriff'in ürettiği bağımsız profil; config adımı içerik eşitliği, ikinci ayar kaynağı, yerel paket ve kilit sürümü arar; lint ve format profili açıkça kullanır. Eski `extends` ve `sheriff/prettier` paketi kalktı; istisna `sheriff.json#lintExceptions`'ta.
+- **Astro, çeviri tipi, parametre istisnaları, yorum dili:** `.astro` biçimi ve yapı denetimi; çeviri tipi takma ad, yeniden dışa aktarım ve nesne üyesi üzerinden; paket arayüzü ve GraphQL `@Args` için dar istisnalar; kesme işaretli ek sözcüğüne katılır, yorumlar bütün JS/TS dosyalarında.
