@@ -46,7 +46,8 @@ Her uygulama için:
     - Aynı klasör takma adla yazılmaz (`./` kullanılır). Takma ad gerçek dosyaya çözülür; alt klasörün `index` dosyası aynı klasör sayılmaz. Alt klasöre `./alt/dosya` serbest.
   - **Yorum:**
     - Çok satırlı yorum yok; yorumlar İngilizce. Yorumlar uygulamanın bütün JS/TS dosyalarında taranır (kaynak klasörü dışındaki `tailwind.config.js`, `codegen.ts`, `vitest.config.ts`, betikler dahil; üretilmiş kod hariç). Harfler arasındaki kesme işareti (`'` ve `’`) eki sözcüğüne katar: `Tailwind'in` tek sözcüktür, İngilizce `in` sayılmaz; `Nest's`, `don't` da tek sözcüktür.
-    - Bastırma yönergeleri (`eslint-disable`, `oxlint-disable`, `prettier-ignore`, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `jscpd:ignore`) yok.
+    - Bastırma yönergeleri (`eslint-disable`, `oxlint-disable`, `prettier-ignore`, `@ts-ignore`, `@ts-nocheck`, `@ts-expect-error`, `jscpd:ignore`) yok. `prettier-ignore` CSS, SCSS, Less, HTML, Markdown ve YAML dosyalarında da yok (yorum biçiminde: `/* … */`, `<!-- … -->`, `# …`; düz metindeki söz geçmesi bulgu değil).
+    - Yorum kuralları elle yazılmış `.d.ts` dosyalarında da geçerli; araçların ürettiği bildirimler (`next-env.d.ts`, `expo-env.d.ts`, `nativewind-env.d.ts`, `worker-configuration.d.ts`, `*.gen.d.ts`, `gql/`) hariç. Kaynak klasörü olmayan uygulamada da kaynak dışı dosyaların yorumları taranır.
   - **Parametre:** En çok 4; TypeScript'in `this` parametresi sayılmaz. Üç dar istisna (KK 10):
     - `@nestjs/*` paketinden bir dekoratörle işaretli sınıfın kurucusu (Nest bağımlılıkları kendisi verir).
     - Paket arayüzünün imzası: sınıfın `implements` ettiği arayüzün aynı adlı üyesi yalnız `node_modules` içinde bildirilmişse ve uygulamanın tip denetleyicisi metodun tipinin o üyeye atanabildiğini doğrularsa, metot sözleşmenin kapsadığı kadar parametre alabilir. Sözleşmeden fazla parametre, rest parametresi, rest alan sözleşme, yerel arayüz, `extends` ve sırf `implements` yazılması istisna sağlamaz. Her istisna metodun yerinde not olarak görünür (`istisna: exchangeAuthorizationCode 5 parametre; imzayı @modelcontextprotocol/sdk arayüzü belirliyor`). TypeScript projesi ya da paketi yoksa kanıt aranmaz, bulgu kalır.
@@ -201,7 +202,7 @@ Herhangi bir adım kırmızıysa çıkış kodu 1'dir. Kod içindeki bulgular `d
 
 Ayar yazmadan geçerli olan, kuralın amacından gelen muafiyetler:
 
-- **Üretilmiş ve dışlanan kod:** git'in yok saydığı dosyalar, üretilmiş kod (`gql/` klasörleri, `*.gen.ts`, `.d.ts`), `sheriff.json#ignore` desenleri; uçtan uca testler (`*.e2e-spec.*`) birim test adımına girmez.
+- **Üretilmiş ve dışlanan kod:** git'in yok saydığı dosyalar, üretilmiş kod (`gql/` klasörleri, `*.gen.ts`, `.d.ts`; elle yazılmış `.d.ts` yalnız yorum taramasına girer), `sheriff.json#ignore` desenleri; uçtan uca testler (`*.e2e-spec.*`) birim test adımına girmez.
 - **Parametre sayısı:** TypeScript'in `this` parametresi, `@nestjs/*` dekoratörlü sınıfın kurucusu, tip denetleyicisiyle kanıtlanan paket arayüzü imzası ve `@nestjs/graphql` `@Resolver` sınıfında bütün parametreleri adlı `@Args` olan `@Query` metodu (bkz. `structure` / Parametre).
 - **Evet/hayır adı:** kütüphane tipine aynı adla verilen değer, kütüphane tipini uygulayan üye, bileşen props'undaki HTML boolean nitelikleri ve `asChild`, `sheriff.json#externalNames`.
 - **Tekrar eden sabit:** test kodu (test dosyaları ve `test/` altındaki yardımcılar), camelCase ve fonksiyon içindeki sabitler.

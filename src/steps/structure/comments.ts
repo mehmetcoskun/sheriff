@@ -7,6 +7,7 @@ import type { Finding } from '#src/types';
 const SUPPRESSION =
   /^[\s*]*((?:oxlint|eslint)-disable(?:-next-line|-line)?|prettier-ignore(?:-start|-end)?|jscpd:ignore(?:-start|-end)?|@ts-(?:ignore|nocheck|expect-error))(?![\w-])/;
 const ONLY_SPACE = /^\s*$/;
+export const SUPPRESSION_TEXT = 'bastırma yorumu yasak; kodu kurala uydur';
 
 // Line comments with only whitespace between them read as one comment, so a paragraph of // lines is still multi-line.
 function commentGroups(source: ParsedSource): Comment[][] {
@@ -30,8 +31,7 @@ function groupFindings(source: ParsedSource, group: Comment[]): Finding[] {
   const position = source.at(group[0]?.start ?? 0);
   const text = group.map((comment) => comment.value).join('\n');
   const findings: Finding[] = [];
-  if (group.some((comment) => SUPPRESSION.test(comment.value)))
-    findings.push({ file: source.path, ...position, text: 'bastırma yorumu yasak; kodu kurala uydur' });
+  if (group.some((comment) => SUPPRESSION.test(comment.value))) findings.push({ file: source.path, ...position, text: SUPPRESSION_TEXT });
   if (isMultiLine(group)) findings.push({ file: source.path, ...position, text: 'çok satırlı yorum yerine kısa tek satır yazılmalı' });
   if (isTurkishProse(text)) findings.push({ file: source.path, ...position, text: 'yorum İngilizce olmalı' });
   return findings;

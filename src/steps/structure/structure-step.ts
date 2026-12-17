@@ -21,6 +21,7 @@ import { migrationCodeFindings } from './migrations';
 import { moduleResolver, type ModuleResolver } from './module-resolver';
 import { isRouteFile, namingFindings } from './naming';
 import { nativeEntries, nativeFolderFindings } from './native-folders';
+import { declarationCommentFindings, formatSuppressionFindings } from './other-comments';
 import { paramFindings } from './params';
 import { queryHookFindings } from './query-hooks';
 import { contractExemptions } from './sdk-contracts';
@@ -56,9 +57,12 @@ export const structureStep: Step = {
     const [files, ignored, inventory] = await Promise.all([sourceFiles(app), userIgnoredFiles(app), projectFiles(app)]);
     const notes = ignored.length > 0 ? [{ file: PROJECT_CONFIG_FILE, text: `ignore ile dışlanan dosya: ${ignored.length}` }] : [];
     const astroFiles = inventory.filter((path) => ASTRO_FILE.test(path));
+    // Comments are read in every JS and TS file of the app, config files and scripts outside the source folders and hand-written declarations included, and suppression in every formatted file.
+    const outside = await Promise.all(inventory.filter((path) => SOURCE_FILE.test(path) && !files.includes(path)).map((path) => parseSource(app, path)));
+    const everywhere = [...outside.flatMap(commentFindings), ...(await declarationCommentFindings(app)), ...(await formatSuppressionFindings(app, inventory))];
     // An app whose every source is ignored, or that has none, would pass every step without being checked at all.
     if (files.length === 0 && astroFiles.length === 0)
-      return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }], notes };
+      return { findings: [{ file: '', text: `denetlenen kaynak dosya yok (${app.sourceDirs.join(', ') || NO_SOURCE_DIRS})` }, ...everywhere], notes };
     const sources = await Promise.all(files.map((path) => parseSource(app, path)));
     // A package interface may fix a method's parameters; only the app's own type checker can prove it.
     const contracts = await contractExemptions(app, root, sources);
@@ -71,13 +75,11 @@ export const structureStep: Step = {
     };
     const index = codeIndex(sources, app.aliases, facts.resolve);
     const astro = await Promise.all(astroFiles.map((path) => readAstro(app.dir, path)));
-    // Comments are read in every JS and TS file of the app, config files and scripts outside the source folders included.
-    const outside = await Promise.all(inventory.filter((path) => SOURCE_FILE.test(path) && !files.includes(path)).map((path) => parseSource(app, path)));
     return {
       findings: [
         ...sources.flatMap((source) => sourceFindings(app, source, facts)),
         ...astro.flatMap((source) => astroFindings(source, app.aliases, facts.resolve)),
-        ...outside.flatMap(commentFindings),
+        ...everywhere,
         ...migrationAppFindings(app, inventory),
         ...nativeFolderFindings(app, inventory, await nativeEntries(app.dir)),
         ...(await jsonFileFindings(app.dir, inventory)),

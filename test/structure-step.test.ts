@@ -139,3 +139,49 @@ describe('structureStep comments outside the source folders (B5)', () => {
     ]);
   });
 });
+
+describe('structureStep comments in declaration files and suppression in every formatted file', () => {
+  const lines = async (files: Record<string, string>, sourceDirs = ['src']): Promise<string[]> => {
+    const dir = await makeProject(files);
+    const findings = findingsOf(await structureStep.run(makeApp(dir, { hasReact: false, sourceDirs }), dir));
+    return findings.map((finding) => `${finding.file}:${String(finding.line)} ${finding.text}`);
+  };
+
+  it('reads comments in a hand-written .d.ts, never in a generated one', async () => {
+    expect(
+      await lines({
+        'src/total.ts': 'export const total = 1;\n',
+        'src/global.d.ts': '// Pencereye eklenen alanların tanımı için\ndeclare const build: string;\n',
+        'src/vite-env.d.ts': '/// <reference types="vite/client" />\n',
+        'next-env.d.ts': '// Bu dosya Next tarafından üretilir, düzenlenmez\n',
+        'src/gql/graphql.d.ts': '// Bu dosya üretilir, düzenlenmez burada\n',
+      }),
+    ).toEqual(['src/global.d.ts:1 yorum İngilizce olmalı']);
+  });
+
+  it('fails a prettier-ignore in CSS, Markdown, YAML and HTML, and leaves the word in prose alone', async () => {
+    expect(
+      await lines({
+        'src/total.ts': 'export const total = 1;\n',
+        'src/a.css': '/* prettier-ignore */\na{color:red}\n',
+        'docs/b.md': '<!-- prettier-ignore-start -->\n| a |\n<!-- prettier-ignore-end -->\n',
+        'c.yaml': '# prettier-ignore\nkey  : value\n',
+        'd.html': '<!-- prettier-ignore -->\n<p>x</p>\n',
+        'README.md': 'Sheriff forbids `prettier-ignore` comments.\n',
+      }),
+    ).toEqual([
+      'c.yaml:1 bastırma yorumu yasak; kodu kurala uydur',
+      'd.html:1 bastırma yorumu yasak; kodu kurala uydur',
+      'docs/b.md:1 bastırma yorumu yasak; kodu kurala uydur',
+      'docs/b.md:3 bastırma yorumu yasak; kodu kurala uydur',
+      'src/a.css:1 bastırma yorumu yasak; kodu kurala uydur',
+    ]);
+  });
+
+  it('still reads comments outside the source folders when the app has no source folder', async () => {
+    expect(await lines({ 'codegen.ts': "// Şema dosyası backend'den okunur\nexport default {};\n", 'package.json': '{}' }, [])).toEqual([
+      ':undefined denetlenen kaynak dosya yok (kaynak klasörü yok)',
+      'codegen.ts:1 yorum İngilizce olmalı',
+    ]);
+  });
+});
