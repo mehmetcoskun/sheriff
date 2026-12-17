@@ -372,3 +372,14 @@ describe('translatorTypes through a local re-export of a package TFunction (S2)'
     expect(singleLetterFindings(user, translatorTypes([one, single, user]))).toEqual([]);
   });
 });
+
+describe('translatorTypes with the same barrel named twice', () => {
+  it('frees t typed with a union of two TFunction types from one barrel, each followed on its own', () => {
+    const barrel = parse('src/i18n.ts', ["export type { TFunction } from 'i18next';"]);
+    const user = parse('src/features/label.ts', [
+      "import type { TFunction } from '../i18n';",
+      "export const label = (t: TFunction<'a'> | TFunction<'b'>) => t;",
+    ]);
+    expect(singleLetterFindings(user, translatorTypes([barrel, user]))).toEqual([]);
+  });
+});

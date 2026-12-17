@@ -145,12 +145,15 @@ function namesTranslator(source: ParsedSource, typeName: TSTypeName, lookup: Loo
   return declaration?.type === 'TSTypeAliasDeclaration' && isTranslatorType(resolved.declared.source, declaration.typeAnnotation, lookup);
 }
 
+// Each member of a union or intersection follows its own path: what one member already visited (the same barrel) is no cycle for the next.
+const branch = (lookup: Lookup): Lookup => ({ ...lookup, visited: new Set(lookup.visited) });
+
 function isTranslatorType(source: ParsedSource, type: TSType, lookup: Lookup): boolean {
   if (type.type === 'TSFunctionType') return isTranslatorSignature(type.params, type.returnType.typeAnnotation);
   // `Translate | undefined`: what is left once nothing is taken out must all be translators.
   if (type.type === 'TSUnionType') {
     const present = type.types.filter((member) => !EMPTY_TYPES.has(member.type));
-    return present.length > 0 && present.every((member) => isTranslatorType(source, member, lookup));
+    return present.length > 0 && present.every((member) => isTranslatorType(source, member, branch(lookup)));
   }
   return type.type === 'TSTypeReference' && namesTranslator(source, type.typeName, lookup);
 }
@@ -188,7 +191,7 @@ function declaredMember(declared: Declared, member: string, lookup: Lookup): boo
 // `{ t }: Context`: the object type, written in place, joined with `&`, or declared as an alias or interface anywhere in the app, gives t's type.
 function hasTranslatorMember(source: ParsedSource, type: TSType, member: string, lookup: Lookup): boolean {
   if (type.type === 'TSTypeLiteral') return memberIsTranslator(source, type.members, member, lookup) === true;
-  if (type.type === 'TSIntersectionType') return type.types.some((part) => hasTranslatorMember(source, part, member, lookup));
+  if (type.type === 'TSIntersectionType') return type.types.some((part) => hasTranslatorMember(source, part, member, branch(lookup)));
   const resolved = type.type === 'TSTypeReference' ? resolveTypeName(source, type.typeName, lookup) : null;
   return resolved !== null && 'declared' in resolved && declaredMember(resolved.declared, member, lookup);
 }
