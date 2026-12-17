@@ -1,6 +1,6 @@
 import { existsSync, realpathSync } from 'node:fs';
 import { chmod, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
+import { dirname, join, sep } from 'node:path';
 import { discoverApps } from '#src/apps/discover-apps';
 import { REV_PARSE, SHOW_TOPLEVEL } from '#src/source/git-args';
 import { BUN, BUN_LOCK, GIT, MANIFEST_FILE } from '#src/source/known-names';
@@ -18,10 +18,13 @@ const bunPath = (): string => (process.versions.bun ? process.execPath : BUN);
 
 type Snapshot = { path: string; text: string | null }[];
 
-// The top of the repository the app is in; outside one, the folder sync was started from.
+// The top of the repository the app is in, or the folder sync was started from when that is higher (an app that is its own repository, a folder outside any).
 async function repositoryTop(dir: string, root: string): Promise<string> {
   const { code, stdout } = await runCommand([GIT, REV_PARSE, SHOW_TOPLEVEL], dir);
-  return realpathSync(code === 0 ? stdout.trim() : root);
+  const start = realpathSync(root);
+  if (code !== 0) return start;
+  const top = realpathSync(stdout.trim());
+  return top.startsWith(`${start}${sep}`) ? start : top;
 }
 
 // The files bun rewrites: the app's manifest, its own lock, and the lock of every folder up to the repository's top, where a workspace keeps one even when sync runs in the app's folder.
