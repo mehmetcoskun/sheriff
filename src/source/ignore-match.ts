@@ -1,10 +1,13 @@
 import { matchesGlob } from 'node:path';
 
+// A `/` before the last character ties a pattern to the folder it is read from; without one it is a name at any depth.
+export const isAnchoredPattern = (pattern: string): boolean => pattern.replace(/\/+$/, '').includes('/');
+
 // sheriff.json#ignore as .gitignore and .prettierignore read it: a trailing `/` names folders only, a leading or inner `/` ties it to the app's folder, otherwise it is a name at any depth; a left-out folder takes everything inside it.
 function isMatch(path: string, pattern: string): boolean {
   const isFolderOnly = pattern.endsWith('/');
   const body = pattern.replace(/\/+$/, '');
-  const isAnchored = body.includes('/');
+  const isAnchored = isAnchoredPattern(pattern);
   const glob = body.replace(/^\//, '');
   const segments = path.split('/');
   const lastIndex = isFolderOnly ? segments.length - 1 : segments.length;

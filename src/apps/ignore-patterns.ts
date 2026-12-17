@@ -1,4 +1,4 @@
-import { isIgnoredPath } from '#src/source/ignore-match';
+import { isAnchoredPattern, isIgnoredPath } from '#src/source/ignore-match';
 import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import { gitFiles } from '#src/source/project-files';
 import type { App, Finding } from '#src/types';
@@ -19,7 +19,7 @@ function forApp(folder: string, pattern: string): string {
   const prefix = `${folder}/`;
   if (folder === ROOT_FOLDER || !pattern.startsWith(prefix)) return pattern;
   const rest = pattern.slice(prefix.length);
-  return rest.replace(/\/+$/, '').includes('/') ? rest : `/${rest}`;
+  return isAnchoredPattern(rest) ? rest : `/${rest}`;
 }
 
 export function appIgnore(folder: string, patterns: string[]): string[] {

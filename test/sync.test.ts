@@ -207,6 +207,27 @@ describe('sheriff sync and the app’s own ignore lines', () => {
     },
   );
 
+  it.each([
+    ['public/**', 'src/features/public', true],
+    ['**/public/**', 'src/features/public', false],
+    ['public/**', 'public', true],
+    ['**/public/**', 'public', false],
+    ['public/**', '/public', false],
+  ])('reads %s and the old line %s with their tie to the app folder (blocked: %s), and a blocked write changes nothing', async (pattern, line, isBlocked) => {
+    const root = await project({
+      'sheriff.json': JSON.stringify({ ignore: [pattern] }),
+      'api/.prettierignore': `${line}\n`,
+      'api/public/a.ts': 'export const a = 1;\n',
+      'api/src/features/public/b.ts': 'export const  b=1\n',
+    });
+    const files = ['api/.prettierignore', 'api/package.json', 'api/bun.lock', 'bun.lock'];
+    const bytes = () => Promise.all(files.map(async (file) => (existsSync(join(root, file)) ? readFile(join(root, file), 'utf8') : null)));
+    const before = await bytes();
+    const { stdout } = await sync(root, ...(isBlocked ? ['--write'] : []));
+    expect(stdout.includes(`.prettierignore: ${line} profilde yok`)).toBe(isBlocked);
+    if (isBlocked) expect(await bytes()).toEqual(before);
+  });
+
   it('drops a line a pattern of the profile covers whole, file or folder', async () => {
     const root = await project({
       'sheriff.json': JSON.stringify({ ignore: ['src/legacy/**'] }),

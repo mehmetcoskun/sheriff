@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { GENERATED_IGNORE } from '#src/apps/project-config';
 import { detectRouter, type Router } from '#src/apps/router';
+import { isAnchoredPattern } from '#src/source/ignore-match';
 import { ASTRO_PACKAGE, GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/source/known-names';
 import { readJsonObject } from '#src/source/read-json';
 import { hasTypeScript } from '#src/source/typescript-files';
@@ -53,7 +54,7 @@ function routeGlob(router: Router | null): string | null {
 // A sheriff.json pattern tied to a folder this app does not have means nothing here; a slashless name applies at any depth, as the referee reads it, and a wildcard one may match anywhere.
 function ownIgnores(app: App): string[] {
   const own = app.ignore.filter((pattern) => {
-    if (GENERATED_IGNORE.includes(pattern) || !pattern.replace(/\/+$/, '').includes('/')) return true;
+    if (GENERATED_IGNORE.includes(pattern) || !isAnchoredPattern(pattern)) return true;
     const [first = ''] = pattern.replace(/^\//, '').split('/');
     return GLOB.test(first) || existsSync(join(app.dir, first));
   });
