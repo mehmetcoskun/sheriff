@@ -28,13 +28,13 @@ function sorterFor(options) {
   return sorters.get(key);
 }
 
-// A quoted `class="…"` whose text in the file is exactly its value; class:list, expressions and anything with escapes are left as written.
+// A quoted `class="…"` whose text in the file is exactly its value; class:list, expressions and anything with an entity or a backslash are left as written.
 function staticClass(node, text) {
   const { name, value } = node;
   if (name?.name !== 'class' || value?.type !== 'Literal' || typeof value.value !== 'string') return null;
   const start = value.start + 1;
   const end = value.end - 1;
-  return text.slice(start, end) === value.value ? { start, end, value: value.value } : null;
+  return text.slice(start, end) === value.value && !/[&\\]/.test(value.value) ? { start, end, value: value.value } : null;
 }
 
 const isIgnoreComment = (node) => node?.type === 'AstroComment' && node.value.trim() === 'prettier-ignore';
@@ -65,10 +65,21 @@ function staticClasses(root, text) {
   return found;
 }
 
+// The compiler's tree, or null where it cannot read the file (it may also throw on broken markup).
+function readable(text) {
+  try {
+    const parsed = parse(text);
+    return parsed.diagnostics.some((diagnostic) => diagnostic.severity === 'error') ? null : parsed;
+  } catch {
+    return null;
+  }
+}
+
 // Only attribute values change, from the end backwards so earlier offsets hold; a file the compiler cannot read is left for the Astro parser to report.
 async function sortedClasses(text, options) {
-  const { ast, diagnostics } = parse(text);
-  if (diagnostics.some((diagnostic) => diagnostic.severity === 'error')) return text;
+  const parsed = readable(text);
+  if (parsed === null) return text;
+  const { ast } = parsed;
   const attributes = staticClasses(ast, text).sort((first, second) => second.start - first.start);
   if (attributes.length === 0) return text;
   const sorter = await sorterFor(options);

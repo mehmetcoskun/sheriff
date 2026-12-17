@@ -238,7 +238,7 @@ Uygulamalar ve adımlar aynı anda çalışır; dış araçlar (tsc, oxlint, pre
 - **oxlint ve Astro:** oxlint yalnız frontmatter ya da `<script>` bloğu olan `.astro` dosyasını okur; dosya adı kuralı (`unicorn/filename-case`) yalnız bu dosyalarda, hem yerelde hem hakemde çalışır. Yalnız şablondan oluşan (ya da BOM'la başlayan) `.astro` dosyasının adı hiçbir adımda denetlenmez: structure adımının ad kuralı `.astro`'ya uygulanmaz (Astro'nun `[...slug].astro` rota adlarını bilmez).
 - **oxlint'in Astro bölücüsü:** frontmatter'daki bir şablon dizgesinin içinde satır başında `---` geçerse oxlint frontmatter'ı orada bitmiş sayar ve `Unterminated string` verir (oxlint'in hatası, upstream'e bildirilecek). Böyle bir dizge parçalanarak yazılmalı (`'-'.repeat(3)`).
 
-- **Astro'da Tailwind sırası:** yalnız tırnaklı, statik `class="…"` sıralanır. `class:list`, `class={…}` gibi hesaplanan değerler, kaçış içeren ya da kaynakla birebir eşlenemeyen değerler olduğu gibi kalır ve sıraları denetlenmez. Astro derleyicisinin okuyamadığı dosyada sıralama yapılmaz, hatayı Astro ayrıştırıcısı bildirir.
+- **Astro'da Tailwind sırası:** yalnız tırnaklı, statik `class="…"` sıralanır. `class:list`, `class={…}` gibi hesaplanan değerler, HTML varlığı (`&amp;`) ya da ters eğik çizgi içeren ve kaynakla birebir eşlenemeyen değerler olduğu gibi kalır ve sıraları denetlenmez. Astro derleyicisinin okuyamadığı (ya da okurken hata veren) dosyada sıralama yapılmaz, hatayı Astro ayrıştırıcısı bildirir.
 
 Sheriff kanıtlayamadığı şeye kırmızı demez: değeri yeniden atanan ya da yerinde değiştirilen, hesaplanan ya da izlenemeyen ifade "bilinmiyor" sayılır ve hüküm almaz. Bu yüzden şu yazım sınıfları yakalanmaz (yanlış yeşil):
 

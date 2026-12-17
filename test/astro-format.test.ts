@@ -73,6 +73,19 @@ describe('Astro formatting with Tailwind', () => {
     expect(once).toContain('<p class="flex p-4">y</p>');
   });
 
+  it('leaves a class value with an HTML entity as written, and a file the compiler cannot read as it is', async () => {
+    const app = await astroApp();
+    const plugins = refereePrettier(app, await appProfile(app))['plugins'];
+    const sorter = (Array.isArray(plugins) ? plugins : []).find(
+      (plugin): plugin is string => typeof plugin === 'string' && plugin.endsWith('prettier-astro.mjs'),
+    );
+    const { parsers } = await import(sorter ?? 'missing-sorter');
+    const preprocess = parsers['astro-sorted'].preprocess;
+    expect(await preprocess('<p class="p-4 flex &amp; x">y</p>\n', {})).toBe('<p class="p-4 flex &amp; x">y</p>\n');
+    const unreadable = '<p class="b \\" a">x</p>\n';
+    expect(await preprocess(unreadable, {})).toBe(unreadable);
+  });
+
   it('fails an unsorted static class in the format step and passes the formatted page', async () => {
     const app = await astroApp({ 'src/components/icon.astro': '<i></i>\n' });
     const once = await formatted(app, PAGE);
