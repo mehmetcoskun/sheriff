@@ -62,6 +62,8 @@ const UNSHARED_SYNTAX: [RegExp, string][] = [
   [/[{}]/, 'süslü parantez'],
   [/^#/, 'başta # (yorum)'],
   [/\\/, String.raw`kaçış (\)`],
+  // gitignore drops an unescaped trailing space, the referee would keep it.
+  [/\s$/, 'sonda boşluk'],
 ];
 
 function ignoreOf(value: JsonValue | undefined): { ignore: string[]; problems: Finding[] } {

@@ -61,6 +61,7 @@ describe('sheriff.json#ignore patterns the tools read differently', () => {
     ['src/{keep,other}.ts', 'süslü parantez'],
     ['#main.ts', 'başta # (yorum)'],
     [String.raw`src/\#main.ts`, String.raw`kaçış (\)`],
+    ['src/main.ts ', 'sonda boşluk'],
   ])('rejects %j and leaves it out, so the referee never empties the app', async (pattern, kind) => {
     const { texts, ignore } = await problems(['gen/**', pattern]);
     expect(texts).toEqual([`ignore deseni desteklenmiyor: ${pattern} (${kind}; oxlint, Prettier ve sheriff aynı okumuyor)`]);
