@@ -362,7 +362,7 @@ describe('sheriff sync exception overrides (S2-Q2)', () => {
   });
 });
 
-describe('sheriff sync version downgrade line (S2-Q4)', () => {
+describe('sheriff sync version downgrade line', () => {
   const target = PINNED['prettier'] ?? '';
   const newer = '99.0.0';
   const { prettier: _prettier, ...others } = PINNED;
@@ -375,7 +375,7 @@ describe('sheriff sync version downgrade line (S2-Q4)', () => {
   const lock = (version: string) => JSON.stringify({ lockfileVersion: 1, workspaces: {}, packages: { prettier: [`prettier@${version}`, '', {}, 'sha'] } });
   const line = `  prettier sürümü düşüyor: ${newer} → ${target}`;
 
-  it('shows the drop the lock proves before the bun command, in the preview and the write plan, and does not block', async () => {
+  it('shows the drop the lock proves before the bun command and does not block', async () => {
     const root = await project({ 'api/package.json': app(`^${newer}`), 'api/bun.lock': lock(newer) });
     const { stdout } = await sync(root);
     expect(stdout).toContain(`${line}\n  $ bun add -d -E prettier@${target}`);
@@ -397,6 +397,10 @@ describe('sheriff sync version downgrade line (S2-Q4)', () => {
     ['an alias', () => ({ 'api/package.json': app(`npm:prettier@${newer}`) })],
     ['the same version moved from another group', () => ({ 'api/package.json': app(target, 'dependencies') })],
     ['an older version', () => ({ 'api/package.json': app('3.0.0') })],
+    [
+      'a package only another package brings in, the app does not declare it',
+      () => ({ 'api/package.json': JSON.stringify({ name: 'api', devDependencies: { ...others, typescript: '6' } }), 'api/bun.lock': lock(newer) }),
+    ],
   ])('says nothing for %s', async (_case, files) => {
     const root = await project(files());
     expect((await sync(root)).stdout).not.toContain('sürümü düşüyor');

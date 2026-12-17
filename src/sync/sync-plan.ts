@@ -144,15 +144,15 @@ function linkBlocks(app: App): string[] {
 
 // The version the app has today, where there is proof of one: the lock's resolved version, or without a lock an exact version in the manifest; a range or an alias proves nothing.
 async function currentVersion(app: App, root: string, manifest: JsonObject | null, name: string): Promise<string | null> {
+  // Only a package the app declares is the app's; a lock entry of one it does not belongs to another package or workspace.
+  const spec = DEPENDENCY_GROUPS.map((group) => specIn(manifest, group, name)).find((found) => found !== null) ?? null;
+  if (spec === null) return null;
   const lock = lockFile(app, root);
-  if (lock === null) {
-    const spec = DEPENDENCY_GROUPS.map((group) => specIn(manifest, group, name)).find((found) => found !== null) ?? null;
-    return spec === null ? null : valid(spec);
-  }
+  if (lock === null) return valid(spec);
   const ownName = typeof manifest?.['name'] === 'string' ? manifest['name'] : null;
   const scopes = [lock.scope, ...(ownName ? [ownName] : [])].filter(Boolean);
-  const spec = lockedSpec(parseJsonc(await readText(lock.path)), scopes, name);
-  return spec?.startsWith(`${name}@`) ? valid(spec.slice(name.length + 1)) : null;
+  const locked = lockedSpec(parseJsonc(await readText(lock.path)), scopes, name);
+  return locked?.startsWith(`${name}@`) ? valid(locked.slice(name.length + 1)) : null;
 }
 
 async function downgradeLines(app: App, root: string, manifest: JsonObject | null, added: Pinned[]): Promise<string[]> {
