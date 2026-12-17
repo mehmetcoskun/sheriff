@@ -256,6 +256,15 @@ describe('structureStep suppression where Prettier honours it', () => {
     ).toEqual([`src/a.css:1 ${BANNED}`, `src/page.html:2 ${BANNED}`, `src/page.html:6 ${BANNED}`]);
   });
 
+  it('reports a suppression in an Astro script once, where the code reading finds it', async () => {
+    expect(
+      await lines({
+        'src/pages/scr.astro':
+          '<p>a</p>\n<script>\n  // prettier-ignore\n  const  a=1;\n</script>\n<style>\n  /* prettier-ignore */\n  b   {color:blue}\n</style>\n',
+      }),
+    ).toEqual([`src/pages/scr.astro:3 ${BANNED}`, `src/pages/scr.astro:7 ${BANNED}`]);
+  });
+
   it('closes a Markdown fence only with the same character, at least as long', async () => {
     expect(
       await lines({

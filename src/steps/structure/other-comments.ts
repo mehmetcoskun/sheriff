@@ -23,6 +23,8 @@ const HTML_FILE = /\.html$/;
 // A CommonMark fence: up to three spaces, then three or more of one character; it closes only with the same character, at least as long, and nothing after it.
 const FENCE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
 const BLOCK_OPEN = /<(style|script)[\s>]/;
+// An Astro script is read as code with the rest of the component; only its style is left to this reading.
+const STYLE_OPEN = /<(style)[\s>]/;
 
 type LineRule = RegExp | null;
 
@@ -55,10 +57,10 @@ function markdownRules(lines: string[]): LineRule[] {
 }
 
 // Inside a style or script block the comment is CSS or JS; outside, in HTML, it is markup, and in Astro the template's comments are read as code elsewhere.
-function blockRules(lines: string[], outside: LineRule): LineRule[] {
+function blockRules(lines: string[], opener: RegExp, outside: LineRule): LineRule[] {
   let block: string | null = null;
   return lines.map((line) => {
-    block ??= BLOCK_OPEN.exec(line)?.[1] ?? null;
+    block ??= opener.exec(line)?.[1] ?? null;
     const rule = block === null ? outside : CODE_SUPPRESSION;
     if (block !== null && line.includes(`</${block}>`)) block = null;
     return rule;
@@ -67,8 +69,8 @@ function blockRules(lines: string[], outside: LineRule): LineRule[] {
 
 function lineRules(path: string, lines: string[]): LineRule[] {
   if (MARKDOWN_FILE.test(path)) return markdownRules(lines);
-  if (HTML_FILE.test(path)) return blockRules(lines, MARKUP_SUPPRESSION);
-  if (ASTRO_FILE.test(path)) return blockRules(lines, null);
+  if (HTML_FILE.test(path)) return blockRules(lines, BLOCK_OPEN, MARKUP_SUPPRESSION);
+  if (ASTRO_FILE.test(path)) return blockRules(lines, STYLE_OPEN, null);
   if (CSS_FILE.test(path)) return lines.map(() => CODE_SUPPRESSION);
   return lines.map(() => (HASH_FILE.test(path) ? HASH_SUPPRESSION : null));
 }
