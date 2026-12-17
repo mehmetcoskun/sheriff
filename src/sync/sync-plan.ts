@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
-import { TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
+import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { BUN_LOCK, DEPENDENCY_GROUPS, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
@@ -109,7 +109,7 @@ function scriptChanges(app: App, profile: AppProfile): { scripts: [string, strin
 
 // A managed file that is a symbolic link points at a file other apps may share; sync never writes through it.
 function linkBlocks(app: App): string[] {
-  const managed = [OXLINT_CONFIG, PRETTIER_CONFIG, PRETTIER_IGNORE, LEGACY_PRETTIER_CONFIG, MANIFEST_FILE, BUN_LOCK];
+  const managed = [OXLINT_CONFIG, PRETTIER_CONFIG, PRETTIER_IGNORE, ASTRO_SORTER_FILE, LEGACY_PRETTIER_CONFIG, MANIFEST_FILE, BUN_LOCK];
   const isLink = (file: string): boolean => {
     try {
       return lstatSync(join(app.dir, file)).isSymbolicLink();
@@ -140,6 +140,7 @@ export async function syncPlan(app: App): Promise<SyncPlan> {
     { file: OXLINT_CONFIG, current: oxlintFile.text, next: await settingsText(profile.oxlint) },
     { file: PRETTIER_CONFIG, current: prettierFile.text, next: await settingsText(profile.prettier) },
     { file: PRETTIER_IGNORE, current: ignoreText, next: profile.prettierIgnore },
+    ...(profile.astroSorter === null ? [] : [{ file: ASTRO_SORTER_FILE, current: await read(ASTRO_SORTER_FILE), next: profile.astroSorter }]),
   ];
   const packages = packageChanges(manifest, profile);
   const scripts = scriptChanges(app, profile);

@@ -6,10 +6,11 @@ import { ASTRO_PACKAGE, GLOB, PRETTIER_PACKAGE, TYPESCRIPT_PACKAGE } from '#src/
 import { readJsonObject } from '#src/source/read-json';
 import { hasTypeScript } from '#src/source/typescript-files';
 import type { App, LintException } from '#src/types';
+import { astroSorterText } from './astro-sorter';
 import { readLegacyPrettier } from './legacy-prettier';
 import { exceptionFacts, exceptionProblems } from './lint-exceptions';
 import { NODE_PROFILE, oxlintProfile, REACT_PROFILE, type JsonObject, type OxlintFacts } from './oxlint-profile';
-import { prettierProfile, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
+import { astroParser, isSortedAstro, prettierProfile, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
 import { TAILWIND_PACKAGE, tailwindSetting, type TailwindPreference } from './tailwind-setting';
 import { OXLINT_PACKAGE, toolRequirements, type ToolRequirement } from './tool-versions';
 
@@ -33,6 +34,9 @@ export type AppProfile = {
   exceptionProblems: { exception: LintException; problems: string[] }[];
   prettier: JsonObject;
   prettierIgnore: string;
+  // The parser .astro files are formatted with, and sheriff's Astro sorter plugin the app keeps beside its setting (null when it needs none).
+  astroParser: string;
+  astroSorter: string | null;
   tools: ToolRequirement[];
   // A TypeScript app type-checks with its own compiler, in the version it chose; only its presence is required.
   typescript: string | null;
@@ -102,6 +106,8 @@ export async function appProfile(app: App): Promise<AppProfile> {
     exceptions,
     exceptionProblems: judged.filter((entry) => entry.problems.length > 0),
     prettier: prettierProfile(prettierFacts),
+    astroParser: astroParser(prettierFacts),
+    astroSorter: isSortedAstro(prettierFacts) ? await astroSorterText() : null,
     prettierIgnore: `${ignorePatterns.join('\n')}\n`,
     tools: toolRequirements(prettierFacts),
     typescript: (await hasTypeScript(app)) ? TYPESCRIPT_PACKAGE : null,

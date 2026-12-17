@@ -193,3 +193,21 @@ describe('sheriff sync write safety (S2)', () => {
     expect(existsSync(join(root, 'api', '.oxlintrc.json'))).toBe(false);
   });
 });
+
+describe('sheriff sync Astro upgrade (S2)', () => {
+  it('replaces the Astro parser override an earlier sheriff wrote, and still blocks an Astro override of the app’s own', async () => {
+    const devDependencies = { ...PINNED, typescript: '6', tailwindcss: '^4.1.0', astro: '^5.0.0' };
+    const files = {
+      'api/package.json': JSON.stringify({ name: 'api', devDependencies }),
+      'api/src/styles/global.css': "@import 'tailwindcss';\n",
+    };
+    const earlier = { overrides: [{ files: '*.astro', options: { parser: 'astro' } }] };
+    const root = await project({ ...files, 'api/.prettierrc.json': JSON.stringify(earlier) });
+    const { stdout } = await sync(root);
+    expect(stdout).not.toContain('yazılmadı');
+    expect(stdout).toContain('prettier-astro.mjs (yeni)');
+    const own = { overrides: [{ files: '*.astro', options: { parser: 'astro', printWidth: 100 } }] };
+    const blocked = await sync(await project({ ...files, 'api/.prettierrc.json': JSON.stringify(own) }));
+    expect(blocked.stdout).toContain('.prettierrc.json: overrides: {"files":"*.astro","options":{"parser":"astro","printWidth":100}}');
+  });
+});

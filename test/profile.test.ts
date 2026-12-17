@@ -106,9 +106,9 @@ describe('appProfile', () => {
     const profile = await appProfile(makeApp(join(root, 'web'), { hasReact: false, dependencies: ['astro', 'tailwindcss'] }));
     expect(profile.problems).toEqual([]);
     expect(profile.prettier).toMatchObject({
-      plugins: ['@ianvs/prettier-plugin-sort-imports', 'prettier-plugin-astro', 'prettier-plugin-tailwindcss'],
+      plugins: ['@ianvs/prettier-plugin-sort-imports', 'prettier-plugin-astro', './prettier-astro.mjs', 'prettier-plugin-tailwindcss'],
       tailwindStylesheet: './src/styles/global.css',
-      overrides: [{ files: '*.astro', options: { parser: 'astro' } }],
+      overrides: [{ files: '*.astro', options: { parser: 'astro-sorted' } }],
     });
     expect(profile.tools.map((tool) => tool.name)).toEqual([
       'oxlint',
@@ -116,6 +116,7 @@ describe('appProfile', () => {
       'prettier',
       '@ianvs/prettier-plugin-sort-imports',
       'prettier-plugin-astro',
+      '@astrojs/compiler-rs',
       'prettier-plugin-tailwindcss',
     ]);
     expect(profile.tools[0]?.version).toBe(sheriffVersion('oxlint'));

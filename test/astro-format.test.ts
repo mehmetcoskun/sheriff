@@ -1,0 +1,128 @@
+import { mkdir, readFile, symlink, writeFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { transform } from '@astrojs/compiler-rs';
+import { format } from 'prettier';
+import { describe, expect, it } from 'vitest';
+import { appProfile } from '#src/profile/app-profile';
+import { refereePrettier } from '#src/profile/referee-settings';
+import { settingsText } from '#src/profile/settings-text';
+import { isRecord } from '#src/source/parse-jsonc';
+import { runCommand } from '#src/source/run-command';
+import { astroSorterFindings } from '#src/steps/config/prettier-config';
+import { formatStep } from '#src/steps/tools/format-step';
+import { makeApp, makeProject } from './fixture';
+
+const PAGE = [
+  '---',
+  "import Icon from '../components/icon.astro';",
+  'const year = 2026;',
+  "const owner = 'Moon Workshop';",
+  '---',
+  '<div class="p-4 flex bg-red-500">',
+  '  <span>',
+  '    © {year} {owner}',
+  '  </span>',
+  '  <span>{year} <strong>name</strong></span>',
+  '  <span><Icon /> {owner}</span>',
+  "  <p class:list={['p-4 flex', { hidden: year > 1 }]}>{owner}</p>",
+  '</div>',
+  '',
+].join('\n');
+const CLASS_VALUE = /class="([^"]*)"/g;
+
+async function astroApp(files: Record<string, string> = {}) {
+  const dir = await makeProject({
+    'package.json': `${JSON.stringify({ devDependencies: { tailwindcss: '^4.1.0' } }, null, 2)}\n`,
+    'src/styles/global.css': "@import 'tailwindcss';\n",
+    'src/pages/base.astro': PAGE,
+    ...files,
+  });
+  return makeApp(dir, { hasReact: false, dependencies: ['astro', 'tailwindcss'] });
+}
+
+// What the page renders, as Astro 7 compiles it (whitespace-only text dropped, edges trimmed); class order aside, formatting must not change it.
+function rendered(text: string): string {
+  const code = transform(text, { filename: 'base.astro', compact: 'jsx' }).code;
+  const start = code.indexOf('$$render`');
+  const template = code.slice(start, code.indexOf('`;', start));
+  return template.replaceAll(CLASS_VALUE, (_match, value: string) => `class="${value.split(/\s+/).sort().join(' ')}"`);
+}
+
+async function formatted(app: Awaited<ReturnType<typeof astroApp>>, text: string): Promise<string> {
+  const { overrides, ...options } = refereePrettier(app, await appProfile(app));
+  const parser = Array.isArray(overrides) && isRecord(overrides[0]) && isRecord(overrides[0]['options']) ? overrides[0]['options']['parser'] : undefined;
+  return format(text, { ...options, parser: typeof parser === 'string' ? parser : 'astro', filepath: join(app.dir, 'src/pages/base.astro') });
+}
+
+describe('Astro formatting with Tailwind (S2, consult-5)', () => {
+  it('sorts static classes, leaves class:list alone, and keeps what the page renders', async () => {
+    const app = await astroApp();
+    const once = await formatted(app, PAGE);
+    expect(once).toContain('<div class="flex bg-red-500 p-4">');
+    expect(once).toContain("class:list={['p-4 flex', { hidden: year > 1 }]}");
+    expect(rendered(once)).toBe(rendered(PAGE));
+    expect(await formatted(app, once)).toBe(once);
+  });
+
+  it('fails an unsorted static class in the format step and passes the formatted page', async () => {
+    const app = await astroApp({ 'src/components/icon.astro': '<i></i>\n' });
+    const once = await formatted(app, PAGE);
+    expect(await formatStep.run(app, app.dir)).toEqual([{ file: 'src/pages/base.astro', text: 'prettier biçiminde değil' }]);
+    const sorted = await astroApp({ 'src/components/icon.astro': '<i></i>\n', 'src/pages/base.astro': once });
+    expect(await formatStep.run(sorted, sorted.dir)).toEqual([]);
+    expect(await readFile(join(sorted.dir, 'src/pages/base.astro'), 'utf8')).toBe(once);
+  });
+});
+
+describe('Astro sorter plugin in the app (S2, consult-5)', () => {
+  const LOCAL_PACKAGES = [
+    'prettier',
+    'prettier-plugin-astro',
+    'prettier-plugin-tailwindcss',
+    '@ianvs/prettier-plugin-sort-imports',
+    '@astrojs/compiler-rs',
+    'tailwindcss',
+  ];
+  const sheriffModules = join(import.meta.dirname, '..', 'node_modules');
+
+  async function linked(app: Awaited<ReturnType<typeof astroApp>>): Promise<void> {
+    await mkdir(join(app.dir, 'node_modules', '@ianvs'), { recursive: true });
+    await mkdir(join(app.dir, 'node_modules', '@astrojs'), { recursive: true });
+    await Promise.all(LOCAL_PACKAGES.map((name) => symlink(join(sheriffModules, name), join(app.dir, 'node_modules', name))));
+  }
+
+  it('writes sheriff’s sorter beside the setting, and the local Prettier then judges .astro files as the referee does', async () => {
+    const app = await astroApp({ 'src/components/icon.astro': '<i></i>\n' });
+    const profile = await appProfile(app);
+    expect(profile.prettier['plugins']).toEqual([
+      '@ianvs/prettier-plugin-sort-imports',
+      'prettier-plugin-astro',
+      './prettier-astro.mjs',
+      'prettier-plugin-tailwindcss',
+    ]);
+    expect(profile.prettier['overrides']).toEqual([{ files: '*.astro', options: { parser: 'astro-sorted' } }]);
+    expect(profile.tools.map((tool) => tool.name)).toContain('@astrojs/compiler-rs');
+    await writeFile(join(app.dir, '.prettierrc.json'), await settingsText(profile.prettier));
+    await writeFile(join(app.dir, 'prettier-astro.mjs'), profile.astroSorter ?? '');
+    await linked(app);
+    const local = await runCommand(['bun', join(sheriffModules, 'prettier', 'bin', 'prettier.cjs'), '--check', 'src/pages/base.astro'], app.dir);
+    expect(local.code).toBe(1);
+    expect(await formatStep.run(app, app.dir)).toEqual([{ file: 'src/pages/base.astro', text: 'prettier biçiminde değil' }]);
+    await writeFile(join(app.dir, 'src/pages/base.astro'), await formatted(app, PAGE));
+    expect((await runCommand(['bun', join(sheriffModules, 'prettier', 'bin', 'prettier.cjs'), '--check', 'src/pages/base.astro'], app.dir)).code).toBe(0);
+  });
+
+  it('fails a missing or changed sorter in config, and needs none without Tailwind', async () => {
+    const app = await astroApp();
+    const profile = await appProfile(app);
+    expect(await astroSorterFindings(app, profile)).toEqual([
+      { file: 'prettier-astro.mjs', text: "prettier-astro.mjs yok ya da sheriff'in ürettiğinden farklı; sheriff sync --write ile yeniden yazılır" },
+    ]);
+    await writeFile(join(app.dir, 'prettier-astro.mjs'), profile.astroSorter ?? '');
+    expect(await astroSorterFindings(app, profile)).toEqual([]);
+    await writeFile(join(app.dir, 'prettier-astro.mjs'), `${profile.astroSorter ?? ''}// changed\n`);
+    expect(await astroSorterFindings(app, profile)).toHaveLength(1);
+    const plain = makeApp(app.dir, { hasReact: false, dependencies: ['astro'] });
+    expect((await appProfile(plain)).astroSorter).toBeNull();
+  });
+});

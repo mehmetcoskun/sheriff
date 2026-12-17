@@ -5,8 +5,9 @@ import { fileURLToPath } from 'node:url';
 import { isRecord, type JsonValue } from '#src/source/parse-jsonc';
 import type { App } from '#src/types';
 import type { AppProfile } from './app-profile';
+import { ASTRO_SORTER_PATH } from './astro-sorter';
 import type { JsonObject } from './oxlint-profile';
-import { TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
+import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from './prettier-profile';
 import { IGNORE_PATTERNS, OVERRIDES, SCHEMA } from './setting-keys';
 
 const FILES = 'files';
@@ -16,6 +17,7 @@ const PLUGIN_PATHS: Record<string, string> = {
   '@ianvs/prettier-plugin-sort-imports': fileURLToPath(import.meta.resolve('@ianvs/prettier-plugin-sort-imports')),
   'prettier-plugin-astro': fileURLToPath(import.meta.resolve('prettier-plugin-astro')),
   'prettier-plugin-tailwindcss': fileURLToPath(import.meta.resolve('prettier-plugin-tailwindcss')),
+  [`./${ASTRO_SORTER_FILE}`]: ASTRO_SORTER_PATH,
 };
 
 // oxlint matches against the real path, so a folder reached through a link (macOS /var is /private/var) is anchored by its real one.

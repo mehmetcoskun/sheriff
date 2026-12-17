@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { MANIFEST_FILE, PRETTIER_PACKAGE } from '#src/source/known-names';
 import { packageDir } from '#src/source/package-bin';
 import { isRecord, parseJsonc } from '#src/source/parse-jsonc';
-import { prettierPlugins, type PrettierFacts } from './prettier-profile';
+import { prettierPackages, type PrettierFacts } from './prettier-profile';
 
 export const OXLINT_PACKAGE = 'oxlint';
 const TSGOLINT_PACKAGE = 'oxlint-tsgolint';
@@ -21,6 +21,6 @@ export function sheriffVersion(name: string): string {
 
 // Lint needs oxlint and its type-aware engine; format needs Prettier and the plugins the profile names (Astro is loaded by its parser too).
 export function toolRequirements(facts: PrettierFacts): ToolRequirement[] {
-  const names = [OXLINT_PACKAGE, TSGOLINT_PACKAGE, PRETTIER_PACKAGE, ...prettierPlugins(facts)];
+  const names = [OXLINT_PACKAGE, TSGOLINT_PACKAGE, PRETTIER_PACKAGE, ...prettierPackages(facts)];
   return [...new Set(names)].map((name) => ({ name, version: sheriffVersion(name) }));
 }

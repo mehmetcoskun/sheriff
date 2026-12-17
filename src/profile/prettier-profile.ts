@@ -7,6 +7,13 @@ export const TAILWIND_STYLESHEET = 'tailwindStylesheet';
 export const TAILWIND_CONFIG = 'tailwindConfig';
 const ASTRO_FILES = '*.astro';
 const ASTRO_PARSER = 'astro';
+// Tailwind's plugin sorts nothing in the tree prettier-plugin-astro 1.x builds; sheriff's own small plugin sorts static classes first, under its own parser.
+export const ASTRO_SORTER_FILE = 'prettier-astro.mjs';
+const ASTRO_SORTER = `./${ASTRO_SORTER_FILE}`;
+const SORTED_ASTRO_PARSER = 'astro-sorted';
+// The Astro override an earlier sheriff wrote for every Astro app; the generator now picks the parser, so either one is its own to replace.
+export const GENERATED_ASTRO_OVERRIDES = [ASTRO_PARSER, SORTED_ASTRO_PARSER].map((parser) => ({ files: ASTRO_FILES, options: { parser } }));
+const ASTRO_COMPILER = '@astrojs/compiler-rs';
 
 // Tailwind 4 reads the stylesheet that imports it; Tailwind 3 reads its config file. Both paths are the app's own.
 export type TailwindSetting = { key: typeof TAILWIND_STYLESHEET | typeof TAILWIND_CONFIG; path: string };
@@ -30,15 +37,31 @@ const IMPORT_ORDER = {
   importOrderParserPlugins: ['typescript', 'jsx', 'decorators-legacy'],
 };
 
-// Plugins in the order they must load: import sorting, then Astro, and Tailwind last, as its plugin requires.
-export function prettierPlugins(facts: PrettierFacts): string[] {
-  return [SORT_IMPORTS_PLUGIN, ...(facts.hasAstro ? [ASTRO_PLUGIN] : []), ...(facts.isTailwind ? [TAILWIND_PLUGIN] : [])];
+export function isSortedAstro(facts: PrettierFacts): boolean {
+  return facts.hasAstro && facts.isTailwind;
+}
+
+// The packages the app installs for Prettier: import sorting, Astro and what sheriff's Astro sorter reads, then Tailwind.
+export function prettierPackages(facts: PrettierFacts): string[] {
+  const astro = facts.hasAstro ? [ASTRO_PLUGIN, ...(isSortedAstro(facts) ? [ASTRO_COMPILER] : [])] : [];
+  return [SORT_IMPORTS_PLUGIN, ...astro, ...(facts.isTailwind ? [TAILWIND_PLUGIN] : [])];
+}
+
+// Plugins in the order they must load: import sorting, then Astro, sheriff's Astro sorter, and Tailwind last, as its plugin requires.
+function prettierPlugins(facts: PrettierFacts): string[] {
+  const astro = facts.hasAstro ? [ASTRO_PLUGIN, ...(isSortedAstro(facts) ? [ASTRO_SORTER] : [])] : [];
+  return [SORT_IMPORTS_PLUGIN, ...astro, ...(facts.isTailwind ? [TAILWIND_PLUGIN] : [])];
+}
+
+// The parser .astro files are read with, as the profile names it; the format step passes it by name.
+export function astroParser(facts: PrettierFacts): string {
+  return isSortedAstro(facts) ? SORTED_ASTRO_PARSER : ASTRO_PARSER;
 }
 
 // The app's whole Prettier setting; plugins are named by package so the app's own installed copies load them.
 export function prettierProfile(facts: PrettierFacts): JsonObject {
   const profile: JsonObject = { ...SHARED, plugins: prettierPlugins(facts), ...IMPORT_ORDER };
   if (facts.tailwind) profile[facts.tailwind.key] = facts.tailwind.path;
-  if (facts.hasAstro) profile['overrides'] = [{ files: ASTRO_FILES, options: { parser: ASTRO_PARSER } }];
+  if (facts.hasAstro) profile['overrides'] = [{ files: ASTRO_FILES, options: { parser: astroParser(facts) } }];
   return profile;
 }

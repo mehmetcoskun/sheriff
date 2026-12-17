@@ -24,12 +24,11 @@ function unparsedFindings(output: string, files: string[]): Finding[] {
   });
 }
 
-// Astro files are read with the Astro parser by name, never skipped as unknown: an app without the parser gets a tool error, not a pass.
-const ASTRO_OPTIONS = ['--parser', 'astro'];
+// Astro files are read with the profile's Astro parser by name, never skipped as unknown: an app without the parser gets a tool error, not a pass.
 const OTHER_OPTIONS = ['--ignore-unknown'];
 
-async function checkChunk(dir: string, config: string, files: string[]): Promise<Finding[]> {
-  const options = files.some((file) => ASTRO_FILE.test(file)) ? ASTRO_OPTIONS : OTHER_OPTIONS;
+async function checkChunk(dir: string, config: string, files: string[], astroParser: string): Promise<Finding[]> {
+  const options = files.some((file) => ASTRO_FILE.test(file)) ? ['--parser', astroParser] : OTHER_OPTIONS;
   // An app's own setting, .prettierignore or .editorconfig could change the result; sheriff's profile and file list decide alone.
   const argv = [
     BUN,
@@ -60,11 +59,12 @@ export const formatStep: Step = {
     if (files.length === 0) return [{ file: '', text: 'biçimi denetlenecek dosya yok (hepsi ignore edilmiş ya da git dışı)' }];
     const scratch = await scratchDir('sheriff-format-');
     try {
-      const config = await writeSetting(scratch, PRETTIER_CONFIG, refereePrettier(app, await appProfile(app)));
+      const profile = await appProfile(app);
+      const config = await writeSetting(scratch, PRETTIER_CONFIG, refereePrettier(app, profile));
       const results: Finding[] = [];
       const astro = files.filter((file) => ASTRO_FILE.test(file));
       const others = files.filter((file) => !ASTRO_FILE.test(file));
-      for (const chunk of [...inChunks(others), ...inChunks(astro)]) results.push(...(await checkChunk(app.dir, config, chunk)));
+      for (const chunk of [...inChunks(others), ...inChunks(astro)]) results.push(...(await checkChunk(app.dir, config, chunk, profile.astroParser)));
       return results;
     } finally {
       await rm(scratch, { recursive: true, force: true });

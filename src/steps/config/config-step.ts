@@ -3,7 +3,7 @@ import { PROJECT_CONFIG_FILE } from '#src/source/known-names';
 import type { App, Finding, Step } from '#src/types';
 import { localScriptFindings, localToolFindings } from './local-tools';
 import { oxlintConfigFindings } from './oxlint-config';
-import { prettierConfigFindings } from './prettier-config';
+import { astroSorterFindings, prettierConfigFindings } from './prettier-config';
 import { scopeConflictFindings } from './scope-conflicts';
 import { secondSourceFindings } from './second-sources';
 import { toolConfigFindings } from './tool-config';
@@ -28,6 +28,7 @@ export const configStep: Step = {
     const results = await Promise.all([
       oxlintConfigFindings(app, profile),
       prettierConfigFindings(app, profile),
+      astroSorterFindings(app, profile),
       secondSourceFindings(app),
       scopeConflictFindings(app),
       localToolFindings(app, root, profile),
