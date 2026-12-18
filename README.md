@@ -180,7 +180,7 @@ bunx sheriff sync --write    # uygular; bunx sheriff sync frontend --write tek u
 - okunamayan ya da nesne olmayan `.oxlintrc.json` / `.prettierrc.json` (ör. başka dosyayı gösteren `"./shared.json"`),
 - sembolik bağlantı olan yönetilen dosya (`.oxlintrc.json`, `.prettierrc.json`, `.prettierignore`, `.prettierrc.mjs`, `package.json`, `bun.lock`): sync bağlantının hedefine, başka uygulamaların da okuyabileceği dosyaya yazmaz,
 - üreticinin bilmediği yerel ayar: eski `rules`, yabancı `extends`, eski Prettier ayarında fazladan anahtar,
-- üretilmemiş `ignorePatterns` deseni ya da `.prettierignore` satırı (`sheriff.json#ignore`'a taşınır),
+- üretilmemiş `ignorePatterns` deseni ya da `.prettierignore` satırı (`sheriff.json#ignore`'a taşınır); profilin bir deseninin zaten kapsadığı satır (`src/gql` → `**/gql/**`, `src/routeTree.gen.ts` → `**/*.gen.ts`) ve Prettier'a hiç verilmeyen dosya (`bun.lock` gibi kilitler) engel değildir, CRLF satır sonu da,
 - config adımının saydığı ikinci ayar kaynağı (her derinlikte),
 - sheriff'in yazmadığı `lint` / `format` betiği (eski ve yeni değer gösterilir, elle değiştirilir; sheriff'in önceki `oxlint --type-aware --deny-warnings` + `.` ya da uygulama içindeki düz klasör adları (`src`, `src test`, `src/app`) biçimi değiştirilir; bayrak, glob ya da `..` içeren betik uygulamanındır).
 

@@ -4,7 +4,7 @@ import { appProfile, PRETTIER_CONFIG } from '#src/profile/app-profile';
 import { refereePrettier, writeSetting } from '#src/profile/referee-settings';
 import { CONFIG_OPTION } from '#src/profile/setting-keys';
 import { ASTRO_FILE } from '#src/source/astro-source';
-import { BUN, PRETTIER_PACKAGE } from '#src/source/known-names';
+import { BUN, NOT_FORMATTED, PRETTIER_PACKAGE } from '#src/source/known-names';
 import { packageBin } from '#src/source/package-bin';
 import { projectFiles } from '#src/source/project-files';
 import { runCommand } from '#src/source/run-command';
@@ -14,7 +14,6 @@ import { inChunks, matches, tail } from './tool-output';
 
 const PRETTIER_WARNING = /^\[warn\] (\S.*\.\w+)$/;
 const ERROR_TAG = '[error] ';
-const NOT_FORMATTED = /(^|\/)(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$|\.d\.ts$/;
 
 // A file name may hold spaces or colons, so it is matched against the files sent rather than guessed from the line.
 function unparsedFindings(output: string, files: string[]): Finding[] {

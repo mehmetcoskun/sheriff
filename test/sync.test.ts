@@ -240,6 +240,21 @@ describe('sheriff sync plan fidelity (S2)', () => {
   });
 });
 
+describe('sheriff sync block messages (S2)', () => {
+  it('does not block on .prettierignore lines the profile already covers or Prettier never formats, with CRLF line ends too', async () => {
+    const root = await project({ 'api/.prettierignore': 'src/gql\r\nsrc/routeTree.gen.ts\r\nbun.lock\r\n' });
+    const { stdout } = await sync(root);
+    expect(stdout).not.toContain('profilde yok');
+    expect(stdout).not.toContain('yazılmadı');
+  });
+
+  it('still blocks on a .prettierignore line of the app’s own', async () => {
+    const root = await project({ 'api/.prettierignore': 'src/legacy\r\n' });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
+  });
+});
+
 describe('sheriff sync Astro upgrade (S2)', () => {
   it('replaces the Astro parser override an earlier sheriff wrote, and still blocks an Astro override of the app’s own', async () => {
     const devDependencies = { ...PINNED, typescript: '6', tailwindcss: '^4.1.0', astro: '^5.0.0' };

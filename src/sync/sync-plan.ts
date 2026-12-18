@@ -1,12 +1,12 @@
 import { existsSync, lstatSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, matchesGlob } from 'node:path';
 import { appProfile, PRETTIER_CONFIG, PRETTIER_IGNORE, type AppProfile } from '#src/profile/app-profile';
 import { LEGACY_PRETTIER_CONFIG, readLegacyPrettier } from '#src/profile/legacy-prettier';
 import type { JsonObject } from '#src/profile/oxlint-profile';
 import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/profile/prettier-profile';
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
-import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
+import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { isRecord } from '#src/source/parse-jsonc';
 import { readConfigObject, readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
@@ -96,10 +96,16 @@ function packageChanges(manifest: JsonObject | null, profile: AppProfile): { mov
   };
 }
 
+// A line whose files a generated pattern already skips (`src/gql` under `**/gql/**`), or that names a file Prettier is never given, loses nothing.
+function isCovered(line: string, patterns: string[]): boolean {
+  const path = line.replace(/^\/|\/$/g, '');
+  return NOT_FORMATTED.test(path) || patterns.some((pattern) => [path, `${path}/file`].some((candidate) => matchesGlob(candidate, pattern)));
+}
+
 // An ignore pattern or line the generator does not write is the app's own choice; sync never drops it silently.
 function ignoreBlocks(current: string | null, generated: string): string[] {
-  const own = new Set(generated.split('\n'));
-  const lines = (current ?? '').split('\n').filter((line) => !IGNORE_COMMENT.test(line) && !own.has(line));
+  const patterns = generated.split('\n').filter((line) => !IGNORE_COMMENT.test(line));
+  const lines = (current ?? '').split(/\r?\n/).filter((line) => !IGNORE_COMMENT.test(line) && !patterns.includes(line) && !isCovered(line, patterns));
   return lines.map((line) => `${PRETTIER_IGNORE}: ${line} profilde yok; sheriff.json ignore'a taşınmalı`);
 }
 

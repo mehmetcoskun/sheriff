@@ -32,6 +32,8 @@ export const GRANDPARENT = -2;
 // Files every app or repository is read through.
 export const MANIFEST_FILE = 'package.json';
 export const BUN_LOCK = 'bun.lock';
+// Files Prettier is never asked to format: lockfiles and declaration files.
+export const NOT_FORMATTED = /(^|\/)(bun\.lockb?|package-lock\.json|yarn\.lock|pnpm-lock\.yaml)$|\.d\.ts$/;
 // A character that makes a path a glob pattern.
 export const GLOB = /[*?[\]{}!]/;
 export const TSCONFIG_FILE = 'tsconfig.json';
