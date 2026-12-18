@@ -8,7 +8,7 @@ import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
 import { hasComments, isRecord } from '#src/source/parse-jsonc';
-import { readConfigObject, readJsonObject } from '#src/source/read-json';
+import { readConfigObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
 import { secondSources } from '#src/steps/config/second-sources';
 import type { App } from '#src/types';
@@ -140,12 +140,15 @@ function linkBlocks(app: App): string[] {
 export async function syncPlan(app: App): Promise<SyncPlan> {
   const profile = await appProfile(app);
   const read = (file: string): Promise<string | null> => readIfPresent(join(app.dir, file));
-  const [oxlintFile, prettierFile, ignoreText, manifest] = await Promise.all([
+  const [oxlintFile, prettierFile, ignoreText, manifestFile] = await Promise.all([
     readSetting(app, OXLINT_CONFIG),
     readSetting(app, PRETTIER_CONFIG),
     read(PRETTIER_IGNORE),
-    readJsonObject(join(app.dir, MANIFEST_FILE)),
+    readConfigObject(join(app.dir, MANIFEST_FILE)),
   ]);
+  // bun cannot add to a manifest it cannot read, and the scripts would be judged against nothing.
+  const manifest = typeof manifestFile === 'string' ? null : manifestFile;
+  const manifestBlocks = typeof manifestFile === 'string' ? [`${MANIFEST_FILE} okunamıyor ya da nesne değil (${manifestFile}); önce elle düzeltilmeli`] : [];
   const oxlint = oxlintFile.value;
   const prettier = prettierFile.value;
   const legacy = await legacyBlocks(app);
@@ -171,6 +174,7 @@ export async function syncPlan(app: App): Promise<SyncPlan> {
     scripts: scripts.scripts,
     blocked: [
       ...linkBlocks(app),
+      ...manifestBlocks,
       ...profile.problems,
       ...unreadable,
       ...legacy.blocked,

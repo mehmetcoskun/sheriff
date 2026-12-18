@@ -269,6 +269,14 @@ describe('sheriff sync block messages (S2)', () => {
     expect(stdout).toContain('.oxlintrc.json yorum içeriyor; sync yorumları korumaz, içeriği elle taşınmalı');
     expect(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8')).toContain('// why');
   });
+
+  it('blocks an app whose package.json cannot be read', async () => {
+    const root = await project({ 'api/package.json': '{ "name": "api", ' });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain('package.json okunamıyor ya da nesne değil');
+    expect(existsSync(join(root, 'api', '.oxlintrc.json'))).toBe(false);
+  });
 });
 
 describe('sheriff sync Astro upgrade (S2)', () => {
