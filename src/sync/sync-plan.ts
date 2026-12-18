@@ -7,7 +7,7 @@ import { ASTRO_SORTER_FILE, TAILWIND_CONFIG, TAILWIND_STYLESHEET } from '#src/pr
 import { settingsText } from '#src/profile/settings-text';
 import { sheriffVersion } from '#src/profile/tool-versions';
 import { BUN_LOCK, DEV_GROUP, MANIFEST_FILE, NOT_FORMATTED, OXLINT_CONFIG, SHERIFF_PACKAGE } from '#src/source/known-names';
-import { isRecord } from '#src/source/parse-jsonc';
+import { hasComments, isRecord } from '#src/source/parse-jsonc';
 import { readConfigObject, readJsonObject } from '#src/source/read-json';
 import { readText } from '#src/source/read-text';
 import { secondSources } from '#src/steps/config/second-sources';
@@ -49,6 +49,8 @@ async function readSetting(app: App, file: string): Promise<{ text: string | nul
   const text = await readIfPresent(path);
   if (text === null) return { text, value: null, blocked: [] };
   const value = await readConfigObject(path);
+  if (typeof value !== 'string' && hasComments(text))
+    return { text, value: null, blocked: [`${file} yorum içeriyor; sync yorumları korumaz, içeriği elle taşınmalı`] };
   if (typeof value !== 'string') return { text, value, blocked: [] };
   return { text, value: null, blocked: [`${file} okunamıyor ya da nesne değil (${value}); içeriği elle taşınmalı`] };
 }

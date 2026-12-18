@@ -261,6 +261,14 @@ describe('sheriff sync block messages (S2)', () => {
       '.oxlintrc.json: rules.react/incompatible-library = "off"; uygulamanın tamamında kural kapatılmaz, gerekçeli dosya istisnası olarak sheriff.json#lintExceptions\'a taşınmalı',
     );
   });
+
+  it('blocks a settings file with comments, which regenerating would drop', async () => {
+    const root = await project({ 'api/.oxlintrc.json': '{\n  // why the setting is so\n  "plugins": []\n}\n' });
+    const { code, stdout } = await sync(root, '--write');
+    expect(code).toBe(1);
+    expect(stdout).toContain('.oxlintrc.json yorum içeriyor; sync yorumları korumaz, içeriği elle taşınmalı');
+    expect(await readFile(join(root, 'api', '.oxlintrc.json'), 'utf8')).toContain('// why');
+  });
 });
 
 describe('sheriff sync Astro upgrade (S2)', () => {

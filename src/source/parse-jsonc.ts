@@ -1,4 +1,4 @@
-import { parse, printParseErrorCode, type ParseError } from 'jsonc-parser';
+import { parse, printParseErrorCode, visit, type ParseError } from 'jsonc-parser';
 import { jsonProblem } from './json-check';
 
 export type JsonValue = string | number | boolean | null | JsonValue[] | { [key: string]: JsonValue };
@@ -54,6 +54,13 @@ function isJsonValue(value: unknown): value is JsonValue {
   if (value === null || ['string', 'number', 'boolean'].includes(typeof value)) return true;
   if (Array.isArray(value)) return value.every(isJsonValue);
   return typeof value === 'object' && Object.values(value).every(isJsonValue);
+}
+
+// A comment in a settings file is the app's own note; a regenerated file would not carry it.
+export function hasComments(text: string): boolean {
+  let isFound = false;
+  visit(text, { onComment: () => (isFound = true) });
+  return isFound;
 }
 
 export function isRecord(value: JsonValue | undefined): value is { [key: string]: JsonValue } {
