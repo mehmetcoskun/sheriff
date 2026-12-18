@@ -1,10 +1,9 @@
 import { canonical } from '#src/profile/canonical-json';
 import type { JsonObject } from '#src/profile/oxlint-profile';
-import { EXTENDS, OVERRIDES } from '#src/profile/setting-keys';
+import { EXTENDS, OVERRIDES, RULES } from '#src/profile/setting-keys';
 import { arrayItems, isRecord, type JsonValue } from '#src/source/parse-jsonc';
 import { looseness, severityOf } from './rule-policy';
 
-const RULES = 'rules';
 const ERROR = 'error';
 const OWN_KEYS = new Set([RULES, OVERRIDES, EXTENDS]);
 

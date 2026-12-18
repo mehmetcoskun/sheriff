@@ -3,5 +3,6 @@ export const SCHEMA = '$schema';
 export const EXTENDS = 'extends';
 export const IGNORE_PATTERNS = 'ignorePatterns';
 export const OVERRIDES = 'overrides';
+export const RULES = 'rules';
 // A command-line option shared by every tool sheriff hands a setting file to.
 export const CONFIG_OPTION = '--config';

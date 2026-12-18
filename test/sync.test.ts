@@ -253,6 +253,14 @@ describe('sheriff sync block messages (S2)', () => {
     const { stdout } = await sync(root);
     expect(stdout).toContain(".prettierignore: src/legacy profilde yok; sheriff.json ignore'a taşınmalı");
   });
+
+  it('points a rule turned off for the whole app at lintExceptions', async () => {
+    const root = await project({ 'api/.oxlintrc.json': JSON.stringify({ rules: { 'react/incompatible-library': 'off' } }) });
+    const { stdout } = await sync(root);
+    expect(stdout).toContain(
+      '.oxlintrc.json: rules.react/incompatible-library = "off"; uygulamanın tamamında kural kapatılmaz, gerekçeli dosya istisnası olarak sheriff.json#lintExceptions\'a taşınmalı',
+    );
+  });
 });
 
 describe('sheriff sync Astro upgrade (S2)', () => {

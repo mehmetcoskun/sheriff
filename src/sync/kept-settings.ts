@@ -2,22 +2,25 @@ import { canonical } from '#src/profile/canonical-json';
 import { isGeneratedPattern, LEGACY_ROUTE_OVERRIDE, sheriffProfileOf } from '#src/profile/legacy-oxlint';
 import { ENTITY_OVERRIDE, OFF, type JsonObject } from '#src/profile/oxlint-profile';
 import { GENERATED_ASTRO_OVERRIDES } from '#src/profile/prettier-profile';
-import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, SCHEMA } from '#src/profile/setting-keys';
+import { EXTENDS, IGNORE_PATTERNS, OVERRIDES, RULES, SCHEMA } from '#src/profile/setting-keys';
 import { isRecord, oneOrMany, type JsonValue } from '#src/source/parse-jsonc';
 
 // Keys the generator writes as objects of named entries; an entry it does not write is a setting of the app's own.
-const NAMED_ENTRIES = ['rules', 'categories', 'env', 'globals', 'settings'];
+const NAMED_ENTRIES = [RULES, 'categories', 'env', 'globals', 'settings'];
 // Keys the generator writes as lists; an item it does not write is likewise the app's own.
 const LISTED_ENTRIES = ['plugins', 'jsPlugins', OVERRIDES];
 // A glob character not escaped with a backslash: such a file list is a pattern, which no exception writes.
 const UNESCAPED_GLOB = /(^|[^\\])[*?[\]{}!]/;
+
+// A rule the app turned off everywhere has one place left: a file exception with its reason.
+const RULE_OFF_HINT = "; uygulamanın tamamında kural kapatılmaz, gerekçeli dosya istisnası olarak sheriff.json#lintExceptions'a taşınmalı";
 
 function namedLosses(key: string, current: JsonValue | undefined, generated: JsonValue | undefined): string[] {
   if (!isRecord(current)) return [];
   const own = isRecord(generated) ? generated : {};
   return Object.keys(current)
     .filter((name) => !(name in own))
-    .map((name) => `${key}.${name} = ${JSON.stringify(current[name])}`);
+    .map((name) => `${key}.${name} = ${JSON.stringify(current[name])}${key === RULES && current[name] === OFF ? RULE_OFF_HINT : ''}`);
 }
 
 // The generator's own exception override: named files only, one rule off; sheriff.json decides it, so sync rewrites it as the list changes.
